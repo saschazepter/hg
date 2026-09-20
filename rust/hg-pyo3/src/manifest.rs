@@ -125,11 +125,41 @@ impl PyManifestDict {
         key: &[u8],
     ) -> PyResult<Py<PyTuple>> {
         Self::with_inner_read(slf, |_self_ref, inner| {
-            let entry = inner
-                .get(HgPath::new(key))
-                .into_pyerr(py)?
-                .ok_or_else(|| PyKeyError::new_err(key.to_vec()))?;
+            let entry = Self::get_entry(py, &inner, key)?;
             Ok(node_and_flags(py, &entry)?.unbind())
+        })
+    }
+
+    /// Returns the `(node, flags)` for `key`, raising `KeyError` if absent.
+    fn find(
+        slf: &Bound<'_, Self>,
+        py: Python<'_>,
+        key: &[u8],
+    ) -> PyResult<Py<PyTuple>> {
+        Self::with_inner_read(slf, |_self_ref, inner| {
+            let entry = Self::get_entry(py, &inner, key)?;
+            Ok(node_and_flags(py, &entry)?.unbind())
+        })
+    }
+
+    /// Returns the node for `key`, or `default` if it is absent.
+    #[pyo3(signature = (key, default = None))]
+    fn get<'py>(
+        slf: &Bound<'py, Self>,
+        py: Python<'py>,
+        key: &[u8],
+        default: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        Self::with_inner_read(slf, |_self_ref, inner| {
+            match inner.get(HgPath::new(key)).into_pyerr(py)? {
+                Some(entry) => {
+                    Ok(PyBytes::new(py, entry.node.as_bytes()).into_any())
+                }
+                None => Ok(match default {
+                    Some(default) => default,
+                    None => py.None().into_bound(py),
+                }),
+            }
         })
     }
 
@@ -252,6 +282,18 @@ impl PyManifestDict {
                 f(&inner, &inner2)
             })
         })
+    }
+
+    /// Looks up `key`, raising `KeyError` if it is not in the manifest.
+    fn get_entry<'a>(
+        py: Python<'_>,
+        inner: &'a ManifestDict,
+        key: &[u8],
+    ) -> PyResult<DecodedManifestEntry<'a>> {
+        inner
+            .get(HgPath::new(key))
+            .into_pyerr(py)?
+            .ok_or_else(|| PyKeyError::new_err(key.to_vec()))
     }
 
     /// Builds the dict for [`Self::diff`].
