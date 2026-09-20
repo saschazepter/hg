@@ -78,19 +78,16 @@ pub enum ManifestError {
 struct Line {
     /// Offset of the start of the line.
     offset: u32,
-    /// Length of the line, including the newline.
-    /// This must be at least [`MINIMUM_LINE_LENGTH`].
-    len: u16,
+    /// Length of the path, in bytes. At most [`MAX_PATH_LENGTH`].
+    path_len: u16,
     /// Flags after the node, or empty.
     flags: ManifestFlags,
 }
 
 impl Line {
-    /// Returns the length of the path, in bytes.
-    fn path_len(&self) -> usize {
-        let flag_size = if self.flags.is_empty() { 0 } else { 1 };
-        // This cannot overflow since `self.len >= MINIMUM_LINE_LENGTH`.
-        u16_u(self.len) - flag_size - HEX_NODE_LENGTH - NULL_SIZE - NEWLINE_SIZE
+    /// Returns the length of the line, including the newline.
+    fn len(&self) -> usize {
+        line_len(u16_u(self.path_len), self.flags)
     }
 
     /// Reads this line from the manifest's full text.
@@ -99,7 +96,7 @@ impl Line {
         data: &'manifest [u8],
     ) -> ManifestEntry<'manifest> {
         let i = u32_u(self.offset);
-        let n = self.path_len();
+        let n = u16_u(self.path_len);
         let path = HgPath::new(&data[i..][..n]);
         let hex_node_id = &data[i + n + NULL_SIZE..][..HEX_NODE_LENGTH];
         ManifestEntry { path, hex_node_id, flags: self.flags }
@@ -303,7 +300,7 @@ impl LazyManifest {
                             index,
                             operation: Operation::Update(state),
                         });
-                        Some(u16_u(self.lines[index].len))
+                        Some(self.lines[index].len())
                     }
                     Err(index) => {
                         entry.insert(Edit {
@@ -318,7 +315,7 @@ impl LazyManifest {
                 let operation = &mut entry.get_mut().operation;
                 match operation {
                     Operation::Insert(s) | Operation::Update(s) => {
-                        let old_size = line_size(path, s.flags);
+                        let old_size = line_len(path.len(), s.flags);
                         *s = state;
                         Some(old_size)
                     }
@@ -335,7 +332,7 @@ impl LazyManifest {
         } else {
             self.num_entries += 1;
         }
-        self.num_bytes += line_size(path, flags);
+        self.num_bytes += line_len(path.len(), flags);
         old_size.is_some()
     }
 
@@ -349,7 +346,7 @@ impl LazyManifest {
                             index,
                             operation: Operation::Remove,
                         });
-                        Some(u16_u(self.lines[index].len))
+                        Some(self.lines[index].len())
                     }
                     Err(_) => None,
                 }
@@ -359,13 +356,13 @@ impl LazyManifest {
                 match operation {
                     // Path was inserted in memory. Undo that.
                     Operation::Insert(s) => {
-                        let old_size = line_size(path, s.flags);
+                        let old_size = line_len(path.len(), s.flags);
                         entry.remove();
                         Some(old_size)
                     }
                     // Path was updated in memory. Turn it into a removal.
                     Operation::Update(s) => {
-                        let old_size = line_size(path, s.flags);
+                        let old_size = line_len(path.len(), s.flags);
                         *operation = Operation::Remove;
                         Some(old_size)
                     }
@@ -426,17 +423,14 @@ impl LazyManifest {
         let last = str.last().expect("already checked minimum length");
         let flags =
             ManifestFlags::from_byte(*last).unwrap_or(ManifestFlags::EMPTY);
-        let flag_size = if flags.is_empty() { 0 } else { FLAG_SIZE };
-        let path_len =
-            len - flag_size - HEX_NODE_LENGTH - NULL_SIZE - NEWLINE_SIZE;
+        let path_len = len - line_len(0, flags);
         if path_len > MAX_PATH_LENGTH {
             return Err(ManifestError::PathTooLong(path_len));
         }
-        let line = Line { offset: u_u32(offset), len: u_u16(len), flags };
-        if str[line.path_len()] != b'\0' {
+        if str[path_len] != b'\0' {
             return Err(ManifestError::InvalidLine);
         }
-        Ok(line)
+        Ok(Line { offset: u_u32(offset), path_len: u_u16(path_len), flags })
     }
 
     /// Binary searches `lines` for `path`, returning `Ok(index)` if found.
@@ -516,7 +510,7 @@ impl LazyManifest {
         let first = self.lines[range.start];
         let last = self.lines[range.end - 1];
         let start = u32_u(first.offset);
-        let end = u32_u(last.offset) + u16_u(last.len);
+        let end = u32_u(last.offset) + last.len();
         for &line in &self.lines[range] {
             let offset = new_data.len() + u32_u(line.offset) - start;
             new_lines.push(Line { offset: u_u32(offset), ..line });
@@ -525,10 +519,10 @@ impl LazyManifest {
     }
 }
 
-/// The size of the line that [`write_line`] writes, including the newline.
-fn line_size(path: &HgPath, flags: ManifestFlags) -> usize {
-    let flag_size = if flags.is_empty() { 0 } else { 1 };
-    path.len() + NULL_SIZE + HEX_NODE_LENGTH + flag_size + NEWLINE_SIZE
+/// The length of a manifest line, including the newline.
+fn line_len(path_len: usize, flags: ManifestFlags) -> usize {
+    let flag_size = if flags.is_empty() { 0 } else { FLAG_SIZE };
+    path_len + NULL_SIZE + HEX_NODE_LENGTH + flag_size + NEWLINE_SIZE
 }
 
 /// Appends a line to `new_data` and appends its position to `new_lines`.
@@ -547,8 +541,8 @@ fn write_line(
         new_data.push(byte);
     }
     new_data.push(b'\n');
-    let len = new_data.len() - offset;
-    new_lines.push(Line { offset: u_u32(offset), len: u_u16(len), flags });
+    let path_len = u_u16(path.len());
+    new_lines.push(Line { offset: u_u32(offset), path_len, flags });
 }
 
 /// Appends an entry to `new_data`, and its position to `new_lines`.
@@ -562,7 +556,7 @@ fn write_entry(
         RawEntry::Line(line) => {
             let offset = u32_u(line.offset);
             let new_offset = new_data.len();
-            new_data.extend_from_slice(&data[offset..][..u16_u(line.len)]);
+            new_data.extend_from_slice(&data[offset..][..line.len()]);
             new_lines.push(Line { offset: u_u32(new_offset), ..line });
         }
         RawEntry::Edited(path, state) => {
