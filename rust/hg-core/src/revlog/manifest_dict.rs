@@ -6,6 +6,7 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::collections::btree_map::Entry;
 use std::io::Write;
 use std::ops::Deref;
@@ -54,6 +55,37 @@ const MINIMUM_LINE_LENGTH: usize =
 /// size by this to choose a capacity for [`ManifestDict::lines`].
 const AVG_LINE_LENGTH_GUESS: usize =
     30 + NULL_SIZE + HEX_NODE_LENGTH + NEWLINE_SIZE;
+
+/// How many files a matcher must name for iterating over the whole manifest
+/// to be cheaper than looking up each of them, as in
+/// `manifestdict._filesfastpath`.
+const FILES_FAST_PATH_MAX: usize = 100;
+
+/// The matcher operations that [`ManifestDict`] needs.
+///
+/// It exists, rather than using [`crate::matchers::Matcher`], because the
+/// Python bindings have to support matchers written in Python, where every call
+/// can raise.
+pub trait ManifestMatcher {
+    /// Errors from calling into the matcher.
+    type Error;
+
+    /// Returns true if the matcher matches all paths.
+    fn always(&self) -> Result<bool, Self::Error>;
+
+    /// Returns true if the matcher matches exactly [`Self::files`].
+    fn is_exact(&self) -> Result<bool, Self::Error>;
+
+    /// Returns true if the matcher matches [`Self::files`] and everything
+    /// under them.
+    fn is_prefix(&self) -> Result<bool, Self::Error>;
+
+    /// Returns the paths that the matcher explicitly names.
+    fn files(&self) -> Result<Vec<HgPathBuf>, Self::Error>;
+
+    /// Returns true if the matcher matches `path`.
+    fn matches(&self, path: &HgPath) -> Result<bool, Self::Error>;
+}
 
 /// Errors for corrupt manifests.
 #[derive(Debug, PartialEq, Eq)]
@@ -243,6 +275,35 @@ impl ManifestDict {
         Ok(Self::from_written_text(data, lines))
     }
 
+    /// Returns a copy containing only the entries for `paths`, which must be
+    /// sorted and deduplicated. Paths that are not in the manifest are
+    /// skipped.
+    fn subset<'a>(&self, paths: impl IntoIterator<Item = &'a HgPath>) -> Self {
+        let mut data = Vec::new();
+        let mut writer = TextWriter::new(&mut data, 0);
+        for path in paths {
+            if let Some(entry) = self.raw_get(path) {
+                writer.write_entry(entry, &self.data);
+            }
+        }
+        let lines = writer.finish();
+        Self::from_written_text(data, lines)
+    }
+
+    /// Returns a copy containing only entries that `matcher` matches.
+    pub fn matching<M: ManifestMatcher>(
+        &self,
+        matcher: &M,
+    ) -> Result<Self, M::Error> {
+        if matcher.always()? {
+            return Ok(self.clone());
+        }
+        match self.matcher_files_fast_path(matcher)? {
+            Some(files) => Ok(self.subset(files.iter().map(HgPathBuf::as_ref))),
+            None => self.filter(|path| matcher.matches(path)),
+        }
+    }
+
     /// Returns the paths in `self` that are not in `other`.
     pub fn files_not_in(&self, other: &Self) -> Vec<HgPathBuf> {
         // Both manifests are sorted, so walk them together rather than
@@ -259,6 +320,34 @@ impl ManifestDict {
             }
         }
         result
+    }
+
+    /// Returns the paths that `matcher` matches in `self` but not in `other`.
+    pub fn files_not_in_matching<M: ManifestMatcher>(
+        &self,
+        other: &Self,
+        matcher: &M,
+    ) -> Result<Vec<HgPathBuf>, M::Error> {
+        let matched = self.matching(matcher)?;
+        let other_matched = other.matching(matcher)?;
+        Ok(matched.files_not_in(&other_matched))
+    }
+
+    /// If iterating over `matcher`'s files is correct and likely faster than
+    /// iterating over the whole manifest, returns those files sorted and
+    /// deduplicated. Otherwise returns `None`.
+    fn matcher_files_fast_path<M: ManifestMatcher>(
+        &self,
+        matcher: &M,
+    ) -> Result<Option<BTreeSet<HgPathBuf>>, M::Error> {
+        let files = matcher.files()?;
+        if files.len() >= FILES_FAST_PATH_MAX {
+            return Ok(None);
+        }
+        let usable = matcher.is_exact()?
+            || (matcher.is_prefix()?
+                && files.iter().all(|path| self.contains(path)));
+        Ok(usable.then(|| files.into_iter().collect()))
     }
 
     /// Creates a manifest with no pending edits from text and its line
@@ -1980,6 +2069,99 @@ mod tests {
 
         assert_eq!(paths(&m1.files_not_in(&m2)), [b"a/c.txt".as_slice()]);
         assert_eq!(paths(&m2.files_not_in(&m1)), [b"e.txt".as_slice()]);
+    }
+
+    /// A matcher for tests, standing in for a Python matcher.
+    struct TestMatcher {
+        exact: bool,
+        prefix: bool,
+        files: Vec<HgPathBuf>,
+        predicate: fn(&HgPath) -> bool,
+    }
+
+    impl TestMatcher {
+        /// A matcher that matches `files` and nothing else.
+        fn exact(files: &[&[u8]]) -> Self {
+            Self {
+                exact: true,
+                prefix: false,
+                files: to_paths(files),
+                predicate: |_| unreachable!("exact matchers use the fast path"),
+            }
+        }
+
+        /// A matcher that names `files` but matches by `predicate`.
+        fn pattern(files: &[&[u8]], predicate: fn(&HgPath) -> bool) -> Self {
+            Self {
+                exact: false,
+                prefix: false,
+                files: to_paths(files),
+                predicate,
+            }
+        }
+    }
+
+    impl ManifestMatcher for TestMatcher {
+        type Error = RevlogError;
+
+        fn always(&self) -> Result<bool, RevlogError> {
+            Ok(false)
+        }
+
+        fn is_exact(&self) -> Result<bool, RevlogError> {
+            Ok(self.exact)
+        }
+
+        fn is_prefix(&self) -> Result<bool, RevlogError> {
+            Ok(self.prefix)
+        }
+
+        fn files(&self) -> Result<Vec<HgPathBuf>, RevlogError> {
+            Ok(self.files.clone())
+        }
+
+        fn matches(&self, path: &HgPath) -> Result<bool, RevlogError> {
+            Ok((self.predicate)(path))
+        }
+    }
+
+    /// Returns `paths` as [`HgPathBuf`]s.
+    fn to_paths(paths: &[&[u8]]) -> Vec<HgPathBuf> {
+        paths.iter().map(|p| HgPathBuf::from_bytes(p)).collect()
+    }
+
+    #[test]
+    fn test_matching() {
+        let manifest = three_file_manifest();
+        let matching = |matcher: &TestMatcher| {
+            let mut matching = manifest.matching(matcher).unwrap();
+            matching.compact().to_vec()
+        };
+
+        // An exact matcher looks up the paths it names, and skips the ones
+        // that are not in the manifest.
+        let exact = TestMatcher::exact(&[b"d.txt", b"gone.txt"]);
+        assert_eq!(
+            matching(&exact),
+            b"d.txt\x0057b886b07d3f850247a6d7ebf514b60d080f6041l\n"
+        );
+
+        // A prefix matcher only does so if the manifest has all of them, so
+        // here it is asked about every path instead.
+        let mut prefix =
+            TestMatcher::pattern(&[b"a/b.txt", b"gone.txt"], |p| {
+                p == path(b"d.txt")
+            });
+        prefix.prefix = true;
+        assert_eq!(
+            matching(&prefix),
+            b"d.txt\x0057b886b07d3f850247a6d7ebf514b60d080f6041l\n"
+        );
+        prefix.files = to_paths(&[b"a/b.txt"]);
+        assert_eq!(
+            matching(&prefix),
+            b"a/b.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n"
+        );
     }
 
     /// Test that paths in the manifest are kept in the correct order,
