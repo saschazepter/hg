@@ -87,6 +87,23 @@ pub trait ManifestMatcher {
     fn matches(&self, path: &HgPath) -> Result<bool, Self::Error>;
 }
 
+/// The result of [`ManifestDict::walk`].
+pub enum Walk {
+    /// The matcher matches every path in the manifest, which the caller can
+    /// iterate over lazily.
+    All,
+    /// The matcher matches some paths.
+    Paths {
+        /// The paths that the matcher matches, in order.
+        matched: Vec<HgPathBuf>,
+        /// The paths that the matcher explicitly names but the manifest does
+        /// not have, in order. Those that are not directories either
+        /// ([`ManifestDict::has_dir`]) are missing, and `manifestdict.walk`
+        /// reports them after the matched paths.
+        unseen: Vec<HgPathBuf>,
+    },
+}
+
 /// Errors for corrupt manifests.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ManifestError {
@@ -302,6 +319,39 @@ impl ManifestDict {
             Some(files) => Ok(self.subset(files.iter().map(HgPathBuf::as_ref))),
             None => self.filter(|path| matcher.matches(path)),
         }
+    }
+
+    /// Returns the manifest's paths that `matcher` matches, which are the
+    /// paths of `self.matching(matcher)?`, along with the paths it names that
+    /// the manifest does not have.
+    pub fn walk<M: ManifestMatcher>(
+        &self,
+        matcher: &M,
+    ) -> Result<Walk, M::Error> {
+        if matcher.always()? {
+            return Ok(Walk::All);
+        }
+        // Avoid the whole walk if we're only looking for specific files. Like
+        // manifestdict, we don't report the missing ones then.
+        if let Some(files) = self.matcher_files_fast_path(matcher)? {
+            let matched = files.into_iter().filter(|f| self.contains(f));
+            let matched = matched.collect();
+            return Ok(Walk::Paths { matched, unseen: Vec::new() });
+        }
+        let mut unseen: BTreeSet<HgPathBuf> =
+            matcher.files()?.into_iter().collect();
+        // For dirstate.walk, `files = [b'']` means "walk the whole tree", so
+        // it is never missing.
+        unseen.remove(HgPath::new(b""));
+        let mut matched = Vec::new();
+        for path in self.iter_paths() {
+            unseen.remove(path);
+            if matcher.matches(path)? {
+                matched.push(path.to_owned());
+            }
+        }
+        let unseen = unseen.into_iter().collect();
+        Ok(Walk::Paths { matched, unseen })
     }
 
     /// Returns the paths in `self` that are not in `other`.
@@ -2162,6 +2212,33 @@ mod tests {
             matching(&prefix),
             b"a/b.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n"
         );
+    }
+
+    #[test]
+    fn test_walk() {
+        let manifest = three_file_manifest();
+
+        // An exact matcher yields the paths it names that the manifest has,
+        // and reports none as unseen, like manifestdict.
+        let exact = TestMatcher::exact(&[b"d.txt", b"gone.txt"]);
+        let Walk::Paths { matched, unseen } = manifest.walk(&exact).unwrap()
+        else {
+            panic!("exact matchers look up the paths they name");
+        };
+        assert_eq!(paths(&matched), [b"d.txt".as_slice()]);
+        assert!(unseen.is_empty());
+
+        // Other matchers are asked about every path, and the paths they name
+        // may be unseen, except the empty one.
+        let pattern = TestMatcher::pattern(&[b"a", b"gone.txt", b""], |p| {
+            p.as_bytes() != b"a/c.txt"
+        });
+        let Walk::Paths { matched, unseen } = manifest.walk(&pattern).unwrap()
+        else {
+            panic!("pattern matchers match some paths");
+        };
+        assert_eq!(paths(&matched), [b"a/b.txt".as_slice(), b"d.txt"]);
+        assert_eq!(paths(&unseen), [b"a".as_slice(), b"gone.txt"]);
     }
 
     /// Test that paths in the manifest are kept in the correct order,
