@@ -162,6 +162,8 @@ perfstatus
    perf::manifest
                  benchmark the time to read a manifest from disk and return a
                  usable
+   perf::manifest-ops
+                 benchmark operations on the manifest of a revision
    perf::mergecalculate
                  (no help text available)
    perf::mergecopies
@@ -295,6 +297,18 @@ Temporarily upgrade to file index to test file index commands
   $ hg perfmanifest -m 44fe2c8352bb
   abort: manifest revision must be integer or full node
   [255]
+  $ hg perf::manifest-ops 2
+  $ hg perf::manifest-ops --pattern 'glob:**' --pattern path:a 1 2
+  $ hg perf::manifest-ops --config perf.stub=no --config perf.run-limits='0.000000001-1' --pattern path:a 2 2>&1 | grep -v '^! wall'
+  ! iterate
+  ! iterate entries
+  ! lookup
+  ! dirs
+  ! diff
+  ! diff clean
+  ! filesnotin
+  ! fastdelta
+  ! walk path:a
   $ hg perfmergecalculate -r 3
   $ hg perfmoonwalk
   $ hg perfnodelookup 2

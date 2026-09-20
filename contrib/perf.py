@@ -1938,6 +1938,105 @@ def perfmanifest(ui, repo, rev, manifest_rev=False, clear_disk=False, **opts):
     fm.end()
 
 
+@command(
+    b'perf::manifest-ops',
+    [(b'', b'pattern', [], b'also time walking the paths that PATTERN matches')]
+    + formatteropts,
+    b'REV [BASE]',
+)
+def perf_manifest_ops(ui, repo, rev, base=None, **opts):
+    """benchmark operations on the manifest of a revision
+
+    Each operation is timed on its own, on manifests already read from disk.
+    Operations on two manifests go from BASE, the first parent of REV by
+    default, to REV. Each --pattern adds a timing of walking the paths of REV
+    that it matches.
+
+    On large manifests, operations that allocate more than 32 MB at once vary
+    with the cost of page faults, because glibc maps such allocations afresh
+    each time. To time only computation, run with
+    `GLIBC_TUNABLES=glibc.malloc.mmap_max=0:glibc.malloc.trim_threshold=1073741824`.
+    """
+    opts = _byteskwargs(opts)
+    ctx = scmutil.revsingle(repo, rev, rev)
+    if base is None:
+        basectx = ctx.p1()
+    else:
+        basectx = scmutil.revsingle(repo, base, base)
+    m = ctx.manifest()
+    basem = basectx.manifest()
+    paths = m.keys()
+    # Make a copy for the `dirs` benchmark to keep its directory cache separate
+    # from the other benchmarks.
+    nodirs = m.copy()
+    # Commits pass fastdelta the cached text of the base as a bytearray.
+    basetext = bytearray(basem.text())
+    changes = sorted(
+        (path, node is None) for path, (_, (node, _)) in basem.diff(m).items()
+    )
+
+    def iterate():
+        for _ in m.iterkeys():
+            pass
+
+    def iterateentries():
+        for _ in m.iterentries():
+            pass
+
+    def lookup():
+        for path in paths:
+            m[path]
+
+    def dirs():
+        nodirs.copy().hasdir(b'')
+
+    def diff():
+        basem.diff(m)
+
+    def diffclean():
+        basem.diff(m, clean=True)
+
+    def filesnotin():
+        basem.filesnotin(m)
+
+    def fastdelta():
+        # This mirrors committing: apply the changes to the base manifest,
+        # then ask for a delta against its text.
+        new = basem.copy()
+        for path, todelete in changes:
+            if todelete:
+                del new[path]
+            else:
+                new.set(path, *m.find(path))
+        new.fastdelta(basetext, changes)
+
+    def makewalk(match):
+        def walk():
+            for _ in m.walk(match):
+                pass
+
+        return walk
+
+    benches = [
+        (iterate, b'iterate'),
+        (iterateentries, b'iterate entries'),
+        (lookup, b'lookup'),
+        (dirs, b'dirs'),
+        (diff, b'diff'),
+        (diffclean, b'diff clean'),
+        (filesnotin, b'filesnotin'),
+        (fastdelta, b'fastdelta'),
+    ]
+    for pattern in opts[b'pattern']:
+        match = scmutil.match(ctx, [pattern], {})
+        benches.append((makewalk(match), b'walk %s' % pattern))
+
+    for fn, title in benches:
+        timer, fm = gettimer(ui, opts)
+        timer(fn, title=title)
+        fm.end()
+
+
 @command(b'perf::changeset|perfchangeset', formatteropts)
 def perfchangeset(ui, repo, rev, **opts):
     opts = _byteskwargs(opts)
