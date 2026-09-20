@@ -11,6 +11,7 @@ use hg::matchers::Matcher;
 use hg::revlog::RevlogError;
 use hg::revlog::manifest::DecodedManifestEntry;
 use hg::revlog::manifest::ManifestFlags;
+use hg::revlog::manifest::manifest_delta;
 use hg::revlog::manifest_dict::MAX_PATH_LENGTH;
 use hg::revlog::manifest_dict::ManifestDict;
 use hg::revlog::manifest_dict::ManifestDictDiffItem;
@@ -31,12 +32,14 @@ use pyo3::PyRef;
 use pyo3::PyRefMut;
 use pyo3::PyResult;
 use pyo3::Python;
+use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::PyKeyError;
 use pyo3::exceptions::PyTypeError;
 use pyo3::exceptions::PyValueError;
 use pyo3::pyclass;
 use pyo3::pymethods;
 use pyo3::types::PyAnyMethods;
+use pyo3::types::PyByteArray;
 use pyo3::types::PyBytes;
 use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
@@ -55,6 +58,7 @@ use crate::matchers::extract_matcher;
 use crate::path::paths_pyiter_collect;
 use crate::utils::HgPyErrExt;
 use crate::utils::PyBytesDeref;
+use crate::utils::is_byte_array;
 use crate::utils::new_submodule;
 
 /// PyO3 wrapper class for [`ManifestDict`].
@@ -288,6 +292,25 @@ impl PyManifestDict {
     fn text(slf: &Bound<'_, Self>) -> PyResult<Py<PyBytes>> {
         Self::with_inner_write(slf, |_self_ref, mut inner| {
             Ok(PyBytes::new(slf.py(), inner.compact()).unbind())
+        })
+    }
+
+    /// Returns this manifest's text along with a revlog delta from `base` to
+    /// it.
+    ///
+    /// `changes` is unused: we diff the two texts instead, which gives the
+    /// same delta. The whole text has to be written either way.
+    fn fastdelta<'py>(
+        slf: &Bound<'py, Self>,
+        py: Python<'py>,
+        base: &Bound<'py, PyAny>,
+        changes: &Bound<'py, PyAny>,
+    ) -> PyResult<(Bound<'py, PyByteArray>, Bound<'py, PyBytes>)> {
+        let _ = changes;
+        Self::with_inner_write(slf, |_self_ref, mut inner| {
+            let text = inner.compact();
+            let delta = delta_from_base(base, text)?;
+            Ok((PyByteArray::new(py, text), PyBytes::new(py, &delta)))
         })
     }
 
@@ -675,6 +698,33 @@ impl PyWalkIter {
         }
         Ok(None)
     }
+}
+
+/// Returns a revlog delta from `base`, read through the buffer protocol, to
+/// `text`.
+///
+/// Unlike [`crate::utils::take_buffer_with_slice`], this also accepts writable
+/// buffers such as `bytearray`.
+fn delta_from_base(base: &Bound<'_, PyAny>, text: &[u8]) -> PyResult<Vec<u8>> {
+    let buffer = PyBuffer::<u8>::get(base)?;
+    if !is_byte_array(&buffer) {
+        return Err(PyValueError::new_err(
+            "buffer has an invalid memory representation",
+        ));
+    }
+    // Safety: `is_byte_array` makes this a contiguous array of bytes, and
+    // `buffer` keeps it alive for as long as the slice. `manifest_delta` is in
+    // hg-core, which does not depend on PyO3, so it can neither run Python
+    // code nor release the GIL: nothing can write to the buffer while it is
+    // borrowed.
+    let delta = unsafe {
+        let base = std::slice::from_raw_parts(
+            buffer.buf_ptr() as *const u8,
+            buffer.item_count(),
+        );
+        manifest_delta(base, text)
+    };
+    Ok(delta)
 }
 
 /// Converts a Python filelog node to a [`Node`].
