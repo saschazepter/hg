@@ -7,6 +7,7 @@ use std::sync::RwLockReadGuard;
 use std::sync::RwLockWriteGuard;
 
 use hg::Node;
+use hg::matchers::Matcher;
 use hg::revlog::RevlogError;
 use hg::revlog::manifest::DecodedManifestEntry;
 use hg::revlog::manifest::ManifestFlags;
@@ -16,7 +17,9 @@ use hg::revlog::manifest_dict::ManifestDictDiffItem;
 use hg::revlog::manifest_dict::ManifestDictIter;
 use hg::revlog::manifest_dict::ManifestDictPathIter;
 use hg::revlog::manifest_dict::ManifestError;
+use hg::revlog::manifest_dict::ManifestMatcher;
 use hg::utils::hg_path::HgPath;
+use hg::utils::hg_path::HgPathBuf;
 use pyo3::Bound;
 use pyo3::IntoPyObject;
 use pyo3::Py;
@@ -38,13 +41,16 @@ use pyo3::types::PyDictMethods;
 use pyo3::types::PyList;
 use pyo3::types::PyModule;
 use pyo3::types::PyModuleMethods;
+use pyo3::types::PySet;
 use pyo3::types::PyTuple;
 use pyo3_sharedref::PyShareable;
 use pyo3_sharedref::py_shared_iterator;
 
 use crate::dirstate::Dirs;
+use crate::exceptions::FallbackError;
 use crate::exceptions::map_try_lock_error;
 use crate::matchers::extract_matcher;
+use crate::path::paths_pyiter_collect;
 use crate::utils::HgPyErrExt;
 use crate::utils::PyBytesDeref;
 use crate::utils::new_submodule;
@@ -300,6 +306,40 @@ impl PyManifestDict {
         })
     }
 
+    /// Returns a copy containing only entries that `match` matches.
+    #[pyo3(name = "_matches")]
+    fn matches(
+        slf: &Bound<'_, Self>,
+        r#match: &Bound<'_, PyAny>,
+    ) -> PyResult<PyManifestDict> {
+        let matcher = PyManifestMatcher::new(r#match)?;
+        Self::with_inner_read(slf, |_self_ref, inner| {
+            let inner = inner.matching(&matcher)?;
+            Ok(Self { inner: inner.into() })
+        })
+    }
+
+    /// Returns the set of paths in this manifest that are not in `m2`.
+    #[pyo3(signature = (m2, r#match = None))]
+    fn filesnotin<'py>(
+        slf: &Bound<'py, Self>,
+        py: Python<'py>,
+        m2: &Bound<'py, Self>,
+        r#match: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PySet>> {
+        let files = Self::with_two_inner_read(slf, m2, |inner, inner2| {
+            Ok(match r#match {
+                Some(r#match) => {
+                    let matcher = PyManifestMatcher::new(r#match)?;
+                    inner.files_not_in_matching(inner2, &matcher)?
+                }
+                None => inner.files_not_in(inner2),
+            })
+        })?;
+        let files = files.iter().map(|f| PyBytes::new(py, f.as_bytes()));
+        PySet::new(py, files)
+    }
+
     fn filtercopy(
         slf: &Bound<'_, Self>,
         matchfn: &Bound<'_, PyAny>,
@@ -490,6 +530,69 @@ fn convert_item_iter_item(
         PyBytes::new(py, entry.node.as_bytes()),
     );
     Ok(Some(tuple.into_pyobject(py)?.unbind()))
+}
+
+/// Adapts a Python matcher object to [`ManifestMatcher`].
+struct PyManifestMatcher {
+    /// The Python matcher object.
+    matcher: Py<PyAny>,
+    /// A Rust equivalent of [`Self::matcher`], if there is one. It avoids
+    /// calling into Python for every path in the manifest.
+    rust: Option<Box<dyn Matcher + Send>>,
+}
+
+impl PyManifestMatcher {
+    /// Wraps the Python matcher object `matcher`, along with its Rust
+    /// equivalent if there is one.
+    fn new(matcher: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let rust = match extract_matcher(matcher) {
+            Ok(rust) => Some(rust),
+            // Other errors, like interrupts, must reach the caller.
+            Err(err) if err.is_instance_of::<FallbackError>(matcher.py()) => {
+                None
+            }
+            Err(err) => return Err(err),
+        };
+        Ok(Self { matcher: matcher.clone().unbind(), rust })
+    }
+
+    /// Calls the no-argument method `name` and converts the result to a bool.
+    fn call_bool(&self, name: &str) -> PyResult<bool> {
+        Python::attach(|py| self.matcher.call_method0(py, name)?.is_truthy(py))
+    }
+}
+
+impl ManifestMatcher for PyManifestMatcher {
+    type Error = PyErr;
+
+    fn always(&self) -> PyResult<bool> {
+        self.call_bool("always")
+    }
+
+    fn is_exact(&self) -> PyResult<bool> {
+        self.call_bool("isexact")
+    }
+
+    fn is_prefix(&self) -> PyResult<bool> {
+        self.call_bool("prefix")
+    }
+
+    fn files(&self) -> PyResult<Vec<HgPathBuf>> {
+        Python::attach(|py| {
+            let files = self.matcher.call_method0(py, "files")?;
+            paths_pyiter_collect(files.bind(py))
+        })
+    }
+
+    fn matches(&self, path: &HgPath) -> PyResult<bool> {
+        if let Some(matcher) = &self.rust {
+            return Ok(matcher.matches(path));
+        }
+        Python::attach(|py| {
+            let arg = PyBytes::new(py, path.as_bytes());
+            self.matcher.call1(py, (arg,))?.is_truthy(py)
+        })
+    }
 }
 
 /// Converts a Python filelog node to a [`Node`].
