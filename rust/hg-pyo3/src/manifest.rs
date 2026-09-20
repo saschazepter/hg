@@ -12,6 +12,7 @@ use hg::revlog::manifest::DecodedManifestEntry;
 use hg::revlog::manifest::ManifestFlags;
 use hg::revlog::manifest_dict::MAX_PATH_LENGTH;
 use hg::revlog::manifest_dict::ManifestDict;
+use hg::revlog::manifest_dict::ManifestDictDiffItem;
 use hg::revlog::manifest_dict::ManifestDictIter;
 use hg::revlog::manifest_dict::ManifestDictPathIter;
 use hg::revlog::manifest_dict::ManifestError;
@@ -256,24 +257,32 @@ impl PyManifestDict {
         m2: &ManifestDict,
         clean: bool,
     ) -> PyResult<Py<PyDict>> {
+        use ManifestDictDiffItem::*;
         let dict = PyDict::new(py);
-        let missing =
+        let absent =
             (py.None(), PyBytes::new(py, ManifestFlags::EMPTY.as_bytes()))
                 .into_pyobject(py)?;
-        let side = |entry: Option<DecodedManifestEntry<'_>>| match entry {
-            Some(entry) => node_and_flags(py, &entry),
-            None => Ok(missing.clone()),
-        };
         for item in m1.diff(m2, clean) {
-            let (left, right) = item.into_pyerr(py)?;
-            let entry = left.or(right).expect("at least one side is present");
-            let key = PyBytes::new(py, entry.path.as_bytes());
-            let value = if clean && left == right {
-                py.None().into_bound(py)
-            } else {
-                (side(left)?, side(right)?).into_pyobject(py)?.into_any()
+            let (path, value) = match item.into_pyerr(py)? {
+                Removed(entry) => {
+                    let left = node_and_flags(py, &entry)?;
+                    let value = (left, absent.clone()).into_pyobject(py)?;
+                    (entry.path, value.into_any())
+                }
+                Added(entry) => {
+                    let right = node_and_flags(py, &entry)?;
+                    let value = (absent.clone(), right).into_pyobject(py)?;
+                    (entry.path, value.into_any())
+                }
+                Changed(left_entry, right_entry) => {
+                    let left = node_and_flags(py, &left_entry)?;
+                    let right = node_and_flags(py, &right_entry)?;
+                    let value = (left, right).into_pyobject(py)?;
+                    (left_entry.path, value.into_any())
+                }
+                Clean(path) => (path, py.None().into_bound(py)),
             };
-            dict.set_item(key, value)?;
+            dict.set_item(PyBytes::new(py, path.as_bytes()), value)?;
         }
         Ok(dict.unbind())
     }

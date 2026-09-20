@@ -680,10 +680,19 @@ impl<'a> Iterator for ManifestDictIter<'a> {
     }
 }
 
-/// A difference between two manifests at one path, as `(left, right)`.
-/// A `None` side means the path is absent from that manifest.
-pub type ManifestDictDiffItem<'a> =
-    (Option<DecodedManifestEntry<'a>>, Option<DecodedManifestEntry<'a>>);
+/// A difference between two manifests at one path.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub enum ManifestDictDiffItem<'a> {
+    /// The path is only in the left manifest.
+    Removed(DecodedManifestEntry<'a>),
+    /// The path is only in the right manifest.
+    Added(DecodedManifestEntry<'a>),
+    /// The path is in both manifests, with a different node or flags.
+    Changed(DecodedManifestEntry<'a>, DecodedManifestEntry<'a>),
+    /// The path is the same in both manifests. Only yielded if `clean` was
+    /// passed to [`ManifestDict::diff`].
+    Clean(&'a HgPath),
+}
 
 /// An iterator over the differences between two manifests.
 pub struct ManifestDictDiffIter<'a> {
@@ -696,6 +705,21 @@ pub struct ManifestDictDiffIter<'a> {
     clean: bool,
 }
 
+impl<'a> ManifestDictDiffIter<'a> {
+    /// Compares two entries that have the same path. Returns `None` if they
+    /// are the same and [`Self::clean`] is false.
+    fn compare(
+        &self,
+        left: DecodedManifestEntry<'a>,
+        right: DecodedManifestEntry<'a>,
+    ) -> Option<ManifestDictDiffItem<'a>> {
+        if left != right {
+            return Some(ManifestDictDiffItem::Changed(left, right));
+        }
+        self.clean.then_some(ManifestDictDiffItem::Clean(left.path))
+    }
+}
+
 // TODO: This is at least the fourth implementation of manifest diffing we have.
 // At some point we should unify it with the diffing done for hg update, and
 // the diffing done for computing deltas.
@@ -703,6 +727,8 @@ impl<'a> Iterator for ManifestDictDiffIter<'a> {
     type Item = Result<ManifestDictDiffItem<'a>, RevlogError>;
 
     fn next(&mut self) -> Option<Self::Item> {
+        use ManifestDictDiffItem::Added;
+        use ManifestDictDiffItem::Removed;
         loop {
             if self.advance_left {
                 self.next_left = match self.left.next().transpose() {
@@ -718,29 +744,30 @@ impl<'a> Iterator for ManifestDictDiffIter<'a> {
                 };
                 self.advance_right = false;
             }
-            let ordering = match (self.next_left, self.next_right) {
-                (None, None) => return None,
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (Some(left), Some(right)) => left.path.cmp(right.path),
+            let mut take_left = |left| {
+                self.advance_left = true;
+                Removed(left)
             };
-            let item = match ordering {
-                Ordering::Less => {
-                    self.advance_left = true;
-                    (self.next_left, None)
-                }
-                Ordering::Greater => {
-                    self.advance_right = true;
-                    (None, self.next_right)
-                }
-                Ordering::Equal => {
-                    self.advance_left = true;
-                    self.advance_right = true;
-                    if !self.clean && self.next_left == self.next_right {
-                        continue;
+            let mut take_right = |right| {
+                self.advance_right = true;
+                Added(right)
+            };
+            let item = match (self.next_left, self.next_right) {
+                (None, None) => return None,
+                (Some(left), None) => take_left(left),
+                (None, Some(right)) => take_right(right),
+                (Some(left), Some(right)) => match left.path.cmp(right.path) {
+                    Ordering::Less => take_left(left),
+                    Ordering::Greater => take_right(right),
+                    Ordering::Equal => {
+                        self.advance_left = true;
+                        self.advance_right = true;
+                        match self.compare(left, right) {
+                            None => continue,
+                            Some(item) => item,
+                        }
                     }
-                    (self.next_left, self.next_right)
-                }
+                },
             };
             return Some(Ok(item));
         }
@@ -752,6 +779,7 @@ mod tests {
     use rand::SeedableRng;
     use rand::prelude::*;
 
+    use super::ManifestDictDiffItem::*;
     use super::*;
     use crate::Node;
     use crate::revlog::manifest::ManifestFlags;
@@ -927,16 +955,21 @@ mod tests {
             other: &'a Self,
             clean: bool,
         ) -> Vec<ManifestDictDiffItem<'a>> {
+            use ManifestDictDiffItem::*;
             let mut paths: Vec<&Vec<u8>> =
                 self.0.keys().chain(other.0.keys()).collect();
             paths.sort();
             paths.dedup();
             paths
                 .into_iter()
-                .filter_map(|p| {
-                    let left = self.get(p);
-                    let right = other.get(p);
-                    (clean || left != right).then_some((left, right))
+                .filter_map(|p| match (self.get(p), other.get(p)) {
+                    (Some(left), None) => Some(Removed(left)),
+                    (None, Some(right)) => Some(Added(right)),
+                    (Some(left), Some(right)) if left != right => {
+                        Some(Changed(left, right))
+                    }
+                    (Some(left), Some(_)) => clean.then_some(Clean(left.path)),
+                    (None, None) => unreachable!("path is in one of them"),
                 })
                 .collect()
         }
@@ -1543,9 +1576,9 @@ mod tests {
         assert_eq!(
             diff(&m, &m, true),
             &[
-                (Some(entry(&m, b"a.txt")), Some(entry(&m, b"a.txt"))),
-                (Some(entry(&m, b"c.txt")), Some(entry(&m, b"c.txt"))),
-                (Some(entry(&m, b"e.txt")), Some(entry(&m, b"e.txt"))),
+                Clean(path(b"a.txt")),
+                Clean(path(b"c.txt")),
+                Clean(path(b"e.txt")),
             ]
         );
     }
@@ -1562,17 +1595,17 @@ mod tests {
         assert_eq!(
             diff(&m, &empty, false),
             &[
-                (Some(entry(&m, b"a.txt")), None),
-                (Some(entry(&m, b"c.txt")), None),
-                (Some(entry(&m, b"e.txt")), None),
+                Removed(entry(&m, b"a.txt")),
+                Removed(entry(&m, b"c.txt")),
+                Removed(entry(&m, b"e.txt")),
             ]
         );
         assert_eq!(
             diff(&empty, &m, false),
             &[
-                (None, Some(entry(&m, b"a.txt"))),
-                (None, Some(entry(&m, b"c.txt"))),
-                (None, Some(entry(&m, b"e.txt"))),
+                Added(entry(&m, b"a.txt")),
+                Added(entry(&m, b"c.txt")),
+                Added(entry(&m, b"e.txt")),
             ]
         );
         assert_eq!(diff(&empty, &empty, false), &[]);
@@ -1594,18 +1627,18 @@ mod tests {
         assert_eq!(
             diff(&m1, &m2, false),
             &[
-                (Some(entry(&m1, b"a.txt")), None),
-                (None, Some(entry(&m2, b"b.txt"))),
-                (Some(entry(&m1, b"e.txt")), Some(entry(&m2, b"e.txt"))),
+                Removed(entry(&m1, b"a.txt")),
+                Added(entry(&m2, b"b.txt")),
+                Changed(entry(&m1, b"e.txt"), entry(&m2, b"e.txt")),
             ]
         );
         assert_eq!(
             diff(&m1, &m2, true),
             &[
-                (Some(entry(&m1, b"a.txt")), None),
-                (None, Some(entry(&m2, b"b.txt"))),
-                (Some(entry(&m1, b"c.txt")), Some(entry(&m2, b"c.txt"))),
-                (Some(entry(&m1, b"e.txt")), Some(entry(&m2, b"e.txt"))),
+                Removed(entry(&m1, b"a.txt")),
+                Added(entry(&m2, b"b.txt")),
+                Clean(path(b"c.txt")),
+                Changed(entry(&m1, b"e.txt"), entry(&m2, b"e.txt")),
             ]
         );
     }
@@ -1632,9 +1665,9 @@ mod tests {
         assert_eq!(
             diff(&m1, &m2, false),
             &[
-                (Some(entry(&m1, b"a.txt")), None),
-                (None, Some(entry(&m2, b"b.txt"))),
-                (Some(entry(&m1, b"c.txt")), Some(entry(&m2, b"c.txt"))),
+                Removed(entry(&m1, b"a.txt")),
+                Added(entry(&m2, b"b.txt")),
+                Changed(entry(&m1, b"c.txt"), entry(&m2, b"c.txt")),
             ]
         );
     }
