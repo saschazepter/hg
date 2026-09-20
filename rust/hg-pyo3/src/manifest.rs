@@ -18,10 +18,12 @@ use hg::revlog::manifest_dict::ManifestDictIter;
 use hg::revlog::manifest_dict::ManifestDictPathIter;
 use hg::revlog::manifest_dict::ManifestError;
 use hg::revlog::manifest_dict::ManifestMatcher;
+use hg::revlog::manifest_dict::Walk;
 use hg::utils::hg_path::HgPath;
 use hg::utils::hg_path::HgPathBuf;
 use pyo3::Bound;
 use pyo3::IntoPyObject;
+use pyo3::IntoPyObjectExt;
 use pyo3::Py;
 use pyo3::PyAny;
 use pyo3::PyErr;
@@ -319,6 +321,38 @@ impl PyManifestDict {
         })
     }
 
+    /// Returns an iterator over the manifest's paths that `match` matches.
+    /// Paths that `match` names but the manifest has neither as files nor as
+    /// directories are reported with `match.bad` once the iterator is
+    /// exhausted.
+    fn walk<'py>(
+        slf: &Bound<'py, Self>,
+        py: Python<'py>,
+        r#match: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let matcher = PyManifestMatcher::new(r#match)?;
+        let walk = Self::with_inner_read(slf, |_self_ref, inner| {
+            let Walk::Paths { matched, unseen } = inner.walk(&matcher)? else {
+                return Ok(None);
+            };
+            let mut missing = Vec::new();
+            for path in unseen {
+                if !inner.has_dir(&path).into_pyerr(py)? {
+                    missing.push(path);
+                }
+            }
+            Ok(Some((matched, missing)))
+        })?;
+        let Some((matched, missing)) = walk else {
+            // Iterate lazily so that a large manifest's paths are not all in
+            // memory at once.
+            return PyPathIter::new(slf)?.into_bound_py_any(py);
+        };
+        let missing = Some((matcher, missing));
+        PyWalkIter { matched: matched.into_iter(), missing }
+            .into_bound_py_any(py)
+    }
+
     /// Returns the set of paths in this manifest that are not in `m2`.
     #[pyo3(signature = (m2, r#match = None))]
     fn filesnotin<'py>(
@@ -560,6 +594,14 @@ impl PyManifestMatcher {
     fn call_bool(&self, name: &str) -> PyResult<bool> {
         Python::attach(|py| self.matcher.call_method0(py, name)?.is_truthy(py))
     }
+
+    /// Tells the matcher that it names `path` but the manifest does not have
+    /// it, either as a file or as a directory.
+    fn bad(&self, py: Python<'_>, path: &HgPath) -> PyResult<()> {
+        let path = PyBytes::new(py, path.as_bytes());
+        self.matcher.call_method1(py, "bad", (path, py.None()))?;
+        Ok(())
+    }
 }
 
 impl ManifestMatcher for PyManifestMatcher {
@@ -592,6 +634,46 @@ impl ManifestMatcher for PyManifestMatcher {
             let arg = PyBytes::new(py, path.as_bytes());
             self.matcher.call1(py, (arg,))?.is_truthy(py)
         })
+    }
+}
+
+/// Iterator over the paths of a manifest that a matcher matches, from
+/// [`PyManifestDict::walk`].
+#[pyclass]
+struct PyWalkIter {
+    /// The matched paths left to yield.
+    matched: std::vec::IntoIter<HgPathBuf>,
+    /// The matcher, and the paths it names that the manifest has neither as
+    /// files nor as directories, to report once [`Self::matched`] is
+    /// exhausted.
+    missing: Option<(PyManifestMatcher, Vec<HgPathBuf>)>,
+}
+
+#[pymethods]
+impl PyWalkIter {
+    fn __iter__(slf: Bound<'_, Self>) -> Bound<'_, Self> {
+        slf
+    }
+
+    fn __next__(
+        slf: &Bound<'_, Self>,
+        py: Python<'_>,
+    ) -> PyResult<Option<Py<PyBytes>>> {
+        let mut iter = slf.borrow_mut();
+        if let Some(path) = iter.matched.next() {
+            return Ok(Some(PyBytes::new(py, path.as_bytes()).unbind()));
+        }
+        // Report the missing paths only now that the matched ones are out,
+        // because commands print the two in that order. Take them so that it
+        // only happens once.
+        let missing = iter.missing.take();
+        drop(iter);
+        if let Some((matcher, missing)) = missing {
+            for path in &missing {
+                matcher.bad(py, path)?;
+            }
+        }
+        Ok(None)
     }
 }
 
