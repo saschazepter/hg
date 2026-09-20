@@ -1952,6 +1952,11 @@ def perf_manifest_ops(ui, repo, rev, base=None, **opts):
     default, to REV. Each --pattern adds a timing of walking the paths of REV
     that it matches.
 
+    The `delta parents` operations start from empty caches instead: the first
+    reads what REV changed from its parents in the stored delta, the second
+    reads the manifests of BASE and REV and diffs them, which is what commands
+    such as status do today.
+
     On large manifests, operations that allocate more than 32 MB at once vary
     with the cost of page faults, because glibc maps such allocations afresh
     each time. To time only computation, run with
@@ -2010,6 +2015,18 @@ def perf_manifest_ops(ui, repo, rev, base=None, **opts):
                 new.set(path, *m.find(path))
         new.fastdelta(basetext, changes)
 
+    ml = repo.manifestlog
+    node = ctx.manifestnode()
+    basenode = basectx.manifestnode()
+
+    def deltaparents():
+        ml.clearcaches(clear_persisted_data=True)
+        ml[node].read_delta_parents(exact=False)
+
+    def deltaparentsfull():
+        ml.clearcaches(clear_persisted_data=True)
+        ml[node].read().diff(ml[basenode].read())
+
     def makewalk(match):
         def walk():
             for _ in m.walk(match):
@@ -2026,6 +2043,8 @@ def perf_manifest_ops(ui, repo, rev, base=None, **opts):
         (diffclean, b'diff clean'),
         (filesnotin, b'filesnotin'),
         (fastdelta, b'fastdelta'),
+        (deltaparents, b'delta parents'),
+        (deltaparentsfull, b'delta parents full'),
     ]
     for pattern in opts[b'pattern']:
         match = scmutil.match(ctx, [pattern], {})

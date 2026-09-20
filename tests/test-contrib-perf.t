@@ -308,6 +308,8 @@ Temporarily upgrade to file index to test file index commands
   ! diff clean
   ! filesnotin
   ! fastdelta
+  ! delta parents
+  ! delta parents full
   ! walk path:a
   $ hg perfmergecalculate -r 3
   $ hg perfmoonwalk
