@@ -243,6 +243,24 @@ impl ManifestDict {
         Ok(Self::from_written_text(data, lines))
     }
 
+    /// Returns the paths in `self` that are not in `other`.
+    pub fn files_not_in(&self, other: &Self) -> Vec<HgPathBuf> {
+        // Both manifests are sorted, so walk them together rather than
+        // looking up each path in `other`.
+        let mut result = Vec::new();
+        let mut others = other.iter_paths();
+        let mut next_other = others.next();
+        for path in self.iter_paths() {
+            while next_other.is_some_and(|other| other < path) {
+                next_other = others.next();
+            }
+            if next_other != Some(path) {
+                result.push(path.to_owned());
+            }
+        }
+        result
+    }
+
     /// Creates a manifest with no pending edits from text and its line
     /// table, as [`TextWriter`] wrote them.
     fn from_written_text(data: Vec<u8>, lines: Vec<Line>) -> Self {
@@ -1934,6 +1952,34 @@ mod tests {
             filtered.compact(),
             b"b.txt\x00ccccccccccccccccccccccccccccccccccccccccl\n"
         );
+    }
+
+    /// The three-entry manifest that the tests of matching and of
+    /// `files_not_in` use.
+    fn three_file_manifest() -> ManifestDict {
+        new(b"a/b.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n\
+            a/c.txt\x00e14fa8304bb04039a7e7e7ffa170715fa2136e47x\n\
+            d.txt\x0057b886b07d3f850247a6d7ebf514b60d080f6041l\n")
+    }
+
+    /// Returns `paths` as byte strings, for comparing to literals.
+    fn paths(paths: &[HgPathBuf]) -> Vec<&[u8]> {
+        paths.iter().map(|p| p.as_bytes()).collect()
+    }
+
+    #[test]
+    fn test_files_not_in() {
+        let m1 = three_file_manifest();
+        let mut m2 = three_file_manifest();
+        assert!(m2.remove(path(b"a/c.txt")));
+        m2.set(
+            path(b"e.txt"),
+            node(b"1cba44d2ee7e7f148329f51923e71a319168e2e5"),
+            ManifestFlags::EMPTY,
+        );
+
+        assert_eq!(paths(&m1.files_not_in(&m2)), [b"a/c.txt".as_slice()]);
+        assert_eq!(paths(&m2.files_not_in(&m1)), [b"e.txt".as_slice()]);
     }
 
     /// Test that paths in the manifest are kept in the correct order,
