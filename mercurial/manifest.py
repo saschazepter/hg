@@ -1868,11 +1868,13 @@ class manifestrevlog(repository.imanifeststorage):
             # we know about the manifest up front.
 
             # combine the changed lists into one sorted iterator
-            work = heapq.merge(
-                [(x, False) for x in sorted(added)],
-                [(x, True) for x in sorted(removed)],
-            )
-            arraytext, deltatext = m.fastdelta(p1_text, work)
+            def changes():
+                return heapq.merge(
+                    [(x, False) for x in sorted(added)],
+                    [(x, True) for x in sorted(removed)],
+                )
+
+            arraytext, deltatext = m.fastdelta(p1_text, changes())
             cachedelta = revlogutils.CachedDelta(
                 self._revlog.rev(p1),
                 deltatext,
@@ -1884,6 +1886,15 @@ class manifestrevlog(repository.imanifeststorage):
                 if deltatext != mdiff.manifest_diff(
                     util.buffer(p1_text), util.buffer(arraytext)
                 ):
+                    raise AssertionError(b"fast delta: deltatext mismatch")
+                # The two checks above compare an implementation against
+                # itself if it derives the delta from the text, as the Rust
+                # one does. Run the line-by-line algorithm as well so that
+                # there is always something to disagree with.
+                check = _pymanifestdict(
+                    self.nodeconstants.nodelen, bytes(arraytext)
+                )
+                if deltatext != check.fastdelta(p1_text, changes())[1]:
                     raise AssertionError(b"fast delta: deltatext mismatch")
         else:
             # Just encode a fulltext of the manifest and pass that through
