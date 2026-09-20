@@ -197,6 +197,44 @@ impl PyManifestDict {
         })
     }
 
+    /// Maps `key` to `node` and `flags`.
+    fn set(
+        slf: &Bound<'_, Self>,
+        key: &[u8],
+        node: &[u8],
+        flags: &[u8],
+    ) -> PyResult<()> {
+        let path = extract_path(key)?;
+        let node = extract_node(node)?;
+        let flags = extract_flags(flags)?;
+        Self::with_inner_write(slf, |_self_ref, mut inner| {
+            let _ = inner.set(path, node, flags);
+            Ok(())
+        })
+    }
+
+    /// Sets the flags for `key`, raising `KeyError` if it is absent.
+    fn setflag(
+        slf: &Bound<'_, Self>,
+        py: Python<'_>,
+        key: &[u8],
+        flag: &[u8],
+    ) -> PyResult<()> {
+        let flags = match extract_flags(flag) {
+            Ok(flags) => flags,
+            // The message matches the one in mercurial/manifest.py.
+            Err(_) => {
+                return Err(PyTypeError::new_err("Invalid manifest flag set."));
+            }
+        };
+        Self::with_inner_write(slf, |_self_ref, mut inner| {
+            if !inner.set_flags(HgPath::new(key), flags).into_pyerr(py)? {
+                return Err(PyKeyError::new_err(key.to_vec()));
+            }
+            Ok(())
+        })
+    }
+
     fn __setitem__(
         slf: &Bound<'_, Self>,
         key: &[u8],

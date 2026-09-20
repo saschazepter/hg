@@ -360,6 +360,21 @@ impl ManifestDict {
         old_size.is_some()
     }
 
+    /// Sets the flags for `path`, keeping the node it already had.
+    /// Returns false if `path` is not in the manifest.
+    pub fn set_flags(
+        &mut self,
+        path: &HgPath,
+        flags: ManifestFlags,
+    ) -> Result<bool, RevlogError> {
+        let Some(entry) = self.get(path)? else {
+            return Ok(false);
+        };
+        let node = entry.node;
+        self.set(path, node, flags);
+        Ok(true)
+    }
+
     /// Removes `path` from the manifest. Returns true if it was found.
     pub fn remove(&mut self, path: &HgPath) -> bool {
         let old_size = match self.edits.entry(path.to_owned()) {
@@ -1413,6 +1428,32 @@ mod tests {
         assert_eq!(manifest.len(), 1);
         assert!(!manifest.is_empty());
         assert_eq!(manifest.get(entry.path).unwrap(), Some(entry));
+    }
+
+    /// Test that setting flags keeps the node, and does not add paths.
+    #[test]
+    fn test_set_flags() {
+        let text = b"file.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n";
+        let mut manifest = new(text);
+
+        assert!(
+            manifest.set_flags(path(b"file.txt"), ManifestFlags::EXEC).unwrap()
+        );
+        assert_eq!(
+            manifest.get(path(b"file.txt")).unwrap(),
+            Some(DecodedManifestEntry {
+                path: path(b"file.txt"),
+                node: node(b"1cba44d2ee7e7f148329f51923e71a319168e2e5"),
+                flags: ManifestFlags::EXEC,
+            })
+        );
+
+        assert!(
+            !manifest
+                .set_flags(path(b"other.txt"), ManifestFlags::EXEC)
+                .unwrap()
+        );
+        assert!(!manifest.contains(path(b"other.txt")));
     }
 
     /// Test basic cases of compacting the manifest text.
