@@ -26,7 +26,7 @@ use copy_map::CopyMap;
 use copy_map::CopyMapItemsIterator;
 use copy_map::CopyMapKeysIterator;
 mod dirs_multiset;
-use dirs_multiset::Dirs;
+pub(crate) use dirs_multiset::Dirs;
 use dirs_multiset::DirsMultisetKeysIterator;
 mod status;
 

@@ -30,6 +30,13 @@ pub struct Dirs {
     pub(super) inner: PyShareable<DirsMultiset>,
 }
 
+impl Dirs {
+    /// Wraps an already built [`DirsMultiset`].
+    pub(crate) fn from_multiset(dirs: DirsMultiset) -> Self {
+        Self { inner: dirs.into() }
+    }
+}
+
 #[pymethods]
 impl Dirs {
     #[new]

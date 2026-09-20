@@ -42,6 +42,7 @@ use pyo3::types::PyTuple;
 use pyo3_sharedref::PyShareable;
 use pyo3_sharedref::py_shared_iterator;
 
+use crate::dirstate::Dirs;
 use crate::exceptions::map_try_lock_error;
 use crate::matchers::extract_matcher;
 use crate::utils::HgPyErrExt;
@@ -254,6 +255,25 @@ impl PyManifestDict {
         Self::with_inner_write(slf, |_self_ref, mut inner| {
             let _ = inner.remove(HgPath::new(key));
             Ok(())
+        })
+    }
+
+    /// Returns a copy of the directories that contain the manifest's paths,
+    /// because [`Dirs`] owns its multiset.
+    fn dirs(slf: &Bound<'_, Self>, py: Python<'_>) -> PyResult<Dirs> {
+        Self::with_inner_read(slf, |_self_ref, inner| {
+            Ok(Dirs::from_multiset(inner.dirs().into_pyerr(py)?.clone()))
+        })
+    }
+
+    /// Returns true if `dir` contains any of the manifest's paths.
+    fn hasdir(
+        slf: &Bound<'_, Self>,
+        py: Python<'_>,
+        dir: &[u8],
+    ) -> PyResult<bool> {
+        Self::with_inner_read(slf, |_self_ref, inner| {
+            inner.has_dir(HgPath::new(dir)).into_pyerr(py)
         })
     }
 
