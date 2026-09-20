@@ -122,6 +122,31 @@ impl fmt::LowerHex for Node {
 #[derive(Debug)]
 pub struct FromHexError;
 
+/// The value that [`HEX_DIGIT_VALUES`] has for bytes that are not
+/// hexadecimal digits. Any value with a bit set above the low four would do.
+const NOT_A_HEX_DIGIT: u8 = 0xff;
+
+/// Maps a byte to the value of the hexadecimal digit it spells, or to
+/// [`NOT_A_HEX_DIGIT`].
+///
+/// A table decodes the random digits of a hash faster than a `match`, whose
+/// branches the processor cannot predict.
+const HEX_DIGIT_VALUES: [u8; 256] = {
+    let mut digits = [NOT_A_HEX_DIGIT; 256];
+    let mut i = 0;
+    while i < 10 {
+        digits[b'0' as usize + i] = i as u8;
+        i += 1;
+    }
+    let mut i = 0;
+    while i < 6 {
+        digits[b'a' as usize + i] = 10 + i as u8;
+        digits[b'A' as usize + i] = 10 + i as u8;
+        i += 1;
+    }
+    digits
+};
+
 /// Low level utility function, also for prefixes
 fn get_nybble(s: &[u8], i: usize) -> u8 {
     if i.is_multiple_of(2) {
@@ -152,12 +177,20 @@ impl Node {
     /// To be used in FFI and I/O only, in order to facilitate future
     /// changes of hash format.
     pub fn from_hex(hex: impl AsRef<[u8]>) -> Result<Node, FromHexError> {
-        let prefix = NodePrefix::from_hex(hex)?;
-        if prefix.nybbles_len() == HEX_NODE_LENGTH {
-            Ok(Self { data: prefix.data })
-        } else {
-            Err(FromHexError)
+        let hex: &[u8; HEX_NODE_LENGTH] =
+            hex.as_ref().try_into().map_err(|_| FromHexError)?;
+        let mut data = [0; NODE_BYTES_LENGTH];
+        let (pairs, _) = hex.as_chunks::<2>();
+        for (byte, &[high, low]) in data.iter_mut().zip(pairs) {
+            let high = HEX_DIGIT_VALUES[usize::from(high)];
+            let low = HEX_DIGIT_VALUES[usize::from(low)];
+            // Non-digits are `NOT_A_HEX_DIGIT`, which has its high bits set.
+            if (high | low) > 0xf {
+                return Err(FromHexError);
+            }
+            *byte = (high << 4) | low;
         }
+        Ok(Self { data })
     }
 
     /// `from_hex`, but for input from an internal file of the repository such
@@ -230,10 +263,10 @@ impl NodePrefix {
         let mut data = [0; NODE_BYTES_LENGTH];
         let mut nybbles_len = 0;
         for &ascii_byte in hex {
-            let nybble = match char::from(ascii_byte).to_digit(16) {
-                Some(digit) => digit as u8,
-                None => return Err(FromHexError),
-            };
+            let nybble = HEX_DIGIT_VALUES[usize::from(ascii_byte)];
+            if nybble == NOT_A_HEX_DIGIT {
+                return Err(FromHexError);
+            }
             // Fill in the upper half of a byte first, then the lower half.
             let shift = if nybbles_len % 2 == 0 { 4 } else { 0 };
             data[nybbles_len as usize / 2] |= nybble << shift;
@@ -350,9 +383,29 @@ mod tests {
         let too_short = "0123";
         let too_long = format!("{}0", SAMPLE_NODE_HEX);
         assert_eq!(Node::from_hex(SAMPLE_NODE_HEX).unwrap(), SAMPLE_NODE);
+        assert_eq!(
+            Node::from_hex(SAMPLE_NODE_HEX.to_uppercase()).unwrap(),
+            SAMPLE_NODE
+        );
+        assert!(Node::from_hex("").is_err());
         assert!(Node::from_hex(not_hex).is_err());
         assert!(Node::from_hex(too_short).is_err());
         assert!(Node::from_hex(too_long).is_err());
+        // Bytes just outside the ranges of the hexadecimal digits, and bytes
+        // outside ASCII, as the high and the low digit of a byte.
+        let not_digits =
+            [b'0' - 1, b'9' + 1, b'a' - 1, b'f' + 1, b'A' - 1, b'F' + 1];
+        for byte in not_digits.into_iter().chain([0x80, 0xff]) {
+            for index in [6, 7] {
+                let mut hex = SAMPLE_NODE_HEX.as_bytes().to_vec();
+                hex[index] = byte;
+                assert!(Node::from_hex(&hex).is_err(), "{byte} at {index}");
+                assert!(
+                    NodePrefix::from_hex(&hex[..=index]).is_err(),
+                    "{byte} at {index}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -364,6 +417,7 @@ mod tests {
     fn test_prefix_from_to_hex() -> Result<(), FromHexError> {
         assert_eq!(format!("{:x}", NodePrefix::from_hex("0e1")?), "0e1");
         assert_eq!(format!("{:x}", NodePrefix::from_hex("0e1a")?), "0e1a");
+        assert_eq!(format!("{:x}", NodePrefix::from_hex("0E1A")?), "0e1a");
         assert_eq!(
             format!("{:x}", NodePrefix::from_hex(SAMPLE_NODE_HEX)?),
             SAMPLE_NODE_HEX
