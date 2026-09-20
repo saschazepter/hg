@@ -26,7 +26,7 @@ use crate::utils::hg_path::HgPathErrorKind;
 // could be encapsulated if we care API stability more seriously
 pub type DirsMultisetIter<'a> = hash_map::Keys<'a, HgPathBuf, u32>;
 
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct DirsMultiset {
     inner: FastHashMap<HgPathBuf, u32>,
 }

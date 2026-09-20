@@ -574,6 +574,8 @@ class manifestdict(repository.imanifestdict):
             return {f for f in self.walk(match) if f not in sm2}
         return {f for f in self if f not in m2}
 
+    # TODO: keep this up to date when the manifest changes, as the Rust
+    # ManifestDict does. It goes stale after any change.
     @propertycache
     def _dirs(self) -> pathutil.dirs:
         return pathutil.dirs(self)

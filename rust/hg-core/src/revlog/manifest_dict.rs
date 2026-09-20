@@ -10,10 +10,12 @@ use std::collections::btree_map::Entry;
 use std::io::Write;
 use std::ops::Deref;
 use std::sync::Arc;
+use std::sync::OnceLock;
 
 use memchr::memchr_iter;
 
 use crate::Node;
+use crate::dirstate::dirs_multiset::DirsMultiset;
 use crate::dyn_bytes::DynBytes;
 use crate::revlog::RevlogError;
 use crate::revlog::manifest::DecodedManifestEntry;
@@ -23,6 +25,7 @@ use crate::revlog::node::HEX_NODE_LENGTH;
 use crate::revlog::node::NODE_BYTES_LENGTH;
 use crate::utils::hg_path::HgPath;
 use crate::utils::hg_path::HgPathBuf;
+use crate::utils::hg_path::HgPathError;
 use crate::utils::u_u16;
 use crate::utils::u_u32;
 use crate::utils::u16_u;
@@ -125,6 +128,9 @@ pub struct ManifestDict {
     num_entries: usize,
     /// Size of the manifest text in bytes after [`Self::edits`].
     num_bytes: usize,
+    /// Cache for [`Self::dirs`], kept up to date by [`Self::set`] and
+    /// [`Self::remove`]. Copies share it until they change.
+    dirs: OnceLock<Arc<DirsMultiset>>,
 }
 
 /// An edit to a manifest.
@@ -179,6 +185,7 @@ impl ManifestDict {
             edits: BTreeMap::new(),
             num_entries,
             num_bytes,
+            dirs: OnceLock::new(),
         })
     }
 
@@ -247,6 +254,7 @@ impl ManifestDict {
             edits: BTreeMap::new(),
             num_entries,
             num_bytes,
+            dirs: OnceLock::new(),
         }
     }
 
@@ -355,6 +363,7 @@ impl ManifestDict {
                 self.num_bytes.checked_sub(old_size).expect("should be >= 0");
         } else {
             self.num_entries += 1;
+            self.add_to_dirs(path);
         }
         self.num_bytes += line_len(path.len(), flags);
         old_size.is_some()
@@ -415,8 +424,51 @@ impl ManifestDict {
                 self.num_entries.checked_sub(1).expect("should be >= 0");
             self.num_bytes =
                 self.num_bytes.checked_sub(old_size).expect("should be >= 0");
+            self.remove_from_dirs(path);
         }
         old_size.is_some()
+    }
+
+    /// Returns the multiset of directories that contain the manifest's paths.
+    ///
+    /// This fails if a path has consecutive slashes, which [`Self::set`]
+    /// accepts.
+    pub fn dirs(&self) -> Result<&DirsMultiset, HgPathError> {
+        if let Some(dirs) = self.dirs.get() {
+            return Ok(dirs);
+        }
+        let mut dirs = DirsMultiset::default();
+        for path in self.iter_paths() {
+            dirs.add_path(path)?;
+        }
+        Ok(self.dirs.get_or_init(|| Arc::new(dirs)))
+    }
+
+    /// Returns true if `dir` contains any of the manifest's paths.
+    pub fn has_dir(&self, dir: &HgPath) -> Result<bool, HgPathError> {
+        Ok(self.dirs()?.contains(dir))
+    }
+
+    /// Records in [`Self::dirs`] that `path` was added, if it is populated.
+    fn add_to_dirs(&mut self, path: &HgPath) {
+        let Some(dirs) = self.dirs.get_mut() else {
+            return;
+        };
+        if Arc::make_mut(dirs).add_path(path).is_err() {
+            // Give up on keeping the cache up to date. It will be rebuilt on
+            // the next call to `dirs`, and fail with the same error.
+            self.dirs = OnceLock::new();
+        }
+    }
+
+    /// Records in [`Self::dirs`] that `path` was removed, if it is populated.
+    fn remove_from_dirs(&mut self, path: &HgPath) {
+        let Some(dirs) = self.dirs.get_mut() else {
+            return;
+        };
+        Arc::make_mut(dirs)
+            .delete_path(path)
+            .expect("a populated cache has every path of the manifest");
     }
 
     /// Parses all lines of a manifest.
@@ -1028,6 +1080,13 @@ mod tests {
             self.0.remove(p).is_some()
         }
 
+        fn dirs(&self) -> DirsMultiset {
+            let paths: Vec<HgPathBuf> =
+                self.0.keys().map(|p| HgPathBuf::from_bytes(p)).collect();
+            DirsMultiset::from_manifest(&paths)
+                .expect("the model's paths have no consecutive slashes")
+        }
+
         /// Returns the differences to `other`, like [`ManifestDict::diff`].
         fn diff<'a>(
             &'a self,
@@ -1098,6 +1157,11 @@ mod tests {
                 let flags = expected.map_or(ManifestFlags::EMPTY, |e| e.flags);
                 assert_eq!(self.manifest.flags(path(p)), flags);
             }
+            // This checks that the incremental updates in `add_to_dirs` and
+            // `remove_from_dirs` agree with building the multiset from
+            // scratch.
+            let dirs = self.manifest.dirs().expect("paths are well formed");
+            assert_eq!(*dirs, self.model.dirs());
         }
 
         /// Asserts that diffing against `other` agrees with the model, in
@@ -1454,6 +1518,15 @@ mod tests {
                 .unwrap()
         );
         assert!(!manifest.contains(path(b"other.txt")));
+    }
+
+    /// Test that a path with consecutive slashes, which `set` accepts, makes
+    /// computing the directories fail.
+    #[test]
+    fn test_dirs_with_consecutive_slashes() {
+        let mut manifest = new(b"");
+        manifest.set(path(b"a//b"), node_n(1), ManifestFlags::EMPTY);
+        assert!(manifest.has_dir(path(b"a")).is_err());
     }
 
     /// Test basic cases of compacting the manifest text.
