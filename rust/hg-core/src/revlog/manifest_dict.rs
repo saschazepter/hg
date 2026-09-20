@@ -101,6 +101,12 @@ impl Line {
         let hex_node_id = &data[i + n + NULL_SIZE..][..HEX_NODE_LENGTH];
         ManifestEntry { path, hex_node_id, flags: self.flags }
     }
+
+    /// Reads only this line's path from the manifest's full text.
+    fn read_path<'manifest>(&self, data: &'manifest [u8]) -> &'manifest HgPath {
+        let i = u32_u(self.offset);
+        HgPath::new(&data[i..][..u16_u(self.path_len)])
+    }
 }
 
 /// A manifest backed by the full text that keeps track of modifications.
@@ -397,7 +403,7 @@ impl LazyManifest {
         let mut prev_path = HgPath::new(b"");
         for end in memchr_iter(b'\n', data) {
             let line = Self::parse_one_line(start, &data[start..end])?;
-            let path = line.read(data).path;
+            let path = line.read_path(data);
             if path <= prev_path {
                 return Err(ManifestError::NotSorted);
             }
@@ -441,7 +447,7 @@ impl LazyManifest {
         data: &[u8],
         path: &HgPath,
     ) -> Result<usize, usize> {
-        lines.binary_search_by(|e| e.read(data).path.cmp(path))
+        lines.binary_search_by(|e| e.read_path(data).cmp(path))
     }
 
     /// If necessary, rewrites the manifest with changes applied.
@@ -578,7 +584,7 @@ impl<'a> RawEntry<'a> {
     /// Returns the path, without decoding the rest of the entry.
     fn path(&self, data: &'a [u8]) -> &'a HgPath {
         match self {
-            Self::Line(line) => line.read(data).path,
+            Self::Line(line) => line.read_path(data),
             Self::Edited(path, _) => path,
         }
     }
