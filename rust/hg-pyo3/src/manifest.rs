@@ -185,6 +185,18 @@ impl PyManifestDict {
         })
     }
 
+    /// Returns the flags for `key`, or empty if it is absent.
+    fn flags(
+        slf: &Bound<'_, Self>,
+        py: Python<'_>,
+        key: &[u8],
+    ) -> PyResult<Py<PyBytes>> {
+        Self::with_inner_read(slf, |_self_ref, inner| {
+            let flags = inner.flags(HgPath::new(key));
+            Ok(PyBytes::new(py, flags.as_bytes()).unbind())
+        })
+    }
+
     fn __setitem__(
         slf: &Bound<'_, Self>,
         key: &[u8],

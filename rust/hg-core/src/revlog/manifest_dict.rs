@@ -297,6 +297,14 @@ impl ManifestDict {
         self.raw_get(path).map(|entry| entry.decode(&self.data)).transpose()
     }
 
+    /// Returns the flags for `path`, or empty if it is not in the manifest.
+    pub fn flags(&self, path: &HgPath) -> ManifestFlags {
+        match self.raw_get(path) {
+            Some(entry) => entry.flags(),
+            None => ManifestFlags::EMPTY,
+        }
+    }
+
     /// Maps `path` to `(node, flags)` in the manifest.
     /// Returns true if it overwrote an existing path.
     ///
@@ -596,6 +604,14 @@ impl<'a> RawEntry<'a> {
         match self {
             Self::Line(line) => line.read_path(data),
             Self::Edited(path, _) => path,
+        }
+    }
+
+    /// Returns the flags, without decoding the rest of the entry.
+    fn flags(&self) -> ManifestFlags {
+        match self {
+            Self::Line(line) => line.flags,
+            Self::Edited(_, state) => state.flags,
         }
     }
 
@@ -1064,6 +1080,8 @@ mod tests {
                 let expected = self.model.get(p);
                 assert_eq!(self.manifest.contains(path(p)), expected.is_some());
                 assert_eq!(self.manifest.get(path(p)).unwrap(), expected);
+                let flags = expected.map_or(ManifestFlags::EMPTY, |e| e.flags);
+                assert_eq!(self.manifest.flags(path(p)), flags);
             }
         }
 
