@@ -35,6 +35,7 @@ use pyo3::types::PyAnyMethods;
 use pyo3::types::PyBytes;
 use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
+use pyo3::types::PyList;
 use pyo3::types::PyModule;
 use pyo3::types::PyModuleMethods;
 use pyo3::types::PyTuple;
@@ -117,6 +118,27 @@ impl PyManifestDict {
 
     fn iterentries(slf: &Bound<'_, Self>) -> PyResult<PyTupleIter> {
         PyTupleIter::new(slf)
+    }
+
+    /// Returns an iterator over `(path, node)` pairs.
+    fn items(slf: &Bound<'_, Self>) -> PyResult<PyItemIter> {
+        PyItemIter::new(slf)
+    }
+
+    /// Same as [`Self::items`], for callers that use the Python 2 name.
+    fn iteritems(slf: &Bound<'_, Self>) -> PyResult<PyItemIter> {
+        PyItemIter::new(slf)
+    }
+
+    /// Returns the list of paths in the manifest.
+    fn keys(slf: &Bound<'_, Self>, py: Python<'_>) -> PyResult<Py<PyList>> {
+        Self::with_inner_read(slf, |_self_ref, inner| {
+            let keys: Vec<_> = inner
+                .iter_paths()
+                .map(|p| PyBytes::new(py, p.as_bytes()))
+                .collect();
+            Ok(PyList::new(py, keys)?.unbind())
+        })
     }
 
     fn __getitem__(
@@ -370,6 +392,29 @@ fn convert_tuple_iter_item(
         PyBytes::new(py, entry.path.as_bytes()),
         PyBytes::new(py, entry.node.as_bytes()),
         PyBytes::new(py, entry.flags.as_bytes()),
+    );
+    Ok(Some(tuple.into_pyobject(py)?.unbind()))
+}
+
+py_shared_iterator!(
+    PyItemIter,
+    PyTuple,
+    PyManifestDict,
+    inner,
+    ManifestDictIter<'static>,
+    |manifest_dict| manifest_dict.iter(),
+    convert_item_iter_item
+);
+
+/// Converts an entry to the `(path, node)` pair that [`PyItemIter`] yields.
+fn convert_item_iter_item(
+    py: Python,
+    item: Result<DecodedManifestEntry<'_>, RevlogError>,
+) -> PyResult<Option<Py<PyTuple>>> {
+    let entry = item.into_pyerr(py)?;
+    let tuple = (
+        PyBytes::new(py, entry.path.as_bytes()),
+        PyBytes::new(py, entry.node.as_bytes()),
     );
     Ok(Some(tuple.into_pyobject(py)?.unbind()))
 }
