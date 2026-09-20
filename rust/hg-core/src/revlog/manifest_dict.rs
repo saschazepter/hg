@@ -49,7 +49,7 @@ const MINIMUM_LINE_LENGTH: usize =
     1 + NULL_SIZE + HEX_NODE_LENGTH + NEWLINE_SIZE;
 
 /// A guess at the average length of a line in a manifest. We divide the text
-/// size by this to choose a capacity for [`LazyManifest::lines`].
+/// size by this to choose a capacity for [`ManifestDict::lines`].
 const AVG_LINE_LENGTH_GUESS: usize =
     30 + NULL_SIZE + HEX_NODE_LENGTH + NEWLINE_SIZE;
 
@@ -111,7 +111,7 @@ impl Line {
 
 /// A manifest backed by the full text that keeps track of modifications.
 #[derive(Clone)]
-pub struct LazyManifest {
+pub struct ManifestDict {
     /// The full text of the manifest.
     ///
     /// TODO: Consider extracting [`crate::segmented_bytes::CachedExtent`] and
@@ -131,7 +131,7 @@ pub struct LazyManifest {
 /// An edit to a manifest.
 #[derive(Copy, Clone)]
 struct Edit {
-    /// Index in [`LazyManifest::lines`] that the operation applies to.
+    /// Index in [`ManifestDict::lines`] that the operation applies to.
     index: usize,
     /// What the edit does at [`Self::index`].
     operation: Operation,
@@ -163,8 +163,8 @@ impl FileState {
     }
 }
 
-impl LazyManifest {
-    /// Creates a new `LazyManifest`. Returns an error if `nodelen` is not
+impl ManifestDict {
+    /// Creates a new `ManifestDict`. Returns an error if `nodelen` is not
     /// `NODE_BYTES_LENGTH`, or if the manifest data is invalid.
     pub fn new(
         nodelen: usize,
@@ -203,8 +203,8 @@ impl LazyManifest {
     }
 
     /// Returns an iterator over manifest entries.
-    pub fn iter(&self) -> LazyManifestIter<'_> {
-        LazyManifestIter { raw: self.raw_iter() }
+    pub fn iter(&self) -> ManifestDictIter<'_> {
+        ManifestDictIter { raw: self.raw_iter() }
     }
 
     /// Returns an iterator over manifest entries, without decoding.
@@ -244,8 +244,8 @@ impl LazyManifest {
         &'a self,
         other: &'a Self,
         clean: bool,
-    ) -> LazyManifestDiffIter<'a> {
-        LazyManifestDiffIter {
+    ) -> ManifestDictDiffIter<'a> {
+        ManifestDictDiffIter {
             left: self.iter(),
             right: other.iter(),
             next_left: None,
@@ -271,7 +271,7 @@ impl LazyManifest {
         path: &HgPath,
     ) -> Result<Option<DecodedManifestEntry<'_>>, RevlogError> {
         // Use get_key_value to make the lifetime attached to the path in the
-        // LazyManifest, not the lifetime of the path parameter.
+        // ManifestDict, not the lifetime of the path parameter.
         if let Some((path, edit)) = self.edits.get_key_value(path) {
             return Ok(match &edit.operation {
                 Operation::Insert(state) | Operation::Update(state) => {
@@ -571,12 +571,12 @@ fn write_entry(
     }
 }
 
-/// An entry as stored in a [`LazyManifest`], before decoding.
+/// An entry as stored in a [`ManifestDict`], before decoding.
 #[derive(Copy, Clone)]
 enum RawEntry<'a> {
-    /// An entry from [`LazyManifest::data`].
+    /// An entry from [`ManifestDict::data`].
     Line(Line),
-    /// An entry from [`LazyManifest::edits`].
+    /// An entry from [`ManifestDict::edits`].
     Edited(&'a HgPath, FileState),
 }
 
@@ -603,7 +603,7 @@ impl<'a> RawEntry<'a> {
 
 /// An iterator over manifest entries, without decoding.
 struct RawIter<'a> {
-    inner: &'a LazyManifest,
+    inner: &'a ManifestDict,
     index: usize,
     iter_edits: std::collections::btree_map::Iter<'a, HgPathBuf, Edit>,
     next_edit: Option<(&'a HgPath, Edit)>,
@@ -646,11 +646,11 @@ impl<'a> Iterator for RawIter<'a> {
 }
 
 /// An iterator over manifest entries.
-pub struct LazyManifestIter<'a> {
+pub struct ManifestDictIter<'a> {
     raw: RawIter<'a>,
 }
 
-impl<'a> Iterator for LazyManifestIter<'a> {
+impl<'a> Iterator for ManifestDictIter<'a> {
     type Item = Result<DecodedManifestEntry<'a>, RevlogError>;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -661,13 +661,13 @@ impl<'a> Iterator for LazyManifestIter<'a> {
 
 /// A difference between two manifests at one path, as `(left, right)`.
 /// A `None` side means the path is absent from that manifest.
-pub type LazyManifestDiffItem<'a> =
+pub type ManifestDictDiffItem<'a> =
     (Option<DecodedManifestEntry<'a>>, Option<DecodedManifestEntry<'a>>);
 
 /// An iterator over the differences between two manifests.
-pub struct LazyManifestDiffIter<'a> {
-    left: LazyManifestIter<'a>,
-    right: LazyManifestIter<'a>,
+pub struct ManifestDictDiffIter<'a> {
+    left: ManifestDictIter<'a>,
+    right: ManifestDictIter<'a>,
     next_left: Option<DecodedManifestEntry<'a>>,
     next_right: Option<DecodedManifestEntry<'a>>,
     advance_left: bool,
@@ -678,8 +678,8 @@ pub struct LazyManifestDiffIter<'a> {
 // TODO: This is at least the fourth implementation of manifest diffing we have.
 // At some point we should unify it with the diffing done for hg update, and
 // the diffing done for computing deltas.
-impl<'a> Iterator for LazyManifestDiffIter<'a> {
-    type Item = Result<LazyManifestDiffItem<'a>, RevlogError>;
+impl<'a> Iterator for ManifestDictDiffIter<'a> {
+    type Item = Result<ManifestDictDiffItem<'a>, RevlogError>;
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
@@ -759,28 +759,28 @@ mod tests {
         format!("dir{:02}/file{i:03}.txt", i / 10).into_bytes()
     }
 
-    fn new(data: &[u8]) -> LazyManifest {
-        LazyManifest::new(NODE_BYTES_LENGTH, data.to_vec()).unwrap()
+    fn new(data: &[u8]) -> ManifestDict {
+        ManifestDict::new(NODE_BYTES_LENGTH, data.to_vec()).unwrap()
     }
 
     fn collect(
-        manifest: &LazyManifest,
+        manifest: &ManifestDict,
     ) -> Result<Vec<DecodedManifestEntry<'_>>, RevlogError> {
         manifest.iter().collect()
     }
 
     fn entry<'a>(
-        manifest: &'a LazyManifest,
+        manifest: &'a ManifestDict,
         path: &[u8],
     ) -> DecodedManifestEntry<'a> {
         manifest.get(HgPath::new(path)).unwrap().unwrap()
     }
 
     fn diff<'a>(
-        m1: &'a LazyManifest,
-        m2: &'a LazyManifest,
+        m1: &'a ManifestDict,
+        m2: &'a ManifestDict,
         clean: bool,
-    ) -> Vec<LazyManifestDiffItem<'a>> {
+    ) -> Vec<ManifestDictDiffItem<'a>> {
         m1.diff(m2, clean).collect::<Result<_, _>>().unwrap()
     }
 
@@ -900,12 +900,12 @@ mod tests {
             self.0.remove(p).is_some()
         }
 
-        /// Returns the differences to `other`, like [`LazyManifest::diff`].
+        /// Returns the differences to `other`, like [`ManifestDict::diff`].
         fn diff<'a>(
             &'a self,
             other: &'a Self,
             clean: bool,
-        ) -> Vec<LazyManifestDiffItem<'a>> {
+        ) -> Vec<ManifestDictDiffItem<'a>> {
             let mut paths: Vec<&Vec<u8>> =
                 self.0.keys().chain(other.0.keys()).collect();
             paths.sort();
@@ -921,10 +921,10 @@ mod tests {
         }
     }
 
-    /// A [`LazyManifest`] paired with a [`Model`].
+    /// A [`ManifestDict`] paired with a [`Model`].
     /// Every edit is applied to both and asserts that they match.
     struct TestManifest {
-        manifest: LazyManifest,
+        manifest: ManifestDict,
         model: Model,
     }
 
@@ -985,7 +985,7 @@ mod tests {
         fn check(&mut self) {
             let Self { manifest, model } = self;
             let expected = model.entries();
-            let check_entries = |manifest: &LazyManifest| {
+            let check_entries = |manifest: &ManifestDict| {
                 assert_eq!(manifest.len(), expected.len());
                 assert_eq!(manifest.is_empty(), expected.is_empty());
                 assert_eq!(collect(manifest).unwrap(), expected);
@@ -1085,30 +1085,30 @@ mod tests {
     #[test]
     fn test_invalid() {
         let text = b"\n";
-        let manifest = LazyManifest::new(NODE_BYTES_LENGTH, text.to_vec());
+        let manifest = ManifestDict::new(NODE_BYTES_LENGTH, text.to_vec());
         assert_eq!(manifest.err(), Some(ManifestError::LineTooShort(1)));
 
         let text = b"\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n";
-        let manifest = LazyManifest::new(NODE_BYTES_LENGTH, text.to_vec());
+        let manifest = ManifestDict::new(NODE_BYTES_LENGTH, text.to_vec());
         assert_eq!(manifest.err(), Some(ManifestError::EmptyPath));
 
         let text = b"file.txt 1cba44d2ee7e7f148329f51923e71a319168e2e5\n";
-        let manifest = LazyManifest::new(NODE_BYTES_LENGTH, text.to_vec());
+        let manifest = ManifestDict::new(NODE_BYTES_LENGTH, text.to_vec());
         assert_eq!(manifest.err(), Some(ManifestError::InvalidLine));
 
         let text = b"file.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5";
-        let manifest = LazyManifest::new(NODE_BYTES_LENGTH, text.to_vec());
+        let manifest = ManifestDict::new(NODE_BYTES_LENGTH, text.to_vec());
         assert_eq!(manifest.err(), Some(ManifestError::NoTrailingNewline));
 
         let text =
             b"subdir/other.py\x00e14fa8304bb04039a7e7e7ffa170715fa2136e47x\n\
             file.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n";
-        let manifest = LazyManifest::new(NODE_BYTES_LENGTH, text.to_vec());
+        let manifest = ManifestDict::new(NODE_BYTES_LENGTH, text.to_vec());
         assert_eq!(manifest.err(), Some(ManifestError::NotSorted));
 
         let text = b"file.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n\
             file.txt\x00e14fa8304bb04039a7e7e7ffa170715fa2136e47\n";
-        let manifest = LazyManifest::new(NODE_BYTES_LENGTH, text.to_vec());
+        let manifest = ManifestDict::new(NODE_BYTES_LENGTH, text.to_vec());
         assert_eq!(manifest.err(), Some(ManifestError::NotSorted));
     }
 
@@ -1116,7 +1116,7 @@ mod tests {
     #[test]
     fn test_unsupported_node_length() {
         let text = b"file.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n";
-        let manifest = LazyManifest::new(NODE_BYTES_LENGTH + 1, text.to_vec());
+        let manifest = ManifestDict::new(NODE_BYTES_LENGTH + 1, text.to_vec());
         assert_eq!(
             manifest.err(),
             Some(ManifestError::UnsupportedNodeLength(NODE_BYTES_LENGTH + 1))
@@ -1714,7 +1714,7 @@ mod tests {
         };
 
         let mut manifest =
-            LazyManifest::new(NODE_BYTES_LENGTH, text(MAX_PATH_LENGTH))
+            ManifestDict::new(NODE_BYTES_LENGTH, text(MAX_PATH_LENGTH))
                 .unwrap();
         let longest = vec![b'a'; MAX_PATH_LENGTH];
         manifest.set(path(&longest), node_n(1), ManifestFlags::EXEC);
@@ -1723,7 +1723,7 @@ mod tests {
         assert_eq!(manifest.compact(), expected);
 
         let manifest =
-            LazyManifest::new(NODE_BYTES_LENGTH, text(MAX_PATH_LENGTH + 1));
+            ManifestDict::new(NODE_BYTES_LENGTH, text(MAX_PATH_LENGTH + 1));
         assert_eq!(
             manifest.err(),
             Some(ManifestError::PathTooLong(MAX_PATH_LENGTH + 1))

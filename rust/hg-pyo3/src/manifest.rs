@@ -10,9 +10,9 @@ use hg::Node;
 use hg::revlog::RevlogError;
 use hg::revlog::manifest::DecodedManifestEntry;
 use hg::revlog::manifest::ManifestFlags;
-use hg::revlog::manifest_dict::LazyManifest;
-use hg::revlog::manifest_dict::LazyManifestIter;
 use hg::revlog::manifest_dict::MAX_PATH_LENGTH;
+use hg::revlog::manifest_dict::ManifestDict;
+use hg::revlog::manifest_dict::ManifestDictIter;
 use hg::revlog::manifest_dict::ManifestError;
 use hg::utils::hg_path::HgPath;
 use pyo3::Bound;
@@ -45,18 +45,18 @@ use crate::utils::HgPyErrExt;
 use crate::utils::PyBytesDeref;
 use crate::utils::new_submodule;
 
-/// PyO3 wrapper class for [`LazyManifest`].
-#[pyclass(name = "LazyManifest", mapping, frozen)]
-struct PyLazyManifest {
-    inner: PyShareable<LazyManifest>,
+/// PyO3 wrapper class for [`ManifestDict`].
+#[pyclass(name = "ManifestDict", mapping, frozen)]
+struct PyManifestDict {
+    inner: PyShareable<ManifestDict>,
 }
 
 #[pymethods]
-impl PyLazyManifest {
+impl PyManifestDict {
     #[new]
     fn new(nodelen: usize, data: Bound<'_, PyBytes>) -> PyResult<Self> {
         let data = PyBytesDeref::new(data.py(), data.unbind());
-        let lazy_manifest = LazyManifest::new(nodelen, data).map_err(|e| {
+        let manifest_dict = ManifestDict::new(nodelen, data).map_err(|e| {
             PyValueError::new_err(match e {
                 ManifestError::UnsupportedNodeLength(length) => {
                     format!("Unsupported node length ({length} bytes)")
@@ -84,7 +84,7 @@ impl PyLazyManifest {
                 }
             })
         })?;
-        Ok(Self { inner: lazy_manifest.into() })
+        Ok(Self { inner: manifest_dict.into() })
     }
 
     fn __len__(slf: &Bound<'_, Self>) -> PyResult<usize> {
@@ -170,7 +170,7 @@ impl PyLazyManifest {
         })
     }
 
-    fn copy(slf: &Bound<'_, Self>) -> PyResult<PyLazyManifest> {
+    fn copy(slf: &Bound<'_, Self>) -> PyResult<PyManifestDict> {
         Self::with_inner_read(slf, |_self_ref, inner| {
             Ok(Self { inner: inner.clone().into() })
         })
@@ -196,7 +196,7 @@ impl PyLazyManifest {
     fn filtercopy(
         slf: &Bound<'_, Self>,
         matchfn: &Bound<'_, PyAny>,
-    ) -> PyResult<PyLazyManifest> {
+    ) -> PyResult<PyManifestDict> {
         if !matchfn.is_callable() {
             return Err(PyTypeError::new_err("matchfn must be callable"));
         }
@@ -217,13 +217,13 @@ impl PyLazyManifest {
     }
 }
 
-impl PyLazyManifest {
+impl PyManifestDict {
     /// Helper to get read-only access to [`Self::inner`].
     fn with_inner_read<'py, T, F>(slf: &Bound<'py, Self>, f: F) -> PyResult<T>
     where
         F: FnOnce(
             &PyRef<'py, Self>,
-            RwLockReadGuard<LazyManifest>,
+            RwLockReadGuard<ManifestDict>,
         ) -> PyResult<T>,
     {
         let self_ref = slf.borrow();
@@ -238,7 +238,7 @@ impl PyLazyManifest {
     where
         F: FnOnce(
             &PyRef<'py, Self>,
-            RwLockWriteGuard<LazyManifest>,
+            RwLockWriteGuard<ManifestDict>,
         ) -> PyResult<T>,
     {
         let self_ref = slf.borrow();
@@ -251,8 +251,8 @@ impl PyLazyManifest {
     /// Builds the dict for [`Self::diff`].
     fn diff_inner(
         py: Python<'_>,
-        m1: &LazyManifest,
-        m2: &LazyManifest,
+        m1: &ManifestDict,
+        m2: &ManifestDict,
         clean: bool,
     ) -> PyResult<Py<PyDict>> {
         let dict = PyDict::new(py);
@@ -281,10 +281,10 @@ impl PyLazyManifest {
 py_shared_iterator!(
     PyPathIter,
     PyBytes,
-    PyLazyManifest,
+    PyManifestDict,
     inner,
-    LazyManifestIter<'static>,
-    |lazy_manifest| lazy_manifest.iter(),
+    ManifestDictIter<'static>,
+    |manifest_dict| manifest_dict.iter(),
     convert_path_iter_item
 );
 
@@ -299,10 +299,10 @@ fn convert_path_iter_item(
 py_shared_iterator!(
     PyTupleIter,
     PyTuple,
-    PyLazyManifest,
+    PyManifestDict,
     inner,
-    LazyManifestIter<'static>,
-    |lazy_manifest| lazy_manifest.iter(),
+    ManifestDictIter<'static>,
+    |manifest_dict| manifest_dict.iter(),
     convert_tuple_iter_item
 );
 
@@ -336,7 +336,7 @@ pub fn init_module<'py>(
     package: &str,
 ) -> PyResult<Bound<'py, PyModule>> {
     let m = new_submodule(py, package, "manifest")?;
-    m.add_class::<PyLazyManifest>()?;
+    m.add_class::<PyManifestDict>()?;
     Ok(m)
 }
 

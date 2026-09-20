@@ -521,7 +521,7 @@ def enable_rust_manifest():
     """
     global _lazymanifest
     if rustmod is not None:
-        _lazymanifest = rustmod.LazyManifest
+        _lazymanifest = rustmod.ManifestDict
 
 
 class manifestdict(repository.imanifestdict):
