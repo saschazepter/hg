@@ -18,6 +18,7 @@ from . import (
     error,
     util,
 )
+from .utils import stringutil
 
 if typing.TYPE_CHECKING:
     from typing import Collection
@@ -47,6 +48,22 @@ if typing.TYPE_CHECKING:
 # Consecutive sources are spaced out, leaving room to insert a source in
 # between two others afterwards.
 SOURCE_LEVEL_STEP = 10
+
+
+def _check_round_trip(
+    section: bytes, key: bytes, value: bytes, serialized: bytes
+) -> None:
+    """abort unless `serialized` parses back to exactly `section.key=value`"""
+    parsed = config()
+    try:
+        parsed.parse(b'<value-check>', serialized)
+        ok = parsed.items(section) == [(key, value)]
+    except error.ConfigError:
+        ok = False
+    if not ok:
+        msg = _(b"cannot store '%s.%s' value in a config file: %s")
+        spec = (section, key, stringutil.pprint(value))
+        raise error.InputError(msg % spec)
 
 
 def _source_key(source: bytes) -> bytes:
@@ -707,6 +724,11 @@ class config:
 
         Values holding newlines are emitted as continuation lines.
 
+        The file format cannot represent every byte sequence (for example a
+        value with an empty inner line, or a carriage return). Such an item
+        is rejected with an InputError rather than producing content that
+        would not parse back to it.
+
         ### Basic tests
         >>> cfg = config()
         >>> cfg.set(b'ui', b'username', b'Babar')
@@ -735,13 +757,24 @@ class config:
         >>> round_tripped.parse(b'<serialized>', cfg.serialize())
         >>> round_tripped.serialize() == cfg.serialize()
         True
+
+        ### Unrepresentable values
+        >>> bad = config()
+        >>> bad.set(b'ui', b'broken', b'first\\n\\nthird')
+        >>> bad.serialize()
+        Traceback (most recent call last):
+          ...
+        mercurial.error.InputError: cannot store 'ui.broken' value in a config file: 'first\\n\\nthird'
         """
         chunks = []
         for section in self.sections():
-            chunks.append(b"[%s]\n" % section)
+            header = b"[%s]\n" % section
+            chunks.append(header)
             for key, value in sorted(self.items(section)):
-                value = value.replace(b'\n', b'\n  ')
-                chunks.append(b"%s = %s\n" % (key, value))
+                escaped = value.replace(b'\n', b'\n  ')
+                item = b"%s = %s\n" % (key, escaped)
+                _check_round_trip(section, key, value, header + item)
+                chunks.append(item)
         return b"".join(chunks)
 
     def read(

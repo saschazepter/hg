@@ -838,3 +838,32 @@ and the shadowing is only mentioned at debug level.
   'alias.config-set-test-K' is still defined by --config
   $ hg config alias.config-set-test-K
   [1]
+
+Values the config file format cannot represent
+==============================================
+
+rejected values
+---------------
+
+Writing such a value would corrupt the managed file for every later run,
+so it is rejected before anything is written:
+
+  $ hg config --set "alias.config-set-test-O=$(printf 'first\n\nthird')"
+  abort: cannot store 'alias.config-set-test-O' value in a config file: 'first\n\nthird'
+  [255]
+  $ hg config --set "alias.config-set-test-O=$(printf 'a\rb')"
+  abort: cannot store 'alias.config-set-test-O' value in a config file: 'a\rb'
+  [255]
+  $ hg config alias.config-set-test-O
+  [1]
+
+multi-line values
+-----------------
+
+Multi-line values that round trip through the file format are fine (the
+config command displays the newline escaped):
+
+  $ hg config --set 'alias.config-set-test-Q=line-1
+  > line-2'
+  $ hg config alias.config-set-test-Q
+  line-1\nline-2

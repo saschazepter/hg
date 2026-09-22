@@ -103,6 +103,9 @@ def write_values(
 
     The file the user edits by hand is only touched to make sure it includes
     the managed one, from its top, so its own content always wins.
+
+    Values the config file format cannot represent are rejected (by
+    `config.serialize`) before anything is written.
     """
     managed_file = sibling(base_file)
     with _lock(ui, vfs, base_file):
