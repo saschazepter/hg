@@ -19,9 +19,13 @@ in_tb = False
 
 for line in sys.stdin:
     do_print = not in_tb
-    if line.startswith('Traceback '):
+    content = line
+    # output relayed from the server, e.g. by an ssh peer
+    if content.startswith('remote: '):
+        content = content[len('remote: ') :]
+    if content.startswith('Traceback '):
         in_tb = True
-    elif not line.startswith(' '):
+    elif not content.startswith(' '):
         in_tb = False
         do_print = True
     if do_print:
