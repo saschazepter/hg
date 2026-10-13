@@ -47,6 +47,11 @@ Test we can find the root from a share
   $TESTTMP/repo
   $ cd ../repo
 
+Test displaying current branch
+# TODO: testing topics is out of scope until core/jf grows official support for it
+  $ jf branch
+  default//
+
 Test some status output
 
   $ echo foo > foo

@@ -24,6 +24,7 @@ enum Command {
     HgfsServer(commands::hgfs_server::Args),
     Status(commands::status::Args),
     Root(commands::root::Args),
+    Branch(commands::branch::Args),
 }
 
 #[derive(clap::Parser)]
@@ -54,6 +55,9 @@ fn main() {
             .map(|invocation| commands::status::run(invocation, args, &output)),
         Command::Root(args) => RepoInvocation::new().and_then(|invocation| {
             commands::root::run(invocation, args, &output)
+        }),
+        Command::Branch(args) => RepoInvocation::new().and_then(|invocation| {
+            commands::branch::run(invocation, args, &output)
         }),
     };
 
