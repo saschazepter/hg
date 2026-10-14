@@ -50,6 +50,7 @@ pub mod dyn_bytes;
 pub mod lock;
 pub mod logging;
 pub mod operations;
+pub mod phases;
 mod pre_regex;
 pub mod progress;
 pub mod revset;

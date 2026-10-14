@@ -459,6 +459,8 @@ pub enum RevlogError {
         max: usize,
         backtrace: HgBacktrace,
     },
+    /// Invalid contents in phaseroot file
+    CorruptedPhaseRoot { backtrace: HgBacktrace },
 }
 
 impl From<HgIoError> for RevlogError {

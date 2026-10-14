@@ -439,6 +439,9 @@ fn write_hg_error(
                     config: {level}, expected between 0 and {max} included",
                 )
             }
+            RevlogError::CorruptedPhaseRoot { backtrace } => {
+                write!(f, "{backtrace}invalid phase roots file")
+            }
         },
         HgError::Dirstate(dirstate_error) => match dirstate_error {
             DirstateError::V2ParseError(parse) => match parse {
