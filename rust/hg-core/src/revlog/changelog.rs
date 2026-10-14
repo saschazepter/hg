@@ -133,6 +133,19 @@ impl Changelog {
         Ok(String::from_utf8(branch.to_vec())
             .unwrap_or_else(|_| "default".to_string()))
     }
+
+    pub fn topic(&self, changeset: Node) -> Result<Option<String>, HgError> {
+        let data_for_node = self.data_for_node(changeset.into())?;
+        let extras = data_for_node.extra()?;
+
+        let Some(Ok(topic_str)) =
+            extras.get("topic").map(|vec| String::from_utf8(vec.to_vec()))
+        else {
+            return Ok(None);
+        };
+
+        Ok(Some(topic_str))
+    }
 }
 
 impl Graph for Changelog {

@@ -31,6 +31,7 @@ use crate::lock::LockError;
 use crate::lock::try_with_lock_no_wait;
 use crate::matchers::get_ignore_files;
 use crate::matchers::get_ignore_function;
+use crate::phases::is_rev_public;
 use crate::requirements;
 use crate::requirements::DIRSTATE_TRACKED_HINT_V1;
 use crate::requirements::DOTENCODE_REQUIREMENT;
@@ -46,6 +47,7 @@ use crate::revlog::manifest::Manifestlog;
 use crate::revlog::options::RevlogOpenOptions;
 use crate::revlog::options::default_revlog_options;
 use crate::revlog::path_encode::PathEncoding;
+use crate::revset::resolve_single;
 use crate::utils::debug::debug_wait_for_file_or_print;
 use crate::utils::docket::DocketError;
 use crate::utils::docket::DocketErrorKind;
@@ -215,6 +217,47 @@ impl Repo {
                 .map(str::to_owned)
                 .unwrap_or_else(|_| "".to_string()),
         )
+    }
+
+    /// Get the branch name from a revset name
+    pub fn branch_from_revset(&self, revset: &str) -> Result<String, HgError> {
+        let changelog = self.changelog()?;
+
+        let rev = resolve_single(revset, self)?;
+
+        let branch = match rev.exclude_wdir() {
+            None => self.current_branch(),
+            Some(realrev) => {
+                let node = changelog.node_from_rev(realrev);
+                changelog.branch(*node)?
+            }
+        };
+
+        Ok(branch)
+    }
+
+    /// Get the topic name from a refset name
+    pub fn topic_from_revset(
+        &self,
+        revset: &str,
+    ) -> Result<Option<String>, HgError> {
+        let changelog = self.changelog()?;
+
+        let rev = resolve_single(revset, self)?;
+
+        let topic = match rev.exclude_wdir() {
+            None => self.current_topic(),
+            Some(realrev) => {
+                if is_rev_public(self, &changelog, realrev)? {
+                    None
+                } else {
+                    let node = changelog.node_from_rev(realrev);
+                    changelog.topic(*node)?
+                }
+            }
+        };
+
+        Ok(topic)
     }
 
     /// For accessing repository files (in `.hg`), except for the store
