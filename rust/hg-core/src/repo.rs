@@ -193,6 +193,30 @@ impl Repo {
         &self.config
     }
 
+    /// Get the current branch name
+    pub fn current_branch(&self) -> String {
+        let Ok(contents) = self.hg_vfs().read("branch") else {
+            return "default".to_string();
+        };
+
+        str::from_utf8(contents.python_strip())
+            .map(str::to_owned)
+            .unwrap_or_else(|_| "default".to_string())
+    }
+
+    /// Get the current topic name
+    pub fn current_topic(&self) -> Option<String> {
+        let Ok(contents) = self.hg_vfs().read("topic") else {
+            return None;
+        };
+
+        Some(
+            str::from_utf8(contents.python_strip())
+                .map(str::to_owned)
+                .unwrap_or_else(|_| "".to_string()),
+        )
+    }
+
     /// For accessing repository files (in `.hg`), except for the store
     /// (`.hg/store`).
     pub fn hg_vfs(&self) -> VfsImpl {
