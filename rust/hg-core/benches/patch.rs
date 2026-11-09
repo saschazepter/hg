@@ -18,6 +18,16 @@ mod delta_folding {
 
     /// Describes how to generate one synthetic `Delta`.
     enum DeltaGenerator {
+        /// Edits of `length` bytes, every `length + spacing` bytes, over
+        /// `[start, end)`.
+        Monotonic {
+            length: usize,
+            spacing: usize,
+            max_edits: usize, // if 0 = no max
+            start: usize,
+            end: usize,
+            size_change: isize,
+        },
         /// A single edit replacing `[start, end)` with `final_length` bytes.
         SingleEdit { start: usize, end: usize, final_length: usize },
     }
@@ -32,6 +42,39 @@ mod delta_folding {
             P: Edit<'a>,
         {
             match *self {
+                DeltaGenerator::Monotonic {
+                    length,
+                    spacing,
+                    max_edits,
+                    start,
+                    end,
+                    size_change: _,
+                } => {
+                    let limit = if max_edits == 0 {
+                        usize::MAX
+                    } else {
+                        max_edits
+                    };
+
+                    let mut edits: Vec<P> = (start..end)
+                        .step_by(spacing + length)
+                        .take(limit)
+                        .map(|pos| {
+                            P::new_rich(
+                                0,
+                                pos as u32,
+                                (pos + length) as u32,
+                                0,
+                                &data_pool[0..length],
+                            )
+                        })
+                        .collect();
+
+                    let mut delta = Delta::empty();
+                    delta.chunks.append(&mut edits);
+
+                    delta
+                }
                 DeltaGenerator::SingleEdit { start, end, final_length } => {
                     let mut delta = Delta::empty();
                     delta.chunks.push(P::new_rich(
@@ -49,6 +92,13 @@ mod delta_folding {
         /// Size of the data pool this generator needs.
         fn max_data_size(&self) -> usize {
             match *self {
+                DeltaGenerator::Monotonic {
+                    length,
+                    size_change,
+                    ..
+                } => length.checked_sub_signed(size_change).expect(
+                    "Negative size change cannot be larger than edit length",
+                ),
                 DeltaGenerator::SingleEdit { final_length, .. } => final_length,
             }
         }
