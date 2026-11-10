@@ -23,6 +23,7 @@ enum Command {
     HgfsClient(commands::hgfs_client::Args),
     HgfsServer(commands::hgfs_server::Args),
     Status(commands::status::Args),
+    Root(commands::root::Args),
 }
 
 #[derive(clap::Parser)]
@@ -51,6 +52,9 @@ fn main() {
         Command::HgfsServer(args) => commands::hgfs_server::run(args, &output),
         Command::Status(args) => RepoInvocation::new()
             .map(|invocation| commands::status::run(invocation, args, &output)),
+        Command::Root(args) => RepoInvocation::new().and_then(|invocation| {
+            commands::root::run(invocation, args, &output)
+        }),
     };
 
     #[cfg(feature = "full-tracing")]

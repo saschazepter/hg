@@ -24,8 +24,28 @@ Humans get errors on stderr, machines get them as normal records on stdout
 
 Get a small repo
 
+  $ cat >> $HGRCPATH <<EOF
+  > [extensions]
+  > share=
+  > EOF
   $ hg init repo
+  $ hg share repo repo2 -q
   $ cd repo
+
+Test we can find the root
+
+  $ jf root
+  $TESTTMP/repo
+
+Test we can find the root from a share
+
+  $ cd ..
+  $ cd repo2
+  $ jf root
+  $TESTTMP/repo2
+  $ jf root --share-source
+  $TESTTMP/repo
+  $ cd ../repo
 
 Test some status output
 
