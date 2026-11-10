@@ -52,6 +52,18 @@ Test displaying current branch
   $ jf branch
   default//
 
+Test displaying branch using rev
+
+  $ hg branch stable > /dev/null
+  $ echo "test" > test.file
+  $ hg add test.file
+  $ hg commit -m "test commit"
+  $ hg phase --public
+  $ hg branch stable > /dev/null
+  $ REF=$(hg id -r stable | cut -d ' ' -f1)
+  $ jf branch --rev $REF
+  stable//
+
 Test some status output
 
   $ echo foo > foo

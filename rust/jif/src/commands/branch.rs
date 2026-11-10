@@ -11,16 +11,26 @@ use crate::utils::RepoInvocation;
 
 #[derive(clap::Args)]
 #[command(about = "Show the current branch name.", long_about = None)]
-pub struct Args {}
+pub struct Args {
+    #[arg(long, short = 'r', help = "show branch for revision")]
+    rev: Option<String>,
+}
 
 pub fn run(
     invocation: RepoInvocation,
-    _args: Args,
+    args: Args,
     output: &Output,
 ) -> Result<(), CommandError> {
     let repo = invocation.repo;
-    let branch = repo.current_branch();
-    let topic = repo.current_topic().unwrap_or_else(|| "".to_string());
+
+    let (branch, topic) = match &args.rev {
+        None => (repo.current_branch(), repo.current_topic()),
+        Some(rev) => {
+            (repo.branch_from_revset(rev)?, repo.topic_from_revset(rev)?)
+        }
+    };
+
+    let topic = topic.unwrap_or_else(|| "".to_string());
 
     record!(
         output,
