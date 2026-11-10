@@ -164,6 +164,12 @@ impl From<HgError> for CommandError {
     }
 }
 
+impl From<HgIoError> for CommandError {
+    fn from(error: HgIoError) -> Self {
+        HgError::from(error).into()
+    }
+}
+
 /// Adds context to errors.
 pub trait ResultExt<T> {
     /// Add any message as context to the [`CommandError`].
