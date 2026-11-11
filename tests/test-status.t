@@ -1313,6 +1313,7 @@ The size recorded by the commit lets status notice the change without reading
 the file:
 
   $ echo zephir > zephir
+  $ sleep 1
   $ hg commit -Aqm 'add zephir'
   $ cached_data
   babar: clean 644 11 set
@@ -1345,5 +1346,99 @@ mtime changing, so no mtime can be cached for it:
   zephir: clean 644 7 set
   $ hg status
   lookup: celeste
+
+Once its mtime is in the past, status caches its data again:
+
+  $ touch celeste
+  $ sleep 1
+  $ hg status
+  lookup: celeste
+  $ hg status
+
+Changing the content of a committed file without changing its size
+-------------------------------------------------------------------
+
+The mtime of the file changes, so status reads it and notices the change:
+
+  $ printf 'BABAR\nMORE\n' > babar
+  $ hg status
+  lookup: babar
+  M babar
+
+Restoring the committed content makes the file clean again, once looked up:
+
+  $ printf 'babar\nmore\n' > babar
+  $ sleep 1
+  $ hg status
+  lookup: babar
+
+#if execbit
+
+Committing an executable file
+-----------------------------
+
+  $ echo pom > pom
+  $ chmod +x pom
+  $ sleep 1
+  $ hg commit -Aqm 'add pom'
+  $ cached_data | grep pom
+  pom: clean 755 4 -
+  $ hg status pom
+  lookup: pom
+
+#endif
+
+#if symlink
+
+Committing a symlink
+--------------------
+
+  $ ln -s babar arthur
+  $ sleep 1
+  $ hg commit -Aqm 'add arthur'
+  $ cached_data | grep arthur
+  arthur: clean lnk 5 -
+  $ hg status arthur
+  lookup: arthur
+
+#endif
+
+Committing a file with a content filter
+---------------------------------------
+
+The content on disk differs from the committed one, so the committed content
+tells nothing about the file on disk:
+
+  $ cat >> .hg/hgrc << EOF
+  > [encode]
+  > rataxes = pipe: tr a-z A-Z
+  > EOF
+  $ echo rataxes > rataxes
+  $ sleep 1
+  $ hg commit -Aqm 'add rataxes'
+
+  $ hg cat -r . rataxes
+  RATAXES
+  $ cached_data | grep rataxes
+  rataxes: clean - - -
+  $ hg status rataxes
+  lookup: rataxes
+
+Committing a file written in the same second as the commit
+----------------------------------------------------------
+
+The commit is faked to happen in the second the file was written in, without
+sub-second precision. The file might still be written to without its mtime
+changing, so no mtime can be cached for it:
+
+  $ echo flore > flore
+  $ touch -t 200001010000 flore
+  $ hg commit -Aqm 'add flore' \
+  >   --config extensions.fakedirstatewritetime=$TESTDIR/fakedirstatewritetime.py \
+  >   --config fakedirstatewritetime.fakenow=200001010000
+  $ cached_data | grep flore
+  flore: clean 644 6 -
+  $ hg status flore
+  lookup: flore
 
   $ cd ..
