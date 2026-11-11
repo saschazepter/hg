@@ -1062,6 +1062,27 @@ class basefilectx(abc.ABC):
     def islink(self) -> bool:
         return b'l' in self.flags()
 
+    def data_fs_state(
+        self,
+        mtime_boundary: TimestampT | None,
+    ) -> tuple[bytes, HgFsStateT | None]:
+        """the content of the file, and the (mode, size, mtime) of the file it
+        was read from
+
+        For a file read from disk, the (mode, size, mtime) describe the file
+        the content was read from, as it was on disk. The mode is the one
+        expected for the flags of the file, which it carries.
+
+        The mtime is only returned when it can be trusted to match the content:
+        older than `mtime_boundary`, which the caller must take before calling
+        (see `timestamp.make_mtime_reliable`). It is None otherwise, and when
+        there is no boundary.
+
+        The (mode, size, mtime) is None when the content was not read from a
+        file on disk.
+        """
+        return self.data(), None
+
     def has_content_filter(self) -> bool:
         """whether an encode or decode filter applies to this file
 
@@ -2539,6 +2560,54 @@ class workingfilectx(committablefilectx):
         if (data_filter := repo._data_filter) is not None:
             data = data_filter.encode(repo, self._path, data)
         return data
+
+    def data_fs_state(
+        self,
+        mtime_boundary: TimestampT | None,
+    ) -> tuple[bytes, HgFsStateT | None]:
+        """like `data`, also returning the (mode, size, mtime) of the file,
+        from a stat taken right after the read
+
+        The mode is the one expected for the flags computed from that stat,
+        even when the file system cannot represent them.
+
+        The stat comes after the read so that a write during the read shows
+        as a mtime too recent to be trusted against `mtime_boundary`. A stat
+        taken before could miss that write and pass an older mtime as the one
+        of the content read.
+
+        For a regular file, the stat comes from the handle the content is read
+        from, so that both describe the same file even if it is replaced
+        concurrently. Its size is the one of the content read, before any
+        encode filter: it matches that content even if the file changes after
+        the read.
+
+        A symlink has no such handle, its stat is a lstat taken after reading
+        it. Its size is the one of that lstat, which is not always the length
+        of its target: the size of an encrypted target with fscrypt for
+        example (issue6456).
+        """
+        repo = self._repo
+        fp = repo.wvfs.open_no_follow(self._path)
+        if fp is None:
+            data = repo.wvfs.readlink(self._path)
+            file_stat = repo.wvfs.lstat(self._path)
+            size = file_stat.st_size
+        else:
+            with fp:
+                data = fp.read()
+                file_stat = repo.wvfs.fstat(fp)
+            size = len(data)
+        if (data_filter := repo._data_filter) is not None:
+            data = data_filter.encode(repo, self._path, data)
+        flags = self._changectx._stat_flagfunc(self._path, file_stat)
+        mode = _mode_from_flags(flags)
+        if mtime_boundary is None:
+            mtime = None
+        else:
+            mtime = timestamp.reliable_mtime_of(file_stat, mtime_boundary)
+        fs_state = (mode, size, mtime)
+        return data, fs_state
 
     def copysource(self) -> bytes | None:
         return self._repo.dirstate.copied(self._path)

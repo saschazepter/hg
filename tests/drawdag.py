@@ -302,6 +302,9 @@ class simplefilectx:
     def has_content_filter(self):
         return False
 
+    def data_fs_state(self, mtime_boundary):
+        return self._data, None
+
 
 class simplecommitctx(context.committablectx):
     def __init__(self, repo, name, parentctxs, added):

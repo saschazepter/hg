@@ -805,6 +805,16 @@ def kwworkingfilectx_data(orig, self):
     return kwt.wread(self.path(), data)
 
 
+def kwworkingfilectx_data_fs_state(orig, self, mtime_boundary):
+    '''In restricted mode, removes keyword substitutions from the data read
+    from the working directory.'''
+    data, fs_state = orig(self, mtime_boundary)
+    kwt = getattr(self._repo, '_keywordkwt', None)
+    if kwt is None:
+        return data, fs_state
+    return kwt.wread(self.path(), data), fs_state
+
+
 def kwfilectx_has_content_filter(orig, self):
     kwt = getattr(self._repo, '_keywordkwt', None)
     if kwt is not None and kwt.match(self.path()):
@@ -833,6 +843,11 @@ def uisetup(ui):
     extensions.wrapfunction(context.filectx, 'cmp', kwfilectx_cmp)
     extensions.wrapfunction(
         context.workingfilectx, 'data', kwworkingfilectx_data
+    )
+    extensions.wrapfunction(
+        context.workingfilectx,
+        'data_fs_state',
+        kwworkingfilectx_data_fs_state,
     )
     extensions.wrapfunction(
         context.basefilectx, 'has_content_filter', kwfilectx_has_content_filter
