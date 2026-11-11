@@ -1713,8 +1713,9 @@ class committablectx(basectx):
             yield self._repo[a]
 
     @propertycache
-    def _committed_files_data(self) -> dict[HgPathT, tuple[bytes, int]]:
-        """the flags and size of the content committed for each file
+    def _committed_files_data(self) -> dict[HgPathT, HgFsStateT]:
+        """the (mode, size, mtime) of the file each committed content was read
+        from
 
         Filled by the commit logic through `register_committed_file`.
         """
@@ -1723,16 +1724,17 @@ class committablectx(basectx):
     def register_committed_file(
         self,
         path: HgPathT,
-        flags: bytes,
-        size: int,
+        fs_state: HgFsStateT,
     ) -> None:
-        """register the flags and size of the content committed for a file
+        """register the (mode, size, mtime) of the file the committed content
+        of a file was read from
 
-        The commit logic calls it for the committed files whose size on disk it
-        knows, so that `markcommitted` can update the backing stores
-        accordingly.
+        The commit logic calls it for the committed files read from disk, with
+        the data returned by `data_fs_state`, so that `markcommitted` can
+        update the backing stores accordingly. Its mtime is None unless
+        `data_fs_state` could trust it.
         """
-        self._committed_files_data[path] = (flags, size)
+        self._committed_files_data[path] = fs_state
 
     # set by `register_committed_node`
     _committed_node: NodeIdT | None = None
@@ -2473,18 +2475,16 @@ class workingctx(committablectx, i_context.IWorkingContext):
     def _committed_file_data(self, path: HgPathT) -> HgFsStateT | None:
         """return what the dirstate should record about a committed file
 
-        Only the mode and size the file is expected to have on disk are
-        returned, as derived from the committed content. No mtime is: it
-        would claim that the file on disk holds that content, which nothing
-        guarantees here.
+        Only the mode and size of the file the content was read from are
+        returned. No mtime is: it would claim that the file on disk holds that
+        content, which nothing guarantees here.
 
         Return None when the commit registered nothing for this file.
         """
         committed = self._committed_files_data.get(path)
         if committed is None:
             return None
-        flags, size = committed
-        mode = _mode_from_flags(flags)
+        mode, size, file_mtime = committed
         return (mode, size, None)
 
     def markcommitted(self, node) -> None:

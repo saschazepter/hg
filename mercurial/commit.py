@@ -244,7 +244,7 @@ def _process_files(tr, ctx, ms, files, narrow_files=None):
                 removed.append(f)
             else:
                 added.append(f)
-                fnode, is_touched, size = _filecommit(
+                fnode, is_touched, flags, fs_state = _filecommit(
                     repo,
                     fctx,
                     m1,
@@ -260,10 +260,9 @@ def _process_files(tr, ctx, ms, files, narrow_files=None):
                         files.mark_merged(f)
                     else:
                         files.mark_touched(f)
-                flags = fctx.flags()
                 m.set(f, fnode, flags)
-                if size is not None:
-                    ctx.register_committed_file(f, flags, size)
+                if fs_state is not None:
+                    ctx.register_committed_file(f, fs_state)
         except OSError:
             repo.ui.warn(_(b"trouble committing %s!\n") % uipathfn(f))
             raise
@@ -317,11 +316,13 @@ def _filecommit(
         tr:         current transation
         ms:         mergestate object
 
-    output: (filenode, touched, size)
+    output: (filenode, touched, flags, fs_state)
 
         filenode: the filenode that should be used by this changeset
         touched:  one of: None (mean untouched), 'added' or 'modified'
-        size:     the size of the committed content, None if it is unknown
+        flags:    the flags of the committed file
+        fs_state: the (mode, size, mtime) of the file the content was read
+                  from, None if it is unknown
     """
 
     fname = fctx.path()
@@ -346,7 +347,7 @@ def _filecommit(
                 and manifest2.flags(fname) != fctx.flags()
             ):
                 touched = 'modified'
-            return node, touched, None
+            return node, touched, fctx.flags(), None
 
     flog = repo.file(fname, writable=True)
     meta = {}
@@ -455,7 +456,13 @@ def _filecommit(
     ):
         force_new_node = True
     # is the file changed?
-    text = fctx.data()
+    # no mtime is recorded for the committed files yet
+    text, fs_state = fctx.data_fs_state(None)
+    if fs_state is None:
+        flags = fctx.flags()
+    else:
+        # the flags of the file the content was read from
+        flags = context.flags_from_mode(fs_state[0])
     if (
         fparent2 != repo.nullid
         or fparent1 == repo.nullid
@@ -470,18 +477,17 @@ def _filecommit(
                 touched = 'merged'
         fnode = flog.add(text, meta, tr, linkrev, fparent1, fparent2)
     # are just the flags changed during merge?
-    elif fname in manifest1 and manifest1.flags(fname) != fctx.flags():
+    elif fname in manifest1 and manifest1.flags(fname) != flags:
         touched = 'modified'
         fnode = fparent1
     else:
         fnode = fparent1
     if fctx.has_content_filter():
-        # the content on disk differs from the committed one, its size is
-        # unknown
-        size = None
-    else:
-        size = len(text)
-    return fnode, touched, size
+        # The file may not stay as read: keyword expansion rewrites it after
+        # the commit. TODO: the files with only an encode or decode filter do
+        # stay as read, and could be recorded.
+        fs_state = None
+    return fnode, touched, flags, fs_state
 
 
 @util.rust_tracing_span("_commit_manifest")
