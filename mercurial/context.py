@@ -1851,18 +1851,34 @@ class workingctx(committablectx, i_context.IWorkingContext):
         3. a more expensive mechanism inferring the flags from the parents.
         """
         wvfs = self._repo.wvfs
+        stat_flags = self._stat_flagfunc
+
+        def get_flags(x: bytes) -> bytes:
+            try:
+                st = wvfs.lstat(x)
+            except OSError:
+                return b''
+            return stat_flags(x, st)
+
+        return get_flags
+
+    @propertycache
+    def _stat_flagfunc(self):
+        """build a callable that returns flags associated with a filename,
+        from a stat of it
+
+        Same as `_flagfunc`, for callers that already have a lstat of the
+        file, or a stat of an open handle on it, and need flags matching it.
+        """
+        wvfs = self._repo.wvfs
         dirstate = self._repo.dirstate
 
         # small hack to cache the result of _buildflagfunc()
         fallback_func = []
 
-        def get_flags(x: bytes) -> bytes:
+        def get_flags(x: bytes, st: os.stat_result) -> bytes:
             entry = None
             fallback_value = None
-            try:
-                st = wvfs.lstat(x)
-            except OSError:
-                return b''
 
             if wvfs.has_link:
                 if util.statislink(st):
