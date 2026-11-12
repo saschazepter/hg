@@ -108,6 +108,16 @@ def _mode_from_flags(flags: bytes) -> int:
         return stat.S_IFREG | 0o644
 
 
+def flags_from_mode(mode: int) -> bytes:
+    """the flags of a file with this mode, as built by `_mode_from_flags`"""
+    if stat.S_ISLNK(mode):
+        return b'l'
+    elif mode & 0o100:
+        return b'x'
+    else:
+        return b''
+
+
 class basectx(abc.ABC):
     """A basectx object represents the common logic for its children:
     changectx: read-only context that is already present in the repo,
