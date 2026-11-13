@@ -2091,32 +2091,23 @@ class workingctx(committablectx, i_context.IWorkingContext):
                 # Stat the file before reading it: a later write moves the
                 # mtime away from the one recorded for the compared content.
                 s = self[f].lstat()
+                if mtime_boundary is None:
+                    mtime = None
+                else:
+                    # a write too close to the status start could share the
+                    # mtime
+                    mtime = timestamp.reliable_mtime_of(s, mtime_boundary)
                 # This will return True for a file that got replaced by a
                 # directory in the interim, but fixing that is pretty hard.
                 if self.flags(f) != pfctx.flags() or pfctx.cmp(self[f]):
                     modified.append(f)
                     expected = self._expected_fs_state(pfctx)
                     if expected is not None:
-                        # same check as for the clean fix-up below: a write
-                        # too close to the status start could share the mtime
-                        if mtime_boundary is None:
-                            mtime = None
-                        else:
-                            mtime = timestamp.reliable_mtime_of(
-                                s, mtime_boundary
-                            )
                         modified_fixup.append((f, expected + (mtime,)))
-                elif mtime_boundary is None:
+                elif mtime is None:
                     clean.append(f)
                 else:
-                    mode = s.st_mode
-                    size = s.st_size
-                    file_mtime = timestamp.reliable_mtime_of(s, mtime_boundary)
-                    if file_mtime is not None:
-                        cache_info = (mode, size, file_mtime)
-                        fixup.append((f, cache_info))
-                    else:
-                        clean.append(f)
+                    fixup.append((f, (s.st_mode, s.st_size, mtime)))
             except OSError:
                 # A file become inaccessible in between? Mark it as deleted,
                 # matching dirstate behavior (issue5584).
