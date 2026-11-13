@@ -88,9 +88,8 @@ races leave the mtime unpredictable.
   w1- - - dir1/c
   w1- - - e
 
-XXX Note that this returns M for files that got replaced by directories. This is
-definitely a bug, but the fix for that is hard and the next status run is fine
-anyway.
+Files replaced by directories are reported as deleted, as by the next status
+run.
 
   $ cat > $TESTTMP/dirstaterace.sh <<EOF
   > rm b && rm -r dir1 && rm d && mkdir d && rm e && mkdir e
@@ -98,17 +97,16 @@ anyway.
 
   $ sleep 1 # ensure non-ambiguous mtime
   $ hg status --config extensions.dirstaterace=$TESTTMP/dirstaterace.py
-  M d
-  M e
   ! b
+  ! d
   ! dir1/c
+  ! e
   $ dirstate_entries
   w1- 644 2 a
   w1- - - b
-  w1- 644 5 d
+  w1- - - d
   w1- - - dir1/c
-  w1- 755 5 e (execbit !)
-  w1- 644 5 e (no-execbit !)
+  w1- - - e
 
   $ hg status
   ! b

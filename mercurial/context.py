@@ -2091,14 +2091,19 @@ class workingctx(committablectx, i_context.IWorkingContext):
                 # Stat the file before reading it: a later write moves the
                 # mtime away from the one recorded for the compared content.
                 s = self[f].lstat()
+                if not (stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode)):
+                    # replaced by a directory (or anything but a file) since
+                    # the dirstate walk: deleted, as the walk would report it
+                    deleted.append(f)
+                    continue
                 if mtime_boundary is None:
                     mtime = None
                 else:
                     # a write too close to the status start could share the
                     # mtime
                     mtime = timestamp.reliable_mtime_of(s, mtime_boundary)
-                # This will return True for a file that got replaced by a
-                # directory in the interim, but fixing that is pretty hard.
+                # This still returns True for a file replaced by a directory
+                # after the lstat above.
                 if self.flags(f) != pfctx.flags() or pfctx.cmp(self[f]):
                     modified.append(f)
                     expected = self._expected_fs_state(pfctx)
