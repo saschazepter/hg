@@ -1129,29 +1129,49 @@ class basefilectx(abc.ABC):
             if data_filter is not None and data_filter.has_filter(fctx.path()):
                 # can't rely on size() because wdir content may be decoded
                 return self._filelog.cmp(self._filenode, fctx.data())
-            # filelog.size() has two special cases:
-            # - censored metadata
-            # - copy/rename tracking
-            # The first is detected by peaking into the delta,
-            # the second is detected by abusing parent order
-            # in the revlog index as flag bit. This leaves files using
-            # the dummy encoding and non-standard meta attributes.
-            # The following check is a special case for the empty
-            # metadata block used if the raw file content starts with '\1\n'.
-            # Cases of arbitrary metadata flags are currently mishandled.
-            if self.size() - 4 == fctx.size():
-                # size() can match:
-                # if file data starts with '\1\n', empty metadata block is
-                # prepended, which adds 4 bytes to filelog.size().
-                return self._filelog.cmp(self._filenode, fctx.data())
-        if self.size() == fctx.size() or self.flags() == b'l':
-            # size() matches: need to compare content
-            # issue6456: Always compare symlinks because size can represent
-            # encrypted string for EXT-4 encryption(fscrypt).
+            may_match = self._working_size_may_match(fctx.size())
+        else:
+            may_match = self._size_may_match(fctx.size())
+        if may_match:
+            # need to compare content
             return self._filelog.cmp(self._filenode, fctx.data())
 
         # size() differs
         return True
+
+    def _size_may_match(self, size: int) -> bool:
+        """whether a content of this size may be the content of this file
+
+        False means that the content differs, without having to read it.
+        """
+        # issue6456: Always compare symlinks because size can represent
+        # encrypted string for EXT-4 encryption(fscrypt).
+        return self.size() == size or self.flags() == b'l'
+
+    def _working_size_may_match(self, size: int) -> bool:
+        """whether a working copy file of this size may hold the content of
+        this file
+
+        False means that the content differs, without having to read it. A
+        content filter makes the size on disk meaningless: the caller must
+        rule them out first.
+        """
+        # filelog.size() has two special cases:
+        # - censored metadata
+        # - copy/rename tracking
+        # The first is detected by peaking into the delta,
+        # the second is detected by abusing parent order
+        # in the revlog index as flag bit. This leaves files using
+        # the dummy encoding and non-standard meta attributes.
+        # The following check is a special case for the empty
+        # metadata block used if the raw file content starts with '\1\n'.
+        # Cases of arbitrary metadata flags are currently mishandled.
+        if self.size() - 4 == size:
+            # size() can match:
+            # if file data starts with '\1\n', empty metadata block is
+            # prepended, which adds 4 bytes to filelog.size().
+            return True
+        return self._size_may_match(size)
 
     def _adjustlinkrev(self, srcrev, inclusive=False, stoprev=None):
         """return the first ancestor of <srcrev> introducing <fnode>
