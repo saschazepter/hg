@@ -1,3 +1,11 @@
+spec:
+  inputs:
+    ci_image_tag:
+      description: Tag of the CI images to use.
+      type: string
+      default: "v3.3"
+---
+
 # Don't run pipelines on branch "merge", since we're fast-forward only.
 # Gitlab sees a new branch (since e.g. `topic/stable/my-topic` becomes
 # `branch/stable`), but the hash hasn't changed. There is no reason to
@@ -55,7 +63,7 @@ variables:
     WHEEL_LINUX_ARM64_TAG: "arm64"
     PYTHON: python
     HG_CI_REG: "registry.heptapod.net/mercurial/ci-images"
-    HG_CI_IMAGE_TAG: "v3.3"
+    HG_CI_IMAGE_TAG: "$[[ inputs.ci_image_tag ]]"
     # On topics, the Windows builds need to be manually triggered.
     # This variable allow for triggering it on push, to make windows related
     # work smoother.
