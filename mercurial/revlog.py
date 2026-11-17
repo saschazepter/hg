@@ -3136,7 +3136,7 @@ class revlog:
         if validate and validatehash:
             self.checkhash(text, node, rev=rev)
         if not validated:
-            self._inner.cache_revision_text(rev, rawtext, True)
+            self._inner.cache_revision_text(rev, rawtext, validate)
 
         return text
 
