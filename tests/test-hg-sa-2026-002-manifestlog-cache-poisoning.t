@@ -387,3 +387,68 @@ Case B2
   2:V (no-rust known-bad-output !)
   1:BAD (no-rust known-bad-output !)
   0:X
+
+
+#if serve
+
+Exploit-vector: clone bundle
+============================
+
+A clone bundle is fetched from a server-advertised URL, often plain HTTP from a
+mirror, so a tampered bundle can be delivered even when the server is honest.
+
+This is testing a scenario where `hg clone` applies a tampered bundle and then
+updates to BAD automatically.
+
+The tampered manifest should be detected and rejected at update time.
+
+
+CURRENTLY this is not the case unless Rust is used.
+
+
+Setup clone bundle
+------------------
+
+For simplicity we test only one of variant covered above. The Case B1 source
+and bundle: `src-b1` is served honestly, and its tampered full-text bundle
+`bad-b1.hg` is advertised as the clone bundle over plain HTTP.
+
+  $ cat >> src-b1/.hg/hgrc <<EOF
+  > [extensions]
+  > clonebundles =
+  > EOF
+  $ cat > src-b1/.hg/clonebundles.manifest <<EOF
+  > http://localhost:$HGPORT1/bad-b1.hg
+  > EOF
+  $ hg serve -R src-b1 -d -p $HGPORT --pid-file hg.pid
+  $ cat hg.pid >> $DAEMON_PIDS
+  $ "$PYTHON" "$TESTDIR/dumbhttp.py" -p $HGPORT1 --pid http.pid
+  $ cat http.pid >> $DAEMON_PIDS
+
+
+The pristine server is pointing use toward a tampered bundle unknownly.
+
+  $ hg clone http://localhost:$HGPORT client 2>&1 || true
+  applying clone bundle from http://localhost:$HGPORT1/bad-b1.hg
+  adding changesets
+  adding manifests
+  adding file changes
+  added 3 changesets with 104 changes to 51 files
+  finished applying clone bundle
+  searching for changes
+  no changes found
+  3 local changesets published
+  updating to branch default
+  51 files updated, 0 files merged, 0 files removed, 0 files unresolved (no-rust known-bad-output !)
+  abort: abort: corrupted revlog, hash check failed for revision 1 (rust !)
+  abort: integrity check failed on 00manifest:1 (no-rust missing-correct-output !)
+  $ hg -R client log -r . -T '{rev}:{desc}\n' 2>&1 || true
+  1:BAD (no-rust known-bad-output !)
+  -1: (rust !)
+  -1: (no-rust missing-correct-output !)
+  $ test -f client/a && cat client/a || echo 'not written'
+  a0 (no-rust known-bad-output !)
+  not written (rust !)
+  not written (no-rust missing-correct-output !)
+
+#endif
