@@ -80,6 +80,9 @@ from .cmd_impls import (
 from .configuration import (
     command as config_command,
 )
+from .interfaces import (
+    status as istatus,
+)
 from .main_script import (
     cmd_finder,
 )
@@ -6658,16 +6661,8 @@ def status(ui, repo, *pats, **opts):
         end = b'\0'
     else:
         end = b'\n'
-    states = b'modified added removed deleted unknown ignored clean'.split()
-    show = [k for k in states if opts.get(k)]
-    if opts.get(b'all'):
-        show += (states[:4] + [b'clean']) if ui.quiet else states
 
-    if not show:
-        if ui.quiet:
-            show = states[:4]
-        else:
-            show = states[:5]
+    show = cmdutil.status_kinds_to_show(ui, opts)
 
     m = scmutil.match(ctx2, pats, opts)
     if terse:
@@ -6676,7 +6671,7 @@ def status(ui, repo, *pats, **opts):
             ctx1.node(),
             ctx2.node(),
             m,
-            b'ignored' in show or b'i' in terse,
+            istatus.StatusKind.IGNORED in show or b'i' in terse,
             clean=True,
             unknown=True,
             listsubrepos=opts.get(b'subrepos'),
@@ -6688,17 +6683,11 @@ def status(ui, repo, *pats, **opts):
             ctx1.node(),
             ctx2.node(),
             m,
-            b'ignored' in show,
-            b'clean' in show,
-            b'unknown' in show,
+            istatus.StatusKind.IGNORED in show,
+            istatus.StatusKind.CLEAN in show,
+            istatus.StatusKind.UNKNOWN in show,
             opts.get(b'subrepos'),
         )
-
-    changestates = zip(
-        states,
-        pycompat.iterbytestr(b'MAR!?IC'),
-        [getattr(stat, s.decode('utf8')) for s in states],
-    )
 
     copy = {}
     show_copies = ui.configbool(b'ui', b'statuscopies')
@@ -6723,15 +6712,24 @@ def status(ui, repo, *pats, **opts):
     fmt = b'%s' + end
     showchar = not opts.get(b'no_status')
 
-    for state, char, files in changestates:
-        if state not in show:
+    codes = {
+        cmdutil.StatusKind.MODIFIED: b'M',
+        cmdutil.StatusKind.ADDED: b'A',
+        cmdutil.StatusKind.REMOVED: b'R',
+        cmdutil.StatusKind.DELETED: b'!',
+        cmdutil.StatusKind.UNKNOWN: b'?',
+        cmdutil.StatusKind.IGNORED: b'I',
+        cmdutil.StatusKind.CLEAN: b'C',
+    }
+    for kind in cmdutil.StatusKind:
+        if kind not in show:
             continue
-        label = b'status.' + state
-        for f in files:
+        label = b'status.' + kind.value
+        for f in stat[kind]:
             fm.startitem()
             fm.context(ctx=ctx2)
             fm.data(itemtype=b'file', path=f)
-            fm.condwrite(showchar, b'status', b'%s ', char, label=label)
+            fm.condwrite(showchar, b'status', b'%s ', codes[kind], label=label)
             fm.plain(fmt % uipathfn(f), label=label)
             if f in copy:
                 fm.data(source=copy[f])

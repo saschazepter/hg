@@ -85,6 +85,10 @@ from .revlogutils import (
     constants as revlog_constants,
 )
 
+from .interfaces import (
+    status as istatus,
+)
+
 if TYPE_CHECKING:
     from .interfaces.types import (
         RepoT,
@@ -3401,6 +3405,30 @@ def commitstatus(
 
 def postcommitstatus(repo, pats, opts):
     return repo.status(match=scmutil.match(repo[None], pats, opts))
+
+
+def status_kinds_to_show(
+    ui: uimod.ui, opts: dict[bytes, Any]
+) -> set[istatus.StatusKind]:
+    """Return the statuses that :hg:`status` should print."""
+    show = {k for k in istatus.StatusKind if opts.get(k.value)}
+    base = {
+        istatus.StatusKind.MODIFIED,
+        istatus.StatusKind.ADDED,
+        istatus.StatusKind.REMOVED,
+        istatus.StatusKind.DELETED,
+    }
+    if opts.get(b'all'):
+        if ui.quiet:
+            show.update(base)
+            show.add(istatus.StatusKind.CLEAN)
+        else:
+            show.update(istatus.StatusKind)
+    if not show:
+        show.update(base)
+        if not ui.quiet:
+            show.add(istatus.StatusKind.UNKNOWN)
+    return show
 
 
 def revert(ui, repo, ctx, *pats, **opts):
