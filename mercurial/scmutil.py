@@ -128,6 +128,9 @@ class status(istatus.Status):
     clean = attr.ib(default=attr.Factory(list), type=list[bytes])
     empty_dirs = attr.ib(default=None, type=Optional[list[bytes]])
 
+    def __getitem__(self, kind: istatus.StatusKind) -> list[bytes]:
+        return getattr(self, pycompat.sysstr(kind.value))
+
     def __iter__(self) -> Iterator[list[bytes]]:
         yield self.modified
         yield self.added

@@ -8,11 +8,24 @@
 from __future__ import annotations
 
 import abc
+import enum
 
 from typing import (
     Iterator,
     Protocol,
 )
+
+
+class StatusKind(enum.Enum):
+    """Kinds of file status."""
+
+    MODIFIED = b'modified'
+    ADDED = b'added'
+    REMOVED = b'removed'
+    DELETED = b'deleted'
+    UNKNOWN = b'unknown'
+    IGNORED = b'ignored'
+    CLEAN = b'clean'
 
 
 class Status(Protocol):
@@ -49,6 +62,10 @@ class Status(Protocol):
 
     Set to None when the data wasn't gathered.
     """
+
+    @abc.abstractmethod
+    def __getitem__(self, kind: StatusKind) -> list[bytes]:
+        """Returns the files of the given kind."""
 
     @abc.abstractmethod
     def __iter__(self) -> Iterator[list[bytes]]:
