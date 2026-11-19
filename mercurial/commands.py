@@ -6724,22 +6724,23 @@ def status(ui, repo, *pats, **opts):
     showchar = not opts.get(b'no_status')
 
     for state, char, files in changestates:
-        if state in show:
-            label = b'status.' + state
-            for f in files:
-                fm.startitem()
-                fm.context(ctx=ctx2)
-                fm.data(itemtype=b'file', path=f)
-                fm.condwrite(showchar, b'status', b'%s ', char, label=label)
-                fm.plain(fmt % uipathfn(f), label=label)
-                if f in copy:
-                    fm.data(source=copy[f])
-                    fm.plain(
-                        (b'  %s' + end) % uipathfn(copy[f]),
-                        label=b'status.copied',
-                    )
-                if morestatus:
-                    morestatus.formatfile(f, fm)
+        if state not in show:
+            continue
+        label = b'status.' + state
+        for f in files:
+            fm.startitem()
+            fm.context(ctx=ctx2)
+            fm.data(itemtype=b'file', path=f)
+            fm.condwrite(showchar, b'status', b'%s ', char, label=label)
+            fm.plain(fmt % uipathfn(f), label=label)
+            if f in copy:
+                fm.data(source=copy[f])
+                fm.plain(
+                    (b'  %s' + end) % uipathfn(copy[f]),
+                    label=b'status.copied',
+                )
+            if morestatus:
+                morestatus.formatfile(f, fm)
 
     if morestatus:
         morestatus.formatfooter(fm)
