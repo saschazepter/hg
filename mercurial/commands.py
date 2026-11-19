@@ -29,7 +29,6 @@ from . import (
     cmdutil,
     configuration,
     context as contextmod,
-    copies,
     destutil,
     discovery,
     encoding,
@@ -6648,20 +6647,6 @@ def status(ui, repo, *pats, **opts):
         repo = scmutil.unhidehashlikerevs(repo, revs, b'nowarn')
         ctx1, ctx2 = logcmdutil.revpair(repo, revs)
 
-    forcerelativevalue = None
-    if ui.hasconfig(b'commands', b'status.relative'):
-        forcerelativevalue = ui.configbool(b'commands', b'status.relative')
-    uipathfn = scmutil.getuipathfn(
-        repo,
-        legacyrelativevalue=bool(pats),
-        forcerelativevalue=forcerelativevalue,
-    )
-
-    if opts.get(b'print0'):
-        end = b'\0'
-    else:
-        end = b'\n'
-
     show = cmdutil.status_kinds_to_show(ui, opts)
 
     m = scmutil.match(ctx2, pats, opts)
@@ -6689,60 +6674,7 @@ def status(ui, repo, *pats, **opts):
             opts.get(b'subrepos'),
         )
 
-    copy = {}
-    show_copies = ui.configbool(b'ui', b'statuscopies')
-    if opts.get(b'copies') is not None:
-        show_copies = opts.get(b'copies')
-    show_copies = (show_copies or opts.get(b'all')) and not opts.get(
-        b'no_status'
-    )
-    if show_copies:
-        copy = copies.pathcopies(ctx1, ctx2, m)
-
-    morestatus = None
-    if (
-        (ui.verbose or ui.configbool(b'commands', b'status.verbose'))
-        and not ui.plain()
-        and not opts.get(b'print0')
-    ):
-        morestatus = cmdutil.readmorestatus(repo)
-
-    ui.pager(b'status')
-    fm = ui.formatter(b'status', opts)
-    fmt = b'%s' + end
-    showchar = not opts.get(b'no_status')
-
-    codes = {
-        cmdutil.StatusKind.MODIFIED: b'M',
-        cmdutil.StatusKind.ADDED: b'A',
-        cmdutil.StatusKind.REMOVED: b'R',
-        cmdutil.StatusKind.DELETED: b'!',
-        cmdutil.StatusKind.UNKNOWN: b'?',
-        cmdutil.StatusKind.IGNORED: b'I',
-        cmdutil.StatusKind.CLEAN: b'C',
-    }
-    for kind in cmdutil.StatusKind:
-        if kind not in show:
-            continue
-        label = b'status.' + kind.value
-        for f in stat[kind]:
-            fm.startitem()
-            fm.context(ctx=ctx2)
-            fm.data(itemtype=b'file', path=f)
-            fm.condwrite(showchar, b'status', b'%s ', codes[kind], label=label)
-            fm.plain(fmt % uipathfn(f), label=label)
-            if f in copy:
-                fm.data(source=copy[f])
-                fm.plain(
-                    (b'  %s' + end) % uipathfn(copy[f]),
-                    label=b'status.copied',
-                )
-            if morestatus:
-                morestatus.formatfile(f, fm)
-
-    if morestatus:
-        morestatus.formatfooter(fm)
-    fm.end()
+    cmdutil.print_status(ui, repo, ctx1, ctx2, m, stat, show, pats, opts)
 
 
 @command(

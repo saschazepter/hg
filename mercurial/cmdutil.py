@@ -91,6 +91,7 @@ from .interfaces import (
 
 if TYPE_CHECKING:
     from .interfaces.types import (
+        MatcherT,
         RepoT,
         RevnumT,
         StatusT,
@@ -3429,6 +3430,87 @@ def status_kinds_to_show(
         if not ui.quiet:
             show.add(istatus.StatusKind.UNKNOWN)
     return show
+
+
+def print_status(
+    ui: uimod.ui,
+    repo: RepoT,
+    ctx1,
+    ctx2,
+    match: MatcherT,
+    stat: StatusT,
+    show: set[istatus.StatusKind],
+    pats: tuple[bytes, ...] = (),
+    opts: dict[bytes, Any] | None = None,
+) -> None:
+    """Print output for the :hg:`status` command."""
+    if opts is None:
+        opts = {}
+
+    forcerelativevalue = None
+    if ui.hasconfig(b'commands', b'status.relative'):
+        forcerelativevalue = ui.configbool(b'commands', b'status.relative')
+    uipathfn = scmutil.getuipathfn(
+        repo,
+        legacyrelativevalue=bool(pats),
+        forcerelativevalue=forcerelativevalue,
+    )
+    end = b'\0' if opts.get(b'print0') else b'\n'
+
+    copy = {}
+    show_copies = ui.configbool(b'ui', b'statuscopies')
+    if opts.get(b'copies') is not None:
+        show_copies = opts.get(b'copies')
+    show_copies = (show_copies or opts.get(b'all')) and not opts.get(
+        b'no_status'
+    )
+    if show_copies:
+        copy = copies.pathcopies(ctx1, ctx2, match)
+
+    morestatus = None
+    if (
+        (ui.verbose or ui.configbool(b'commands', b'status.verbose'))
+        and not ui.plain()
+        and not opts.get(b'print0')
+    ):
+        morestatus = readmorestatus(repo)
+
+    ui.pager(b'status')
+    fm = ui.formatter(b'status', opts)
+    fmt = b'%s' + end
+    showchar = not opts.get(b'no_status')
+
+    codes = {
+        istatus.StatusKind.MODIFIED: b'M',
+        istatus.StatusKind.ADDED: b'A',
+        istatus.StatusKind.REMOVED: b'R',
+        istatus.StatusKind.DELETED: b'!',
+        istatus.StatusKind.UNKNOWN: b'?',
+        istatus.StatusKind.IGNORED: b'I',
+        istatus.StatusKind.CLEAN: b'C',
+    }
+    for kind in istatus.StatusKind:
+        if kind not in show:
+            continue
+        label = b'status.' + kind.value
+        for f in stat[kind]:
+            fm.startitem()
+            fm.context(ctx=ctx2)
+            fm.data(itemtype=b'file', path=f)
+            fm.condwrite(showchar, b'status', b'%s ', codes[kind], label=label)
+            fm.plain(fmt % uipathfn(f), label=label)
+            if f in copy:
+                fm.data(source=copy[f])
+                fm.plain(
+                    (b'  %s' + end) % uipathfn(copy[f]),
+                    label=b'status.copied',
+                )
+            if morestatus:
+                morestatus.formatfile(f, fm)
+
+    if morestatus:
+        morestatus.formatfooter(fm)
+    fm.end()
 
 
 def revert(ui, repo, ctx, *pats, **opts):
