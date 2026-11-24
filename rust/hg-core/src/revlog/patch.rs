@@ -662,6 +662,25 @@ where
         }
     }
 
+    /// Creates an [`EditTree`] from a single [`Delta`] object
+    pub fn from_delta(delta: Delta<'a, P>) -> Self {
+        // check for empty delta
+        if delta.is_empty() {
+            panic!("cannot create an EditTree from an empty Delta");
+        }
+
+        let mut iterator = delta.chunks.into_iter();
+
+        let first_edit = iterator.next().expect("was expecting an edit");
+        let mut root = EditTree::block_from_edit(first_edit);
+
+        for edit in iterator {
+            root.insert(edit);
+        }
+
+        root
+    }
+
     /// Turns this tree into a new Delta object
     pub fn into_delta(self) -> Delta<'a, P> {
         let mut stack = vec![];
@@ -2893,6 +2912,33 @@ mod tests {
             }
 
             let result_delta = tree.into_delta();
+            assert_deltas_equal(&ref_delta, &result_delta);
+        }
+
+        #[test]
+        /// Make sure a [`Delta`] survive a roundtrip through the [`EditTree`]
+        ///
+        /// The tested delta contains at least:
+        ///
+        /// - a plain replacement (same size).
+        /// - an insertion
+        /// - a deletion
+        ///
+        /// XXX we should also cover edits to a different size, in both
+        /// direction.
+        fn test_tree_from_and_to_delta() {
+            let chain = TestChain::new(
+                10,
+                &[&[(0, 1, 1), (2, 2, 3), (5, 1, 1), (8, 1, 0)]],
+            );
+
+            let raw_delta = &chain.deltas()[0];
+            let delta = Delta::new(raw_delta).unwrap();
+            let ref_delta = delta.clone();
+
+            let tree = EditTree::from_delta(delta);
+            let result_delta = tree.into_delta();
+
             assert_deltas_equal(&ref_delta, &result_delta);
         }
     }
