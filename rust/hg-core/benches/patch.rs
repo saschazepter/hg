@@ -15,6 +15,10 @@ mod delta_folding {
     use hg::revlog::patch::Edit;
     use hg::revlog::patch::PlainEdit;
     use hg::revlog::patch::bench::fold_deltas;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+    use rand_distr::Distribution;
+    use rand_distr::Uniform;
 
     /// Describes how to generate one synthetic `Delta`.
     enum DeltaGenerator {
@@ -383,6 +387,82 @@ mod delta_folding {
                     start,
                     end: start + delta_edit_spacing * edit_count,
                     size_change: 0,
+                }
+            })
+            .collect();
+
+        bench_plain(bencher, generators);
+    }
+
+    /// Alternates deltas rewriting most of the file in large chunks, with
+    /// small bursts of local edits.
+    ///
+    /// The full text is about 100 MB:
+    ///   - odd deltas (large) replaces chunks of 1 MB every 1KB, over the whole
+    ///     file (with an offsetted start)
+    ///   - even deltas (small) hold N edits of 10 bytes each, spaced by 100
+    ///     bytes ; each burst is positioned randomly in the file, and N is
+    ///     determined by the benchmark parameters
+    ///
+    /// Goal: checking heterogeneous loads of edits, a bit closer to reality
+    /// (this is still very much artificial).
+    #[divan::bench(
+        args = itertools::iproduct!(
+            // delta count
+            [5, 100],
+            // small edit count
+            [10, 100],
+            // RNG seed
+            [4, 7]
+        ).collect::<Vec<(usize, usize, u64)>>()
+    )]
+    fn bench_monotonic_alternate_large_small_edits(
+        bencher: divan::Bencher,
+        params: (usize, usize, u64),
+    ) {
+        let (delta_count, small_edits_count, seed) = params;
+        let end = 100000000;
+
+        // WARNING: this PRNG is not reproducible between machines
+        //          (but works fine on the same machine).
+        //
+        // Feel free to fix it.
+        let mut rng = StdRng::seed_from_u64(seed);
+        let noise_range = Uniform::new_inclusive(0, 10000).unwrap();
+
+        let small_edits_length = 10;
+        let small_edits_spacing = 100;
+        let small_edits_range_length =
+            small_edits_count * (small_edits_length + small_edits_spacing);
+        let start_point_range = Uniform::new_inclusive(0, end).unwrap();
+
+        let large_edits_length = 1000000; // 1 MB
+        let large_edits_spacing = 1000;
+
+        let generators: Vec<DeltaGenerator> = (0..delta_count)
+            .map(|idx| {
+                let is_large = idx % 2 == 1;
+                let offset = noise_range.sample(&mut rng);
+
+                if is_large {
+                    DeltaGenerator::Monotonic {
+                        length: large_edits_length,
+                        spacing: large_edits_spacing,
+                        max_edits: 0,
+                        start: offset,
+                        end,
+                        size_change: 0,
+                    }
+                } else {
+                    let start = offset + start_point_range.sample(&mut rng);
+                    DeltaGenerator::Monotonic {
+                        length: small_edits_length,
+                        spacing: small_edits_spacing,
+                        max_edits: 0,
+                        start,
+                        end: start + small_edits_range_length,
+                        size_change: 0,
+                    }
                 }
             })
             .collect();
