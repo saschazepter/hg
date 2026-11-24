@@ -602,6 +602,99 @@ where
 
         result
     }
+
+    /// Adds an [`Edit`] to the end of its edit list
+    ///
+    /// Converts it to [`EditData`], the underlying data of the edit, discarding
+    /// any positional information, which wouldn't have meaning anymore
+    pub fn append_edit<P: Edit<'a, Data = D>>(&mut self, edit: P) {
+        self.range_end = edit.end();
+        self.edits.push_back(edit.into_edit_data());
+    }
+
+    /// Adds an [`Edit`] at the start of its edit list
+    ///
+    /// Converts it to [`EditData`], the underlying data of the edit, discarding
+    /// any positional information, which wouldn't have meaning anymore
+    pub fn prepend_edit<P: Edit<'a, Data = D>>(&mut self, edit: P) {
+        self.range_start = edit.start();
+        self.edits.push_front(edit.into_edit_data());
+    }
+
+    /// Predicate: edit is touching self and only self
+    fn split_edit_with_overlap<P: Edit<'a, Data = D>>(
+        &self,
+        mut edit: P,
+    ) -> (Option<P>, Option<P>, Option<P>) {
+        let start = self.range_start;
+        let end = self.range_end;
+
+        let mut left_edit = None;
+        let mut central_edit = None;
+        let mut right_edit = None;
+
+        // Offset of the edit before being cut, at it will be used to represent
+        // the full edit's end position after being applied
+        let edit_offset = edit.len_diff();
+
+        let edit_start = edit.start();
+        if edit_start < start {
+            // there's a left part
+            let before_length = start - edit_start;
+            if before_length == edit.size() {
+                // left only
+                return (Some(edit), None, None);
+            }
+
+            let left = EditTree::split_edit(&mut edit, before_length);
+            left_edit = Some(left);
+        }
+
+        // Edit's end position ; computed based on pre-saved offset, because
+        // we still need to account for the full offset (left + remaining edit)
+        let end_offset = u32_add_offset(edit.end(), edit_offset);
+
+        if end < end_offset {
+            // there's a right part
+            let after_length = end_offset - end;
+            let edit_length = edit.size();
+            if after_length == edit_length {
+                // right only
+                right_edit = Some(edit)
+            } else {
+                let central =
+                    EditTree::split_edit(&mut edit, edit_length - after_length);
+                central_edit = Some(central);
+                right_edit = Some(edit);
+            }
+        } else {
+            // push middle part
+            central_edit = Some(edit);
+        }
+
+        (left_edit, central_edit, right_edit)
+    }
+
+    /// Predicate: edit is touching this block (and only this block)
+    fn apply_edit_to_connected_block<P: Edit<'a, Data = D>>(
+        &mut self,
+        edit: P,
+    ) {
+        let (left, inside, right) = self.split_edit_with_overlap(edit);
+
+        if let Some(left) = left {
+            self.apply_offset(left.len_diff(), left.len_diff());
+            self.prepend_edit(left);
+        }
+
+        if let Some(inside) = inside {
+            self.apply_offset(0, inside.len_diff());
+        }
+
+        if let Some(right) = right {
+            self.append_edit(right);
+        }
+    }
 }
 
 /// Different positions of the edit to insert compared to our current tree
@@ -681,6 +774,16 @@ where
         }
     }
 
+    /// Returns this tree as a mutable block
+    pub fn as_block(&mut self) -> &mut EditBlock<D> {
+        match self {
+            EditTree::Pair { interval: _ } => unreachable!(
+                "cannot call as_block on a tree that is not a block"
+            ),
+            EditTree::Data { block } => block,
+        }
+    }
+
     /// Returns this tree as a mutable interval
     fn as_pair(&mut self) -> &mut Interval<P, D> {
         match self {
@@ -746,6 +849,41 @@ where
                 block.apply_offset(offset, offset);
             }
         }
+    }
+
+    /// Splits the provided edit at the `cut_start` position in its data
+    /// sequence Returns the left part as a new edit, while the provided
+    /// edit is updated in-place with the remainder
+    /// Positions of the edit are updated accordingly. If `cut_start` is longer
+    /// than the replaced span on the original sequence, the right part will be
+    /// represented as an insertion.
+    fn split_edit(edit: &mut P, cut_start: u32) -> P {
+        let initial_start = edit.start();
+
+        let mut left_part = edit.cut_at(cut_start);
+
+        /* Computed from: (below is a representation of the original edit)
+           [s   x    e[
+                |
+           [s   c                  e+off]
+
+           s = start of edit ; e = end of edit ;
+           e+off = end of edit including offset (same as start + size)
+
+           c = start + cut_start
+           left part end = min(c, e)
+        */
+        let left_end =
+            edit.end().min(cut_start.checked_add(initial_start).unwrap());
+
+        // we want an additive offset, so we negate it
+        let left_end_to_offset =
+            -u32_i32(left_end.checked_sub(left_part.start()).unwrap());
+
+        left_part = left_part.apply_offset(0, left_end_to_offset);
+        *edit = edit.apply_offset(left_end_to_offset, 0);
+
+        left_part
     }
 
     /// Handles the insertion of an edit that is to the left of current self,
@@ -836,6 +974,7 @@ where
             }
             I::Joint if self.is_block() => {
                 // If it's a block, there's no tree to descend into. Insert.
+                self.as_block().apply_edit_to_connected_block(edit);
             }
             I::Joint => {
                 // it's an interval !
@@ -3079,6 +3218,72 @@ mod tests {
         fn test_edit_tree_left_outer_insert() {
             let chain =
                 TestChain::new(10, &[&[(0, 0, 1)], &[(3, 2, 2), (6, 1, 1)]]);
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert an Edit that is a strict superset and existing higher edit
+        ///
+        /// We can expect:
+        /// - the prefix and suffix to be properly added,
+        /// - the shadowed part should be dropped.
+        /// - the end to be adjusted and offseted as needed.
+        ///
+        /// XXX should we cover different offset situation here?
+        fn test_edit_tree_insert_on_leaf_full_overlap() {
+            let chain = TestChain::new(10, &[&[(1, 6, 10)], &[(4, 1, 0)]]);
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert an Edit in which the higher edit is inserted
+        ///
+        /// We can expect:
+        /// - the prefix and suffix to be properly added,
+        /// - no shadowed part, since higher edit is a pure insertion,
+        /// - the end to be adjusted and offseted as needed.
+        fn test_edit_tree_insert_in_insertion() {
+            let chain = TestChain::new(10, &[&[(0, 2, 4)], &[(3, 0, 2)]]);
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert an Edit that overlap an higher edit from the left
+        ///
+        /// We can expect:
+        /// - the prefix properly added,
+        /// - the shadowed part should be dropped.
+        /// - (there is no suffix)
+        /// - the end to be offsetted as needed.
+        ///
+        /// XXX should we cover different offset situation here?
+        ///
+        /// XXX should we cover the lower delta to just touch the higher one
+        /// without any overlap?
+        fn test_edit_tree_insert_on_leaf_left_overlap() {
+            let chain = TestChain::new(10, &[&[(1, 6, 10)], &[(0, 3, 0)]]);
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert an Edit that overlap an higher edit from the right
+        ///
+        /// We can expect:
+        /// - the suffix properly added,
+        /// - the shadowed part should be dropped.
+        /// - (there is no prefix)
+        /// - the end to be offsetted as needed.
+        ///
+        /// XXX should we cover different offset situation here?
+        ///
+        /// XXX should we cover the lower delta to just touch the higher one
+        /// without any overlap?
+        fn test_edit_tree_insert_on_leaf_right_overlap() {
+            let chain = TestChain::new(10, &[&[(1, 6, 6)], &[(5, 4, 0)]]);
 
             check_chain(chain);
         }
