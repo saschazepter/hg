@@ -25,7 +25,11 @@ use super::inner_revlog::RevisionBuffer;
 use crate::errors::HgBacktrace;
 use crate::revlog::CoreRevisionBuffer;
 use crate::revlog::RevlogError;
+#[cfg(feature = "edit-tree")]
+use crate::utils::i32_u32;
 use crate::utils::u_u32;
+#[cfg(feature = "edit-tree")]
+use crate::utils::u32_i32;
 use crate::utils::u32_u;
 
 /// A piece of data to insert, delete or replace in a Delta
@@ -534,6 +538,12 @@ struct EditBlock<D> {
     edits: VecDeque<D>,
 }
 
+/// Returns the provided base_pos with an additive offset
+#[cfg(feature = "edit-tree")]
+fn u32_add_offset(base_pos: u32, offset: i32) -> u32 {
+    i32_u32(u32_i32(base_pos).checked_add(offset).unwrap())
+}
+
 #[cfg(feature = "edit-tree")]
 impl<'a, D> EditBlock<D>
 where
@@ -558,6 +568,18 @@ where
         result
     }
 }
+
+/// Different positions of the edit to insert compared to our current tree
+#[cfg(feature = "edit-tree")]
+enum InsertionCases {
+    /// Edit does not touch the tree, and is to its left
+    DisjointToLeft,
+    /// Edit does not touch the tree, and is to its right
+    DisjointToRight,
+    /// Edit touches (with ou without overlapping) the tree
+    Joint,
+}
+
 #[cfg(feature = "edit-tree")]
 impl<'a, P, D> EditTree<P, D>
 where
@@ -572,6 +594,30 @@ where
                 range_end: edit.end(),
                 edits: VecDeque::from([edit.into_edit_data()]),
             },
+        }
+    }
+
+    /// Start position of the range covered by this tree
+    pub fn range_start(&self) -> u32 {
+        match self {
+            EditTree::Pair { interval } => interval.range_start,
+            EditTree::Data { block } => block.range_start,
+        }
+    }
+
+    /// End position of the range covered by this tree
+    pub fn range_end(&self) -> u32 {
+        match self {
+            EditTree::Pair { interval } => interval.range_end,
+            EditTree::Data { block } => block.range_end,
+        }
+    }
+
+    /// Checks if this tree is a single block
+    pub fn is_block(&self) -> bool {
+        match self {
+            EditTree::Pair { interval: _ } => false,
+            EditTree::Data { block: _ } => true,
         }
     }
 
@@ -595,6 +641,39 @@ where
         }
 
         Delta { chunks, phantom: std::marker::PhantomData }
+    }
+    /// Determines if the current edit touches this tree (self), or if not,
+    /// on which side is it (left or right)
+    pub fn determine_position_of_edit(&self, edit: &P) -> InsertionCases {
+        let end_offset = u32_add_offset(edit.end(), edit.len_diff());
+        if end_offset < self.range_start() {
+            InsertionCases::DisjointToLeft
+        } else if edit.start() > self.range_end() {
+            InsertionCases::DisjointToRight
+        } else {
+            InsertionCases::Joint
+        }
+    }
+
+    /// Inserts an edit in this tree
+    pub fn insert(&mut self, edit: P) {
+        use InsertionCases as I;
+
+        let case = self.determine_position_of_edit(&edit);
+        match case {
+            I::DisjointToLeft => {
+                // Create a new parent and insert to the left of current self
+            }
+            I::DisjointToRight => {
+                // Create a new parent and insert to the right of current self
+            }
+            I::Joint if self.is_block() => {
+                // If it's a block, there's no tree to descend into. Insert.
+            }
+            I::Joint => {
+                // it's an interval !
+            }
+        }
     }
 }
 
