@@ -15,6 +15,9 @@
 //!
 //! **Delta-Base:** The content a Delta applies to. It can be an explicite
 //! Full-Text or a Delta-Chain.
+#[cfg(feature = "edit-tree")]
+use std::collections::VecDeque;
+
 use byteorder::BigEndian;
 use byteorder::ByteOrder;
 
@@ -472,6 +475,126 @@ where
     pub fn full_snapshot(data: &'a [u8]) -> Self {
         let d = D::new_rich(0, 0, 0, 0, data);
         Self { chunks: vec![d], phantom: std::marker::PhantomData }
+    }
+}
+
+/// An edit tree, representing a set of edits using tree
+///
+/// In essence, EditTrees are binary trees. Their purpose is to allow folding of
+/// several deltas at once, instead of two-by-two. They allow fast overlapping
+/// edits search on insertion, ideally in log2(n). The expectation is to
+/// eventually significantly speed up very long folds computation, with hundreds
+/// of deltas.
+///
+/// A leaf of the tree is an [`EditTree::Data`], containing an [`EditBlock`].
+/// Each [`EditBlock`] contains one or more contiguous edits, thus we only store
+/// their associated [`EditData`] object. Each [`EditTree::Pair`] stores the
+/// interval covered by its children in the current sequence.
+#[cfg(feature = "edit-tree")]
+enum EditTree<P, D> {
+    /// A Pair is a structural node of the tree, with two children
+    Pair { interval: Interval<P, D> },
+
+    /// A Data is a leaf of the tree, containing edit information
+    Data { block: EditBlock<D> },
+}
+
+/// An interval from an EditTree, containing two children ; this is the inner
+/// information of [`EditTree::Pair`], which is a structural node of the edit
+/// tree.
+#[cfg(feature = "edit-tree")]
+struct Interval<P, D> {
+    /// The text range covered by this interval
+    range_start: u32,
+    range_end: u32,
+
+    /// The left child of this node, an [`EditTree`]
+    left: Box<EditTree<P, D>>,
+
+    /// The right child of this node, an [`EditTree`]
+    right: Box<EditTree<P, D>>,
+    /// The type of [`Edit`] going in and out of this interval
+    ///
+    /// The tree only stores the content of edits (`D`), but it has to know
+    /// which Edit type it is built from and turned back into.
+    phantom: std::marker::PhantomData<P>,
+}
+
+/// A block from an EditTree, containing several concommitant edits
+#[cfg(feature = "edit-tree")]
+struct EditBlock<D> {
+    range_start: u32,
+    range_end: u32,
+    /// The content of the contiguous edits of this block, in order.
+    ///
+    /// Positions are not stored: the edits jointly replace
+    /// `range_start..range_end`, and `into_edits` positions them from it.
+    ///
+    /// A `VecDeque`, since edits get added at both ends of a block.
+    edits: VecDeque<D>,
+}
+
+#[cfg(feature = "edit-tree")]
+impl<'a, D> EditBlock<D>
+where
+    D: EditData<'a>,
+{
+    /// Consumes this block into its edits, positioned to replace the block's
+    /// range: all but the last are insertions at `range_start`, the last one
+    /// covers `range_start..range_end`.
+    pub fn into_edits<P: Edit<'a, Data = D>>(self) -> Vec<P> {
+        let EditBlock { range_start, range_end, mut edits } = self;
+
+        let Some(last) = edits.pop_back() else {
+            return vec![];
+        };
+
+        let mut result: Vec<P> = edits
+            .into_iter()
+            .map(|data| P::from_edit_data(range_start, range_start, data))
+            .collect();
+        result.push(P::from_edit_data(range_start, range_end, last));
+
+        result
+    }
+}
+#[cfg(feature = "edit-tree")]
+impl<'a, P, D> EditTree<P, D>
+where
+    P: Edit<'a, Data = D>,
+    D: EditData<'a>,
+{
+    /// Creates a tree with a single block from an edit
+    pub fn block_from_edit(edit: P) -> Self {
+        EditTree::Data {
+            block: EditBlock {
+                range_start: edit.start(),
+                range_end: edit.end(),
+                edits: VecDeque::from([edit.into_edit_data()]),
+            },
+        }
+    }
+
+    /// Turns this tree into a new Delta object
+    pub fn into_delta(self) -> Delta<'a, P> {
+        let mut stack = vec![];
+        let mut chunks = vec![];
+
+        stack.push(self);
+
+        while let Some(current_node) = stack.pop() {
+            match current_node {
+                EditTree::Pair { interval } => {
+                    stack.push(*interval.right);
+                    stack.push(*interval.left);
+                }
+                EditTree::Data { block } => {
+                    chunks.append(&mut block.into_edits());
+                }
+            }
+        }
+
+        Delta { chunks, phantom: std::marker::PhantomData }
     }
 }
 
@@ -2549,6 +2672,27 @@ mod tests {
         /// Delete 2nd, replace 1st & 3rd in one edit.
         fn test_1cac_c5_9() {
             run_case(&Case::parse("1cac_c5-9"));
+        }
+    }
+
+    /// [`EditTree`]-specific test cases
+    #[cfg(feature = "edit-tree")]
+    mod edit_tree {
+        use super::*;
+
+        #[test]
+        /// Make sure we can round-trip a trivial edit through the [`EditTree`]
+        fn test_simple_tree_to_delta() {
+            let edit = RichEdit::new_rich(1, 1, 2, 0, b"");
+            let tree = EditTree::block_from_edit(edit);
+
+            let mut delta = tree.into_delta();
+            assert_eq!(delta.chunks.len(), 1);
+
+            let edit_result = delta.chunks.pop().unwrap();
+            assert_eq!(edit_result.start(), 1);
+            assert_eq!(edit_result.end(), 2);
+            assert_eq!(edit_result.data(), b"");
         }
     }
 }
