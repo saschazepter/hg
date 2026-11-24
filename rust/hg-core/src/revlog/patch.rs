@@ -650,6 +650,15 @@ where
         result
     }
 
+    /// Integrate another block in this block, to its right: `other` must
+    /// start where this block ends.
+    pub fn merge_with_block(&mut self, mut other: EditBlock<D>) {
+        assert!(other.range_start == self.range_end);
+
+        self.range_end = other.range_end;
+        self.edits.append(&mut other.edits);
+    }
+
     /// Adds an [`Edit`] to the end of its edit list
     ///
     /// Converts it to [`EditData`], the underlying data of the edit, discarding
@@ -841,6 +850,16 @@ where
         }
     }
 
+    /// Turns this tree into a block
+    fn into_block(self) -> EditBlock<D> {
+        match self {
+            EditTree::Pair { interval: _ } => unreachable!(
+                "cannot turn an tree that is not a block into a block"
+            ),
+            EditTree::Data { block } => block,
+        }
+    }
+
     /// Creates an [`EditTree`] from a single [`Delta`] object
     pub fn from_delta(delta: Delta<'a, P>) -> Self {
         // check for empty delta
@@ -931,6 +950,98 @@ where
         *edit = edit.apply_offset(left_end_to_offset, 0);
 
         left_part
+    }
+
+    /// Folds this interval with its right child, returning the left child
+    fn fold_with_right(&mut self) -> EditTree<P, D> {
+        assert!(!self.is_block());
+
+        let mut left_child = EditTree::empty_block();
+        std::mem::swap(self.as_pair().left.as_mut(), &mut left_child);
+
+        let mut right_child = EditTree::empty_block();
+        std::mem::swap(self.as_pair().right.as_mut(), &mut right_child);
+        std::mem::swap(&mut right_child, self);
+
+        left_child
+    }
+
+    /// Folds this interval with its left child, returning the right child
+    fn fold_with_left(&mut self) -> EditTree<P, D> {
+        assert!(!self.is_block());
+
+        let mut right_child = EditTree::empty_block();
+        std::mem::swap(self.as_pair().right.as_mut(), &mut right_child);
+
+        let mut left_child = EditTree::empty_block();
+        std::mem::swap(self.as_pair().left.as_mut(), &mut left_child);
+        std::mem::swap(&mut left_child, self);
+
+        right_child
+    }
+
+    /// Assumes the right child is a block, touching the left child
+    /// Assumes self is an interval, which might be replaced with a block
+    fn merge_children(&mut self) {
+        assert!(!self.is_block());
+
+        let interval = self.as_pair();
+
+        assert!(interval.right.is_block());
+        assert!(interval.left.range_end() == interval.right.range_start());
+
+        let mut right_leaf = EditBlock::empty();
+        std::mem::swap(interval.right.as_block(), &mut right_leaf);
+
+        if interval.left.is_block() {
+            interval.left.as_block().merge_with_block(right_leaf);
+        } else {
+            let left_leaf = interval.left.rightmost_block().as_block();
+            left_leaf.merge_with_block(right_leaf);
+            interval.left.update_parent_ranges_rightmost_block();
+        }
+
+        // ignore returned right child, as it's empty now
+        self.fold_with_left();
+    }
+
+    /// Returns the right-most block in this tree
+    fn rightmost_block(&mut self) -> &mut EditTree<P, D> {
+        if self.is_block() {
+            return self;
+        }
+
+        let mut cur_leaf = self.as_pair().right.as_mut();
+        while !cur_leaf.is_block() {
+            cur_leaf = cur_leaf.as_pair().right.as_mut();
+        }
+        cur_leaf
+    }
+
+    /// Updates the interval ranges of the ascendency of this tree's right-most
+    /// block This is called after the block undergoes an update (edit
+    /// insertion)
+    fn update_parent_ranges_rightmost_block(&mut self) {
+        if self.is_block() {
+            return;
+        }
+
+        let mut range_end = self.range_end();
+
+        let mut cur_leaf = self.as_pair().right.as_mut();
+        while !cur_leaf.is_block() {
+            cur_leaf = cur_leaf.as_pair().right.as_mut();
+        }
+
+        if range_end != cur_leaf.range_end() {
+            // update, otherwise just skip
+            range_end = cur_leaf.range_end();
+            let mut cur_node = self;
+            while !cur_node.is_block() {
+                cur_node.as_pair().range_end = range_end;
+                cur_node = cur_node.as_pair().right.as_mut();
+            }
+        }
     }
 
     /// Handles the insertion of an edit that is to the left of current self,
