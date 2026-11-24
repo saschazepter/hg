@@ -978,6 +978,43 @@ where
             }
             I::Joint => {
                 // it's an interval !
+                let interval = self.as_pair();
+                let left_child = interval.left.as_mut();
+                let right_child = interval.right.as_mut();
+
+                let pos_rel_to_right_child =
+                    right_child.determine_position_of_edit(&edit);
+                let pos_rel_to_left_child =
+                    left_child.determine_position_of_edit(&edit);
+
+                // Here, no outer insert possible
+                //
+                // Four different possible scenarii:
+                //  - we have an edit only overlapping left child
+                //  - or an edit only overlapping right child
+                //  => in both cases, we either descend if child is an interval,
+                //     or insert if child is a block
+                //  - we have an isolated edit between both children
+                //  - we have a gap-filling edit, that fully connects both
+                //    children
+                match (pos_rel_to_left_child, pos_rel_to_right_child) {
+                    // not touching any child means being in the center
+                    (I::DisjointToRight, I::DisjointToLeft) => {}
+
+                    // right-only overlap
+                    (I::DisjointToRight, I::Joint) => {}
+
+                    // left-only overlap
+                    (I::Joint, I::DisjointToLeft) => {}
+
+                    // both children overlap
+                    (I::Joint, I::Joint) => {}
+
+                    // other cases, like outer inserts, were handled before
+                    (_, _) => unreachable!(
+                        "all cases for insertion on node are supposed to have been handled"
+                    ),
+                }
             }
         }
     }
