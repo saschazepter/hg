@@ -545,6 +545,28 @@ fn u32_add_offset(base_pos: u32, offset: i32) -> u32 {
     i32_u32(u32_i32(base_pos).checked_add(offset).unwrap())
 }
 
+/// Returns the provided base_pos with a subtractive offset
+#[cfg(feature = "edit-tree")]
+fn u32_sub_offset(base_pos: u32, offset: i32) -> u32 {
+    i32_u32(u32_i32(base_pos).checked_sub(offset).unwrap())
+}
+
+#[cfg(feature = "edit-tree")]
+impl<'a, P, D> Interval<P, D>
+where
+    P: Edit<'a, Data = D>,
+    D: EditData<'a>,
+{
+    /// Apply offsets to interval (subtracting)
+    pub fn apply_offset(&mut self, offset: i32) {
+        self.left.apply_offset(offset);
+        self.right.apply_offset(offset);
+
+        self.range_start = u32_sub_offset(self.range_start, offset);
+        self.range_end = u32_sub_offset(self.range_end, offset);
+    }
+}
+
 #[cfg(feature = "edit-tree")]
 impl<'a, D> EditBlock<D>
 where
@@ -553,6 +575,13 @@ where
     /// Creates an empty block, used as a placeholder when moving a block out
     pub fn empty() -> Self {
         EditBlock { range_start: 0, range_end: 0, edits: VecDeque::new() }
+    }
+
+    /// Apply offsets to block (subtracting)
+    pub fn apply_offset(&mut self, start_offset: i32, end_offset: i32) {
+        // Edits in a block carry no position, only the block's range moves
+        self.range_start = u32_sub_offset(self.range_start, start_offset);
+        self.range_end = u32_sub_offset(self.range_end, end_offset);
     }
 
     /// Consumes this block into its edits, positioned to replace the block's
@@ -703,6 +732,54 @@ where
         Delta { chunks, phantom: std::marker::PhantomData }
     }
 
+    /// Applies the specified offset to this tree and its descendants
+    fn apply_offset(&mut self, offset: i32) {
+        if offset == 0 {
+            return;
+        }
+
+        match self {
+            EditTree::Pair { interval } => {
+                interval.apply_offset(offset);
+            }
+            EditTree::Data { block } => {
+                block.apply_offset(offset, offset);
+            }
+        }
+    }
+
+    /// Handles the insertion of an edit that is to the left of current self,
+    /// and does not touch it.
+    ///
+    /// Implementation is free to place the new block wherever fits in the
+    /// current tree, but the created block will be the new left-most block
+    /// of the tree (self).
+    fn left_outer_insert(&mut self, edit: P) {
+        assert!(
+            (u32_add_offset(edit.end(), edit.len_diff())) < self.range_start()
+        );
+
+        let offset = edit.len_diff();
+
+        self.apply_offset(offset);
+
+        let mut current_left = self;
+        while !current_left.is_block() {
+            current_left.as_pair().range_start = edit.start();
+            current_left = current_left.as_pair().left.as_mut();
+        }
+
+        assert!(current_left.range_start() > edit.end());
+
+        let new_leaf = EditTree::block_from_edit(edit);
+        let mut left_leaf = EditTree::empty_block();
+        std::mem::swap(current_left, &mut left_leaf);
+
+        let mut new_node = EditTree::pair_from_children(new_leaf, left_leaf);
+
+        std::mem::swap(&mut new_node, current_left);
+    }
+
     /// Handles the insertion of an edit that is to the right of current self,
     /// and does not touch it. Implementation is free to place the new block
     /// wherever fits in the current tree, but the created block will be
@@ -751,6 +828,7 @@ where
         match case {
             I::DisjointToLeft => {
                 // Create a new parent and insert to the left of current self
+                self.left_outer_insert(edit);
             }
             I::DisjointToRight => {
                 // Create a new parent and insert to the right of current self
@@ -2940,6 +3018,69 @@ mod tests {
             let result_delta = tree.into_delta();
 
             assert_deltas_equal(&ref_delta, &result_delta);
+        }
+
+        /// Checks that the provided delta gives the same result as the one
+        /// expected from the provided [`TestChain`]
+        fn assert_delta_fulltext_equals_expected_from_testchain<'a, P>(
+            reference: &TestChain,
+            delta: &Delta<'a, P>,
+        ) where
+            P: Edit<'a>,
+        {
+            let expected_text = reference.expected();
+            let original_text = reference.full_text();
+            let output_text =
+                delta.as_applied(&original_text, 0, reference.final_size());
+
+            assert_eq!(expected_text, output_text);
+        }
+
+        /// Builds an EditTree from a TestChain, and compare the result of
+        /// applying its folded delta with the expected text
+        fn check_chain(chain: TestChain) {
+            let raw_deltas = &chain.deltas();
+            let mut deltas = vec![];
+
+            for rdelt in raw_deltas {
+                deltas.push(Delta::new(rdelt).unwrap());
+            }
+
+            let mut tree = EditTree::from_delta(deltas.pop().unwrap());
+            while let Some(delta) = deltas.pop() {
+                for edit in delta.chunks.into_iter() {
+                    tree.insert(edit);
+                }
+            }
+
+            let new_delta = tree.into_delta();
+
+            assert_delta_fulltext_equals_expected_from_testchain(
+                &chain, &new_delta,
+            );
+        }
+
+        #[test]
+        /// Make sure that inserting a new disjoint edit at the left of an
+        /// existing edit works
+        ///
+        /// - The edits should remain independant.
+        /// - start/end of the replaced range of existing edit should be
+        ///   offsetted.
+        ///
+        /// XXX for this kind of trivial delta without any edit merging it might
+        /// be a good idea to explicitly check the exported delta
+        ///
+        /// XXX testing more left insert shape might be useful.
+        ///
+        /// - insertion (the only one we have)
+        /// - deletion
+        /// - replacement (nothing to offset)
+        fn test_edit_tree_left_outer_insert() {
+            let chain =
+                TestChain::new(10, &[&[(0, 0, 1)], &[(3, 2, 2), (6, 1, 1)]]);
+
+            check_chain(chain);
         }
     }
 }
