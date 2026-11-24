@@ -696,3 +696,10 @@ class IWorkingVfs(IVfs, Protocol):
         The directories are checked even if path auditing is disabled for this
         vfs. `dircache` is used to cache the directory checks.
         """
+
+    @abc.abstractmethod
+    def open_no_follow(self, path: HgPathT) -> BinaryIO | None:
+        """open ``path`` for reading, unless it is a symlink
+
+        Return None for a symlink.
+        """

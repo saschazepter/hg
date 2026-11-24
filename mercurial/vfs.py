@@ -61,6 +61,9 @@ if typing.TYPE_CHECKING:
     signature, and returns a method with an identical signature.
     """
 
+_O_NOFOLLOW: int | None = getattr(os, 'O_NOFOLLOW', None)
+"""flag of `os.open` refusing to follow a final symlink, None if unsupported"""
+
 
 def _avoidambig(path: bytes, oldstat: util.filestat) -> None:
     """Avoid file stat ambiguity forcibly
@@ -938,6 +941,34 @@ class vfs(abstractvfs, i_vfs.IWorkingVfs):
         except (OSError, error.Abort):
             return False
         return self.isfileorlink(path)
+
+    def open_no_follow(self, path: HgPathT) -> BinaryIO | None:
+        """open ``path`` for reading, unless it is a symlink
+
+        Return None for a symlink.
+        """
+        if _O_NOFOLLOW is None:
+            # Mercurial doesn't create symlinks on Windows, but there could be
+            # NTFS links on disk.
+            if self.islink(path):
+                return None
+            return self(path, b'rb')
+        self._auditpath(path, b'rb')
+        try:
+            fd = os.open(self.join(path), os.O_RDONLY | _O_NOFOLLOW)
+        except OSError:
+            # The error for a symlink depends on the system: ELOOP, EMLINK on
+            # FreeBSD, EFTYPE on NetBSD.
+            if self.islink(path):
+                return None
+            raise
+        try:
+            return os.fdopen(fd, 'rb')
+        except:  # re-raises
+            # `os.fdopen` does not close the descriptor when it fails, as when
+            # refusing a directory that `os.open` accepted
+            os.close(fd)
+            raise
 
     if typing.TYPE_CHECKING:
 
