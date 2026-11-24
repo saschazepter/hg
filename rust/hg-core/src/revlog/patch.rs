@@ -17,6 +17,7 @@
 //! Full-Text or a Delta-Chain.
 #[cfg(feature = "edit-tree")]
 use std::collections::VecDeque;
+use std::debug_assert;
 
 use byteorder::BigEndian;
 use byteorder::ByteOrder;
@@ -549,6 +550,11 @@ impl<'a, D> EditBlock<D>
 where
     D: EditData<'a>,
 {
+    /// Creates an empty block, used as a placeholder when moving a block out
+    pub fn empty() -> Self {
+        EditBlock { range_start: 0, range_end: 0, edits: VecDeque::new() }
+    }
+
     /// Consumes this block into its edits, positioned to replace the block's
     /// range: all but the last are insertions at `range_start`, the last one
     /// covers `range_start..range_end`.
@@ -586,6 +592,13 @@ where
     P: Edit<'a, Data = D>,
     D: EditData<'a>,
 {
+    /// Creates a tree with a single empty block
+    ///
+    /// Meant to be used as a placeholder for copy
+    fn empty_block() -> Self {
+        EditTree::Data { block: EditBlock::empty() }
+    }
+
     /// Creates a tree with a single block from an edit
     pub fn block_from_edit(edit: P) -> Self {
         EditTree::Data {
@@ -593,6 +606,24 @@ where
                 range_start: edit.start(),
                 range_end: edit.end(),
                 edits: VecDeque::from([edit.into_edit_data()]),
+            },
+        }
+    }
+
+    /// Creates a tree interval from two children (i.e. creates a tree from two
+    /// subtrees)
+    pub fn pair_from_children(
+        left_child: EditTree<P, D>,
+        right_child: EditTree<P, D>,
+    ) -> Self {
+        debug_assert!(left_child.range_end() < right_child.range_start());
+        Self::Pair {
+            interval: Interval {
+                range_start: left_child.range_start(),
+                range_end: right_child.range_end(),
+                left: Box::new(left_child),
+                right: Box::new(right_child),
+                phantom: std::marker::PhantomData,
             },
         }
     }
@@ -621,6 +652,16 @@ where
         }
     }
 
+    /// Returns this tree as a mutable interval
+    fn as_pair(&mut self) -> &mut Interval<P, D> {
+        match self {
+            EditTree::Pair { interval } => interval,
+            _ => {
+                unreachable!("cannot call as_pair on a tree that is not a pair")
+            }
+        }
+    }
+
     /// Turns this tree into a new Delta object
     pub fn into_delta(self) -> Delta<'a, P> {
         let mut stack = vec![];
@@ -642,6 +683,34 @@ where
 
         Delta { chunks, phantom: std::marker::PhantomData }
     }
+
+    /// Handles the insertion of an edit that is to the right of current self,
+    /// and does not touch it. Implementation is free to place the new block
+    /// wherever fits in the current tree, but the created block will be
+    /// the new right-most block of the tree (self).
+    fn right_outer_insert(&mut self, edit: P) {
+        assert!(edit.start() > self.range_end());
+
+        let mut current_right = self;
+        while !current_right.is_block() {
+            current_right.as_pair().range_end = edit.end();
+            current_right = current_right.as_pair().right.as_mut();
+        }
+
+        assert!(current_right.is_block());
+        assert!(current_right.range_end() < edit.start());
+
+        let new_right_leaf = EditTree::block_from_edit(edit);
+
+        let mut new_left_leaf = EditTree::empty_block();
+        std::mem::swap(current_right, &mut new_left_leaf);
+
+        let mut new_node =
+            EditTree::pair_from_children(new_left_leaf, new_right_leaf);
+
+        std::mem::swap(&mut new_node, current_right);
+    }
+
     /// Determines if the current edit touches this tree (self), or if not,
     /// on which side is it (left or right)
     pub fn determine_position_of_edit(&self, edit: &P) -> InsertionCases {
@@ -666,6 +735,7 @@ where
             }
             I::DisjointToRight => {
                 // Create a new parent and insert to the right of current self
+                self.right_outer_insert(edit);
             }
             I::Joint if self.is_block() => {
                 // If it's a block, there's no tree to descend into. Insert.
@@ -2759,6 +2829,27 @@ mod tests {
     mod edit_tree {
         use super::*;
 
+        /// Checks that two deltas are perfectly equal. [`PartialEq`] was not
+        /// implemented directly on [`Delta`] to avoid confusion. Does not check
+        /// fields that are specific to subtypes of [`Edit`].
+        fn assert_deltas_equal<'a, P>(
+            ref_delta: &Delta<'a, P>,
+            other_delta: &Delta<'a, P>,
+        ) where
+            P: Edit<'a>,
+        {
+            assert_eq!(other_delta.chunks.len(), ref_delta.chunks.len());
+
+            for i in 0..other_delta.chunks.len() {
+                let ref_edit = &ref_delta.chunks[i];
+                let out_edit = &other_delta.chunks[i];
+
+                assert_eq!(ref_edit.start(), out_edit.start());
+                assert_eq!(ref_edit.end(), out_edit.end());
+                assert_eq!(ref_edit.data(), out_edit.data());
+            }
+        }
+
         #[test]
         /// Make sure we can round-trip a trivial edit through the [`EditTree`]
         fn test_simple_tree_to_delta() {
@@ -2772,6 +2863,37 @@ mod tests {
             assert_eq!(edit_result.start(), 1);
             assert_eq!(edit_result.end(), 2);
             assert_eq!(edit_result.data(), b"");
+        }
+
+        #[test]
+        /// Make sure that inserting a new disjoint edit at the right of an
+        /// existing edit works
+        ///
+        /// - The edits should remain independant.
+        /// - start/end of the replaced range of existing edit doesn't need to
+        ///   be offsetted.
+        ///
+        /// XXX The current test use a single delta. So it don't actually
+        /// provide a test for "outer right" insertion of edit from a
+        /// lower delta.
+        fn test_explicit_right_outer_insert() {
+            let chain =
+                TestChain::new(10, &[&[(0, 1, 1), (5, 1, 3), (7, 3, 1)]]);
+
+            let raw_delta = &chain.deltas()[0];
+            let delta = Delta::new(raw_delta).unwrap();
+            let ref_delta = delta.clone();
+
+            let mut edits = delta.chunks;
+
+            let first_edit = edits.remove(0);
+            let mut tree = EditTree::block_from_edit(first_edit);
+            for edit in edits.into_iter() {
+                tree.insert(edit);
+            }
+
+            let result_delta = tree.into_delta();
+            assert_deltas_equal(&ref_delta, &result_delta);
         }
     }
 }
