@@ -21,6 +21,8 @@ use std::debug_assert;
 
 use byteorder::BigEndian;
 use byteorder::ByteOrder;
+#[cfg(feature = "edit-tree")]
+use rand::RngExt;
 
 use super::inner_revlog::RevisionBuffer;
 use crate::errors::HgBacktrace;
@@ -565,6 +567,51 @@ where
         self.range_start = u32_sub_offset(self.range_start, offset);
         self.range_end = u32_sub_offset(self.range_end, offset);
     }
+
+    /// Deals with inserting an edit that's exactly between this interval's
+    /// children and does not touch them
+    fn central_insert(&mut self, edit: P) {
+        let offset = edit.len_diff();
+        let end_offset = u32_add_offset(edit.end(), offset);
+
+        assert!(self.left.range_end() < edit.start());
+        assert!(self.right.range_start() > end_offset);
+
+        // add offset to sub-right interval
+        self.right.apply_offset(offset);
+
+        // create new super interval for right child and perform addition
+        let new_leaf = EditTree::block_from_edit(edit);
+
+        // TODO: introduce smarter tree balancing
+        //
+        // XXX in the meantime we could compute it from the input edit (like
+        // e.g. `(stat + end + size)` & 1)
+        let mut rng = rand::rng();
+        let insert_right: bool = rng.random_bool(0.5);
+
+        if insert_right {
+            let mut right_child = EditTree::empty_block();
+            std::mem::swap(self.right.as_mut(), &mut right_child);
+
+            let mut new_node =
+                EditTree::pair_from_children(new_leaf, right_child);
+
+            std::mem::swap(&mut new_node, self.right.as_mut());
+        } else {
+            // insert left
+            let mut left_child = EditTree::empty_block();
+            std::mem::swap(self.left.as_mut(), &mut left_child);
+
+            let mut new_node =
+                EditTree::pair_from_children(left_child, new_leaf);
+
+            std::mem::swap(&mut new_node, self.left.as_mut());
+        }
+
+        // because we updated offsets of right child
+        self.range_end = self.right.range_end();
+    }
 }
 
 #[cfg(feature = "edit-tree")]
@@ -999,7 +1046,9 @@ where
                 //    children
                 match (pos_rel_to_left_child, pos_rel_to_right_child) {
                     // not touching any child means being in the center
-                    (I::DisjointToRight, I::DisjointToLeft) => {}
+                    (I::DisjointToRight, I::DisjointToLeft) => {
+                        interval.central_insert(edit);
+                    }
 
                     // right-only overlap
                     (I::DisjointToRight, I::Joint) => {}
@@ -3326,6 +3375,23 @@ mod tests {
         /// without any overlap?
         fn test_edit_tree_insert_on_leaf_right_overlap() {
             let chain = TestChain::new(10, &[&[(1, 6, 6)], &[(5, 4, 0)]]);
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert a lower edit between to higher one without touching them
+        /// directly.
+        ///
+        /// - the high edits on the right of the insert should have its offset
+        ///   adjusted.
+        ///
+        /// XXX should we test various offset sign?
+        ///
+        /// XXX should we have more than 1 edit on the right?
+        fn test_edit_tree_simple_central_insert() {
+            let chain =
+                TestChain::new(10, &[&[(3, 1, 1)], &[(0, 1, 1), (5, 1, 1)]]);
 
             check_chain(chain);
         }
