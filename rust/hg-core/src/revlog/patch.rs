@@ -1057,7 +1057,14 @@ where
                     }
 
                     // left-only overlap
-                    (I::Joint, I::DisjointToLeft) => {}
+                    (I::Joint, I::DisjointToLeft) => {
+                        right_child.apply_offset(edit.len_diff());
+
+                        left_child.insert(edit);
+
+                        interval.range_start = left_child.range_start();
+                        interval.range_end = right_child.range_end();
+                    }
 
                     // both children overlap
                     (I::Joint, I::Joint) => {}
@@ -3406,6 +3413,36 @@ mod tests {
         fn test_edit_tree_simple_right_child_descent() {
             let chain =
                 TestChain::new(10, &[&[(4, 3, 3)], &[(0, 1, 1), (5, 1, 1)]]);
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert a lower edit that only two the lift side of the pair
+        ///
+        /// - the inserted low edit do not offset the higher range.
+        fn test_edit_tree_simple_left_child_descent() {
+            let chain =
+                TestChain::new(10, &[&[(0, 2, 2)], &[(0, 1, 1), (5, 1, 1)]]);
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert a lower edit that only two the lift side of the pair
+        ///
+        /// - the inserted low edit do offset the higher range.
+        ///
+        /// XXX should we test both direction?
+        fn test_edit_tree_single_touches_and_offsets() {
+            let chain = TestChain::new(
+                10,
+                &[
+                    &[(3, 1, 1)],
+                    &[(0, 2, 1), (5, 3, 2)],
+                    &[(0, 1, 1), (5, 1, 1)],
+                ],
+            );
 
             check_chain(chain);
         }
