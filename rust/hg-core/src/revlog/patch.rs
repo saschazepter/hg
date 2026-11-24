@@ -981,6 +981,13 @@ where
             }
         }
     }
+
+    /// Inserts a whole Delta (with sorted edits) in this tree
+    pub fn insert_delta(&mut self, delta: Delta<'a, P>) {
+        for edit in delta.chunks.into_iter() {
+            self.insert(edit);
+        }
+    }
 }
 
 impl<'a, P> Delta<'a, P>
@@ -3187,9 +3194,7 @@ mod tests {
 
             let mut tree = EditTree::from_delta(deltas.pop().unwrap());
             while let Some(delta) = deltas.pop() {
-                for edit in delta.chunks.into_iter() {
-                    tree.insert(edit);
-                }
+                tree.insert_delta(delta);
             }
 
             let new_delta = tree.into_delta();
