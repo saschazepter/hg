@@ -1051,7 +1051,10 @@ where
                     }
 
                     // right-only overlap
-                    (I::DisjointToRight, I::Joint) => {}
+                    (I::DisjointToRight, I::Joint) => {
+                        right_child.insert(edit);
+                        interval.range_end = right_child.range_end();
+                    }
 
                     // left-only overlap
                     (I::Joint, I::DisjointToLeft) => {}
@@ -3392,6 +3395,17 @@ mod tests {
         fn test_edit_tree_simple_central_insert() {
             let chain =
                 TestChain::new(10, &[&[(3, 1, 1)], &[(0, 1, 1), (5, 1, 1)]]);
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert a lower edit that only two the right side of a pair
+        ///
+        /// XXX should we test pure deletion too?
+        fn test_edit_tree_simple_right_child_descent() {
+            let chain =
+                TestChain::new(10, &[&[(4, 3, 3)], &[(0, 1, 1), (5, 1, 1)]]);
 
             check_chain(chain);
         }
