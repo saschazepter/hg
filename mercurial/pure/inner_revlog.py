@@ -1990,6 +1990,23 @@ class InnerRevlogV2(BaseInnerRevlog):
         util.copyfile(old_path, new_path, copystat=True, nb_bytes=end)
         assert self.docket.is_pending_offset(file_type, 0)
 
+    def _strip_index_file(self, file_type: docket_mod.FileType, rev: RevnumT):
+        """strip the `file_type` index entries of `rev` and all later revisions
+
+        Used during revision stripping.
+        """
+        assert file_type.is_index, file_type
+        end = rev * self._index_entry_sizes[file_type]
+        self._strip_one_file(file_type, end)
+
+    def _strip_data_file(self, file_type: docket_mod.FileType, end: int):
+        """strip the `file_type` data stored after the `end` offset
+
+        Used during revision stripping.
+        """
+        assert not file_type.is_index, file_type
+        self._strip_one_file(file_type, end)
+
     def _strip_after(self, transaction, rev, min_link):
         """truncate the revlog on the first revision with a linkrev >= minlink
 
@@ -2006,11 +2023,10 @@ class InnerRevlogV2(BaseInnerRevlog):
             sidedata_end = self.sidedata_cut_off(rev)
             # XXX we could, leverage the docket while stripping. However it is
             # not powerfull enough at the time of this comment
-            for ft, entry_size in zip(self._index_fts, self.index.entry_sizes):
-                end = rev * entry_size
-                self._strip_one_file(ft, end)
-            self._strip_one_file(self.docket.FT.DATA, data_end)
-            self._strip_one_file(self.docket.FT.SIDEDATA, sidedata_end)
+            for ft in self._index_fts:
+                self._strip_index_file(ft, rev)
+            self._strip_data_file(self.docket.FT.DATA, data_end)
+            self._strip_data_file(self.docket.FT.SIDEDATA, sidedata_end)
             # The updates below only concern the remaining revisions, drop the
             # stripped ones from the in-memory index too.
             del self.index[rev:-1]
@@ -2018,7 +2034,7 @@ class InnerRevlogV2(BaseInnerRevlog):
             if self.feature_config.children:
                 self._strip_apply_children(transaction, children_updates)
         if self.feature_config.link_revs:
-            self._strip_one_file(self.docket.FT.LINK_REVS, lkr_cutoff)
+            self._strip_data_file(self.docket.FT.LINK_REVS, lkr_cutoff)
             self._strip_apply_link_revs(transaction, lkr_updates)
         self.docket.write(transaction, stripping=True)
 
