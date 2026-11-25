@@ -1539,10 +1539,18 @@ where
     P: Edit<'a>,
 {
     let full_size = deltas.len();
+
+    #[cfg(not(feature = "edit-tree"))]
     let mut deltas = deltas.into_iter();
-    fold_deltas_inner(&mut deltas, full_size)
+    #[cfg(not(feature = "edit-tree"))]
+    return fold_deltas_inner(&mut deltas, full_size);
+
+    #[cfg(feature = "edit-tree")]
+    return fold_deltas_inner_tree(deltas, full_size);
 }
 
+/// Fold deltas two-by-two
+#[cfg(not(feature = "edit-tree"))]
 fn fold_deltas_inner<'a, P, I>(deltas: &mut I, size: usize) -> Delta<'a, P>
 where
     P: Edit<'a>,
@@ -1557,6 +1565,29 @@ where
         let right_res = fold_deltas_inner(deltas, right_size);
         left_res.combine(right_res)
     }
+}
+
+/// Fold deltas using EditTree instead of the two-by-two approach
+#[cfg(feature = "edit-tree")]
+fn fold_deltas_inner_tree<'a, P>(
+    mut deltas: Vec<Delta<'a, P>>,
+    size: usize,
+) -> Delta<'a, P>
+where
+    P: Edit<'a>,
+{
+    if size <= 1 {
+        return deltas.pop().unwrap_or_else(|| Delta::empty());
+    }
+
+    let base_delta = deltas.pop().unwrap();
+    let mut tree = EditTree::from_delta(base_delta);
+
+    for delta in deltas.into_iter().rev() {
+        tree.insert_delta(delta);
+    }
+
+    tree.into_delta()
 }
 
 /// Internals of this module exposed to the `patch` benchmark.

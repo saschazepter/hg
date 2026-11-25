@@ -224,7 +224,7 @@ rust-benchmark:
 cargo-clippy:
 	cd $(HGROOT)/rust \
 		&& $(CARGO) clippy --workspace --all-targets -- -D warnings \
-		&& $(CARGO) clippy --workspace --all-targets --features "full-tracing bench" -- -D warnings
+		&& $(CARGO) clippy --workspace --all-targets --features "full-tracing bench edit-tree" -- -D warnings
 
 .PHONY: check-code
 check-code:
