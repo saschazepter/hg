@@ -1005,6 +1005,40 @@ where
         self.fold_with_left();
     }
 
+    /// Fetches the left-most block in this tree, removes it, and returns it
+    fn extract_leftmost_block(&mut self) -> EditTree<P, D> {
+        // fetch block, fold, update offsets of parents
+        // special case: we're the parent of leftmost, we fold
+        assert!(!self.is_block());
+
+        if self.as_pair().left.is_block() {
+            // deal separately with this
+            self.fold_with_right()
+        } else {
+            let mut last_node = self.as_pair().left.as_mut();
+            let mut depth = 1; // we already descended by one by taking self.left.as_pair()
+
+            while !last_node.as_pair().left.is_block() {
+                last_node = last_node.as_pair().left.as_mut();
+                depth += 1;
+            }
+
+            let left_leaf = last_node.fold_with_right();
+            let new_start = last_node.range_start();
+
+            // then, update parent ranges
+            let mut current_tree = self;
+            let mut idx = 0;
+            while !current_tree.is_block() && idx < depth {
+                current_tree.as_pair().range_start = new_start;
+                current_tree = current_tree.as_pair().left.as_mut();
+                idx += 1;
+            }
+
+            left_leaf
+        }
+    }
+
     /// Returns the right-most block in this tree
     fn rightmost_block(&mut self) -> &mut EditTree<P, D> {
         if self.is_block() {
@@ -1103,6 +1137,83 @@ where
         std::mem::swap(&mut new_node, current_right);
     }
 
+    /// Process edit filling gap between this interval's children
+    /// This is part of EditTree and not interval, because we might turn
+    /// this interval into a block
+    fn handle_gap_fill_to_left(&mut self, edit: P) {
+        let mut remainder = Some(edit);
+        let current_root = self.as_pair();
+
+        while let Some(mut edit) = remainder {
+            let mut end_offset = (edit.end() as i32 + edit.len_diff()) as u32;
+
+            // get edit to insert on the left / determine if it's the last run
+            let left: P;
+            if end_offset > current_root.right.range_start() {
+                // we need to cut, because we're overlapping right child
+                let cut_point = current_root.right.range_start() - edit.start();
+                left = EditTree::split_edit(&mut edit, cut_point);
+                remainder = Some(edit);
+            } else {
+                left = edit;
+                remainder = None;
+            }
+
+            let left_offset = left.len_diff();
+
+            // handle insertion of left part
+            if current_root.left.is_block() {
+                current_root
+                    .left
+                    .as_block()
+                    .apply_edit_to_connected_block(left);
+            } else {
+                current_root.left.insert(left);
+            }
+
+            // apply offsets
+            current_root.right.apply_offset(left_offset);
+            end_offset = (end_offset as i32 - left_offset) as u32;
+
+            // deal with touching part, if any
+            if end_offset >= current_root.right.range_start() {
+                // special case: right is block, need to fold self
+                if current_root.right.is_block() {
+                    // insert trailing edit into right block
+                    if let Some(edit) = remainder {
+                        current_root
+                            .right
+                            .as_block()
+                            .apply_edit_to_connected_block(edit);
+                    }
+
+                    // folding self
+                    self.merge_children();
+
+                    // exit after fold
+                    return;
+                } else {
+                    // get the touching block from left child
+                    let left_leaf =
+                        current_root.left.rightmost_block().as_block();
+
+                    // then the one from right child
+                    let right_node_leftmost_leaf = current_root
+                        .right
+                        .extract_leftmost_block()
+                        .into_block();
+
+                    left_leaf.merge_with_block(right_node_leftmost_leaf);
+
+                    current_root.left.update_parent_ranges_rightmost_block();
+                }
+            }
+
+            current_root.range_start = current_root.left.range_start();
+            current_root.range_end = current_root.right.range_end();
+        }
+    }
+
     /// Determines if the current edit touches this tree (self), or if not,
     /// on which side is it (left or right)
     pub fn determine_position_of_edit(&self, edit: &P) -> InsertionCases {
@@ -1178,7 +1289,9 @@ where
                     }
 
                     // both children overlap
-                    (I::Joint, I::Joint) => {}
+                    (I::Joint, I::Joint) => {
+                        self.handle_gap_fill_to_left(edit);
+                    }
 
                     // other cases, like outer inserts, were handled before
                     (_, _) => unreachable!(
@@ -3553,6 +3666,64 @@ mod tests {
                     &[(0, 2, 1), (5, 3, 2)],
                     &[(0, 1, 1), (5, 1, 1)],
                 ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// insert an edit that overlap with two higher edits
+        ///
+        /// So it get 5 part:
+        ///  - a prefix (inserted)
+        ///  - a left shadowed part (dropped)
+        ///  - a middle part (inserted)
+        ///  - a right shadowed part (dropped)
+        ///  - a suffix (inserted)
+        ///
+        /// high: .##..##.
+        /// low:  ##++++++
+        fn test_edit_tree_touch_both_children() {
+            let chain =
+                TestChain::new(10, &[&[(0, 2, 8)], &[(1, 2, 2), (5, 2, 2)]]);
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// insert an edit that perfectly fit between two higher edits
+        ///
+        /// So it get 3 part:
+        ///  - a left shadowed part (dropped)
+        ///  - a middle part (inserted)
+        ///  - a right shadowed part (dropped)
+        ///
+        /// high: .##..##.
+        /// low:  ...##...
+        fn test_edit_tree_touch_both_children_no_overlap() {
+            let chain =
+                TestChain::new(10, &[&[(3, 2, 2)], &[(1, 2, 2), (5, 2, 2)]]);
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// insert an edit that overlap with multiple higher edit
+        ///
+        /// This test involves
+        ///
+        /// - filing 3 gaps, resulting in 4 highers edit getting merged together
+        /// - a surviving prefix, but not surviving suffix
+        /// - one of the merged higher edit is a pure deletion of content
+        ///   inserted by the lower one. So the resulting list of edit data
+        ///   involve two consecutives pieces of the lower edit.
+        ///
+        /// high: .#.#+.-.#--
+        /// low:  ##++ +++++
+        fn test_edit_tree_touch_all_children() {
+            let chain = TestChain::new(
+                10,
+                &[&[(0, 2, 9)], &[(1, 1, 1), (3, 1, 2), (5, 1, 0), (7, 3, 1)]],
             );
 
             check_chain(chain);
