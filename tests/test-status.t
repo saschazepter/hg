@@ -1143,7 +1143,7 @@ dirstate-v2, the mtime it was found modified at:
 
   $ echo more >> celeste
 (make sure the status doesn't see an ambiguous mtime.)
-  $ sleep 1
+  $ advance_fs_time
   $ hg status
   lookup: babar
   lookup: celeste
@@ -1164,6 +1164,8 @@ modified, so the next status reports it without reading it. The v1 format
 cannot record that and keeps no mtime for the file:
 
   $ echo CELESTE > celeste
+(the status of the C implementation only sees whole seconds here, so wait for
+the next one.)
   $ sleep 1
   $ hg status
   lookup: celeste
@@ -1203,7 +1205,7 @@ so the next status does not need to:
 
   $ echo more >> zephir
 (make sure the status doesn't see an ambiguous mtime.)
-  $ sleep 1
+  $ advance_fs_time
   $ hg status
   lookup: zephir
   M zephir
@@ -1248,7 +1250,7 @@ in the parent:
   $ rm arthur
   $ ln -s celeste arthur
 (make sure the status doesn't see an ambiguous mtime.)
-  $ sleep 1
+  $ advance_fs_time
   $ hg status
   lookup: arthur
   M arthur
