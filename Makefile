@@ -62,6 +62,8 @@ CARGO = cargo
 
 PYBINDIRNAME=$(shell $(PYTHON) -c "import os; print('Scripts' if os.name == 'nt' else 'bin')")
 
+BENCH_FEATURES ?=
+
 .PHONY: help
 help:
 	@echo 'Commonly used make targets:'
@@ -218,7 +220,7 @@ rust-tests:
 .PHONY: rust-benchmark
 rust-benchmark:
 	cd $(HGROOT)/rust \
-		&& $(CARGO) bench -p hg-core --features bench --bench patch
+		&& $(CARGO) bench -p hg-core --features "bench $(BENCH_FEATURES)" --bench patch
 
 .PHONY: cargo-clippy
 cargo-clippy:
