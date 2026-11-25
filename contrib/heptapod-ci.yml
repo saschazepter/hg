@@ -604,15 +604,14 @@ check-pytype:
       - if  [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then rm -rf pytype-cache; mv .pytype pytype-cache; fi
 
 # `sh.exe --login` sets a couple of extra environment variables that are defined
-# in the MinGW shell, but switches CWD to /home/$username.  The previous value
-# is stored in OLDPWD.  Of the added variables, MSYSTEM is crucial to running
+# in the MinGW shell.  Of the added variables, MSYSTEM is crucial to running
 # run-tests.py- it is needed to make run-tests.py generate a `python3` script
 # that satisfies the various shebang lines and delegates to `py -3`.
 
 .windows:
     extends: .all
     tags:
-      - windows
+      - windows-docker
     variables:
         PYTHON: C:/hgdev/python39-x64/python.exe
 
@@ -688,6 +687,8 @@ build-c-wheel-windows:
 
 .windows-runtests:
     extends: .windows
+    # run in docker, on the Windows runners using the docker-windows executor
+    image: "$HG_CI_REG/windows-hg-core-test:$HG_CI_IMAGE_TAG"
     stage: platform-compat
     # the UX for manual parallel jobs is quite awful, and the job que depends
     # upon are manual anyway, so we can make this start automatically once the
@@ -714,8 +715,7 @@ build-c-wheel-windows:
         # we immediately run with --retest in case of error as the windows test
         # are so flaky.
         - C:/hgdev/MinGW/msys/1.0/bin/sh.exe
-          --login -c 'cd $OLDPWD
-            && HGTESTS_ALLOW_NETIO=$TEST_HGTESTS_ALLOW_NETIO
+          --login -c 'HGTESTS_ALLOW_NETIO=$TEST_HGTESTS_ALLOW_NETIO
                $PYTHON tests/run-tests.py
                --color=always
                --progress-mode line
