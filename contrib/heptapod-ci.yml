@@ -14,7 +14,7 @@ workflow:
       when: always
       variables:
         WHEEL_MACOS_TAG: "macos-wheel"
-        WHEEL_WINDOWS_TAG: "windows-wheel"
+        WHEEL_WINDOWS_TAG: "windows-wheel-docker"
         WHEEL_LINUX_TAG: "linux-wheel"
         WHEEL_LINUX_ARM64_TAG: "linux-wheel-arm64"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
@@ -48,7 +48,7 @@ variables:
     RE_BRANCH: '/^branch/.+$/'
     RE_TOPIC: '/^topic/.+/.+$/'
     WHEEL_MACOS_TAG: "macos"
-    WHEEL_WINDOWS_TAG: "windows"
+    WHEEL_WINDOWS_TAG: "windows-docker"
     # The x86 Linux wheels (x86_64 and i686) run on untagged runners outside of
     # protected branches, an empty tag keeps them untagged.
     WHEEL_LINUX_TAG: ""
@@ -637,6 +637,7 @@ trigger-wheel-windows:
 
 build-c-wheel-windows:
     extends: .windows
+    image: "$HG_CI_REG/windows-core-wheel:$HG_CI_IMAGE_TAG"
     tags:
       - $WHEEL_WINDOWS_TAG
     stage: build
@@ -652,8 +653,6 @@ build-c-wheel-windows:
         - "trigger-wheel-windows"
     script:
         - echo "Entering script section"
-        - echo "python used, $Env:PYTHON"
-        - Invoke-Expression "$Env:PYTHON -V"
         - echo "$Env:RUNTEST_ARGS"
         - echo "$Env:TMP"
         - echo "$Env:TEMP"
@@ -906,6 +905,7 @@ wheel-result-linux:
 
 wheel-result-windows:
   extends: .sink
+  image: "$HG_CI_REG/windows-tiny:$HG_CI_IMAGE_TAG"
   tags:
     - $WHEEL_WINDOWS_TAG
   needs:
