@@ -27,6 +27,9 @@ use crate::utils::u32_u;
 
 /// A piece of data to insert, delete or replace in a Delta
 pub trait Edit<'a>: Clone {
+    /// The content of this Edit, without its position.
+    type Data: EditData<'a>;
+
     /// build an Edit from extra information
     ///
     /// The implementation is free to discard the information it doesn't need.
@@ -37,6 +40,12 @@ pub trait Edit<'a>: Clone {
         data_pos: u32,
         data: &'a [u8],
     ) -> Self;
+
+    /// build an Edit replacing `start..end` with `data`
+    fn from_edit_data(start: u32, end: u32, data: Self::Data) -> Self;
+
+    /// Drop the position of this Edit, keeping only its content
+    fn into_edit_data(self) -> Self::Data;
 
     /// The start position of the chunk of data to replace
     fn start(&self) -> u32;
@@ -117,10 +126,13 @@ pub trait Edit<'a>: Clone {
 /// Is used by the EditImpl structure
 /// Allows abstraction for Rich or Plain Edits
 ///
+/// It is also the content of an Edit on its own, without its position (see
+/// [`Edit::Data`]), hence public.
+///
 /// We requires Copy on this trait as it just meant as a small and fast
 /// implementation details.  We do not want complicated types that would
 /// increase the complexity of the generated code.
-trait EditData<'a>: Copy {
+pub trait EditData<'a>: Copy {
     /// build an Edit from extra information
     fn new_rich(src: SrcToken, data_pos: u32, data: &'a [u8]) -> Self;
 
@@ -255,6 +267,8 @@ impl<'a, D> Edit<'a> for EditImpl<D>
 where
     D: EditData<'a>,
 {
+    type Data = D;
+
     /// Build an Edit from extra information
     fn new_rich(
         src: SrcToken,
@@ -264,6 +278,16 @@ where
         data: &'a [u8],
     ) -> Self {
         Self { start, end, data: D::new_rich(src, data_pos, data) }
+    }
+
+    /// build an Edit replacing `start..end` with `data`
+    fn from_edit_data(start: u32, end: u32, data: D) -> Self {
+        Self { start, end, data }
+    }
+
+    /// Drop the position of this Edit, keeping only its content
+    fn into_edit_data(self) -> D {
+        self.data
     }
 
     /// The start position of the chunk of data to replace
