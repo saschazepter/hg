@@ -31,6 +31,7 @@ def main():
         created = False
 
     try:
+        os.utime(path)
         t0 = mtime()
         while True:
             os.utime(path)
