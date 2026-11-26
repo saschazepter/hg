@@ -1,13 +1,27 @@
+"""Wait until the filesystem time moves past the mtime of a new file.
+
+With --whole-second, wait until it reaches a later second, for readers that
+ignore the sub-second part of an mtime.
+"""
+
+import argparse
 import os
-import sys
+import time
 
 
 def main():
-    if len(sys.argv) != 2:
-        print(f"Usage: {sys.argv[0]} <file>", file=sys.stderr)
-        sys.exit(1)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--whole-second', action='store_true')
+    parser.add_argument('file')
+    args = parser.parse_args()
 
-    path = sys.argv[1]
+    path = args.file
+
+    def mtime():
+        ns = os.stat(path).st_mtime_ns
+        if args.whole_second:
+            return ns // 10**9
+        return ns
 
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -17,11 +31,13 @@ def main():
         created = False
 
     try:
-        t0 = os.stat(path).st_mtime
+        t0 = mtime()
         while True:
             os.utime(path)
-            if os.stat(path).st_mtime != t0:
+            if mtime() != t0:
                 break
+            if args.whole_second:
+                time.sleep(0.001)
     finally:
         if created:
             os.unlink(path)

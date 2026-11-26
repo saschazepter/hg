@@ -10,7 +10,7 @@
 #endif
 
   $ advance_fs_time() {
-  >   "$PYTHON" "$TESTDIR"/testlib/advance-fs-time.py "$TESTTMP"/test-file.txt
+  >   "$PYTHON" "$TESTDIR"/testlib/advance-fs-time.py "$@" "$TESTTMP"/test-file.txt
   > }
 
   $ hg init repo1
@@ -1166,7 +1166,7 @@ cannot record that and keeps no mtime for the file:
   $ echo CELESTE > celeste
 (the status of the C implementation only sees whole seconds here, so wait for
 the next one.)
-  $ sleep 1
+  $ advance_fs_time --whole-second
   $ hg status
   lookup: celeste
   M celeste
