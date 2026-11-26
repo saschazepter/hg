@@ -1286,11 +1286,15 @@ if os.name != 'nt':
 sys.path.insert(0, 'contrib/python-zstandard')
 import setup_zstd
 
-zstd = setup_zstd.get_c_extension(
-    name='mercurial.zstd', root=os.path.abspath(os.path.dirname(__file__))
-)
-zstd.extra_compile_args += common_cflags
-extmodules.append(zstd)
+# Configuring the zstd extension looks up the C compiler, which fails when
+# there is none (MSVC on Windows). A --pure build does not need it, but
+# setup() parses --pure too late for this, so look for it in the arguments.
+if '--pure' not in sys.argv:
+    zstd = setup_zstd.get_c_extension(
+        name='mercurial.zstd', root=os.path.abspath(os.path.dirname(__file__))
+    )
+    zstd.extra_compile_args += common_cflags
+    extmodules.append(zstd)
 
 try:
     from distutils import cygwinccompiler
