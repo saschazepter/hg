@@ -260,7 +260,6 @@ build-c-wheel-arm64-musl:
     before_script:
       - echo "python used, $PYTHON"
       - for tool in $SHOW_VERSION_OF ; do echo '#' version of $tool; $tool --version; done
-      - ls -1 tests/test-check-*.* tests/test-contrib-check-*.t > "${TMP_WORK_DIR}"/check-tests.txt
     script:
         - echo "$TEST_HGTESTS_ALLOW_NETIO"
         - echo "$RUNTEST_ARGS"
@@ -315,7 +314,8 @@ checks:
     variables:
         SHOW_VERSION_OF: "$PYTHON black clang-format"
         RUNTEST_ARGS: "--time --pure --forbid-skip"
-        FILTER: "--test-list ${TMP_WORK_DIR}/check-tests.txt"
+        # the shell running run-tests.py expands the glob
+        FILTER: "tests/test-check-*.t"
         CI_CLEVER_CLOUD_FLAVOR: S
 
 rust-cargo-test:
@@ -333,7 +333,7 @@ rust-cargo-test:
   extends: .runtests
   parallel: 10
   variables:
-      FILTER: "--blacklist ${TMP_WORK_DIR}/check-tests.txt"
+      FILTER: "--exclude glob:test-check-*.t"
       TEST_HGTESTS_ALLOW_NETIO: "1"
       CI_CLEVER_CLOUD_FLAVOR: "M"
 
@@ -706,14 +706,6 @@ build-c-wheel-windows:
         - echo "$Env:RUNTEST_ARGS"
         - echo "$Env:TMP"
         - echo "$Env:TEMP"
-        - C:/hgdev/MinGW/msys/1.0/bin/sh.exe
-          --login -c 'sleep 5
-            && cd "$OLDPWD"
-            && ls -1 tests/test-check-*.* > "${TMP_WORK_DIR}"/check-tests.txt'
-        # This test is hanging the worker and not that important, so lets skip
-        # it for now
-        - C:/hgdev/MinGW/msys/1.0/bin/sh.exe -c 'cd "$OLDPWD" 
-          && echo tests/test-clonebundles-autogen.t > $TMP_WORK_DIR/windows-skip.txt'
         # we immediately run with --retest in case of error as the windows test
         # are so flaky.
         - C:/hgdev/MinGW/msys/1.0/bin/sh.exe
@@ -746,7 +738,9 @@ build-c-wheel-windows:
       WHEEL_ARG: ""
       RUNTEST_ARGS: ""
       FLAVOR: ""
-      FILTER: "--blacklist ${TMP_WORK_DIR}/check-tests.txt --blacklist ${TMP_WORK_DIR}/windows-skip.txt"
+      # test-clonebundles-autogen.t is hanging the worker and not that
+      # important, so lets skip it for now
+      FILTER: "--exclude glob:test-check-*.t --exclude test-clonebundles-autogen.t"
 
 windows:
     extends: .windows-runtests
