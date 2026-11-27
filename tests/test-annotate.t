@@ -1442,3 +1442,37 @@ Annotate should follow files through copies/moves.
   2: another line
 
   $ cd ..
+
+A line that comes from both the copy source and the parent of a revision
+------------------------------------------------------------------------
+
+Two branches add the same line to a file, and one of them renames the file.
+The merge keeps the new name. Its revision of the file then has two places to
+follow the line to: the copy source, from the branch that kept the old name,
+and its parent, from the branch that renamed. Which one gets the line depends
+on the order they are followed in. That order, and so the result, must not
+depend on the storage format: the copy source comes first, and the line goes
+to the branch that renamed.
+
+  $ hg init rename-in-merge
+  $ cd rename-in-merge
+  $ printf 'l1\nl2\n' > a
+  $ hg ci -qAm 'root'
+  $ printf 'L1\nl2\nx\n' > a
+  $ hg ci -qm 'change a, add x'
+  $ hg up -q 0
+  $ hg mv a b
+  $ printf 'l1\nl2\nx\n' > b
+  $ hg ci -qm 'move a to b, add x'
+  $ hg merge -q
+  $ hg ci -qm 'merge'
+  $ hg annotate -r 3 b
+  1: L1
+  0: l2
+  2: x (flagless !)
+  2: x (delta-info-flags no-rhg no-pyo3-annotate !)
+  1: x (known-bad-output delta-info-flags rhg !)
+  1: x (known-bad-output delta-info-flags pyo3-annotate !)
+  2: x (missing-correct-output delta-info-flags !)
+
+  $ cd ..
