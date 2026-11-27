@@ -13,6 +13,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import zipfile
 
 
@@ -206,14 +207,17 @@ def process_install_rules(
             print('copying %s to %s' % (full_source_path, full_dest_path))
 
 
-def read_version_py(source_dir):
-    """Read the mercurial/__version__.py file to resolve the version string."""
-    p = source_dir / 'mercurial' / '__version__.py'
+def compute_scm_version(source_dir: pathlib.Path) -> str:
+    """Compute the version string of the source with setuptools-scm.
 
-    with p.open('r', encoding='utf-8') as fh:
-        m = re.search("version = '([^']+)'", fh.read(), re.MULTILINE)
-
-        if not m:
-            raise Exception('could not parse %s' % p)
-
-        return m.group(1)
+    This works before anything was built.  It uses the configuration of
+    ``pyproject.toml``, like the build does, and the setuptools-scm of the
+    packaging requirements.
+    """
+    process = subprocess.run(
+        [sys.executable, '-m', 'setuptools_scm'],
+        cwd=str(source_dir),
+        check=True,
+        stdout=subprocess.PIPE,
+    )
+    return process.stdout.decode('ascii').strip()
