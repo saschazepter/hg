@@ -705,22 +705,28 @@ build-c-wheel-windows:
         - echo "$Env:RUNTEST_ARGS"
         - echo "$Env:TMP"
         - echo "$Env:TEMP"
+        # The command given to sh.exe contains no double quotes: PowerShell
+        # before 7.3, like the Windows PowerShell 5.1 of Windows, does not
+        # escape them in the arguments of native programs, and they get lost
+        # on the way.  Running the jobs with PowerShell 7.3 or later would lift
+        # that constraint.
+        #
         # we immediately run with --retest in case of error as the windows test
         # are so flaky.
         - C:/hgdev/MinGW/msys/1.0/bin/sh.exe
-          --login -c 'cd "$OLDPWD"
-            && HGTESTS_ALLOW_NETIO="$TEST_HGTESTS_ALLOW_NETIO"
+          --login -c 'cd $OLDPWD
+            && HGTESTS_ALLOW_NETIO=$TEST_HGTESTS_ALLOW_NETIO
                $PYTHON tests/run-tests.py
                --color=always
                --progress-mode line
                --tail-report
                $WHEEL_ARG
                $FLAVOR
-               --port `expr 19051 + 1009 "*" $CI_CONCURRENT_ID`
+               --port $((19051 + 1009 * CI_CONCURRENT_ID))
                --shard-index $CI_NODE_INDEX --shard-total $CI_NODE_TOTAL
                $FILTER
                $RUNTEST_ARGS
-            || HGTESTS_ALLOW_NETIO="$TEST_HGTESTS_ALLOW_NETIO"
+            || HGTESTS_ALLOW_NETIO=$TEST_HGTESTS_ALLOW_NETIO
                $PYTHON tests/run-tests.py
                --retest
                --color=always
@@ -728,7 +734,7 @@ build-c-wheel-windows:
                --tail-report
                $WHEEL_ARG
                $FLAVOR
-               --port `expr 19051 + 1009 "*" $CI_CONCURRENT_ID`
+               --port $((19051 + 1009 * CI_CONCURRENT_ID))
                $FILTER
                $RUNTEST_ARGS;
           '
