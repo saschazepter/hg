@@ -41,12 +41,13 @@ spec:
 # `branch/stable`), but the hash hasn't changed. There is no reason to
 # re-run the CI in our case, since we haven't built up any specific automation.
 # Right now it's just wasted CI and developer time.
-# One can still run the pipeline manually via the web interface,
-# like in the case of releases, to make *extra* sure that the actual branch
-# has succeeded.
+# One can still run the pipeline manually via the web interface to make
+# *extra* sure that the actual branch has succeeded.
+# Pushing a protected (release) tag does start a pipeline; pushes of
+# unprotected tags are ignored.
 workflow:
   rules:
-    - if: ($CI_COMMIT_BRANCH =~ /^branch\/.*/ || $CI_COMMIT_TAG) && $CI_PIPELINE_SOURCE !~ "/web|schedule/"
+    - if: ($CI_COMMIT_BRANCH =~ /^branch\/.*/ || ($CI_COMMIT_TAG && $CI_COMMIT_REF_PROTECTED != "true")) && $CI_PIPELINE_SOURCE !~ "/web|schedule/"
       when: never
     - if: ($CI_COMMIT_BRANCH =~ /^branch\/.*/ || $CI_COMMIT_TAG) && $CI_COMMIT_REF_PROTECTED == "true"
       when: always
