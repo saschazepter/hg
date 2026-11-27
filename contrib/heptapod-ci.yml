@@ -941,13 +941,19 @@ windows:
             - CIBW_BUILD: "cp39-*"
               CIBW_ARCHS: "AMD64"
 
-windows-pyox:
+# test the hg.exe shipped in the MSI installer
+windows-msi:
     extends: .windows-runtests
     when: manual
     variables:
         RUNTEST_ARGS: ""
-        WHEEL_ARG: ""
-        FLAVOR: "--pyoxidized"
+        FLAVOR: "--pyoxidized --hg-msi dist/mercurial-*-x64.msi"
+    needs:
+      - job: build-installer-windows
+        parallel:
+          matrix:
+            - INSTALLER: "wix"
+              PYOXIDIZER_TARGET: "x86_64-pc-windows-msvc"
 
 macos:
     extends: .test-c
