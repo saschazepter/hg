@@ -51,6 +51,7 @@ import difflib
 import enum
 
 import errno
+import fnmatch
 import functools
 import json
 import multiprocessing
@@ -445,6 +446,32 @@ def parselistfiles(files, listtype, warn=True):
     return entries
 
 
+def excludematcher(patterns):
+    """Return a function telling if a test name matches one of the patterns
+
+    A pattern is ``plain:NAME`` (the default, without any known prefix),
+    ``glob:GLOB`` or ``re:REGEX``.  Globs and regular expressions match the
+    whole name.
+    """
+    plains = set()
+    regexes = []
+    for pattern in patterns:
+        kind, sep, value = pattern.partition(':')
+        if not sep or kind not in ('plain', 'glob', 're'):
+            kind, value = 'plain', pattern
+        if kind == 'plain':
+            plains.add(os.path.normpath(_sys2bytes(value)))
+        elif kind == 'glob':
+            regexes.append(re.compile(_sys2bytes(fnmatch.translate(value))))
+        else:
+            regexes.append(re.compile(_sys2bytes(value)))
+
+    def matches(name):
+        return name in plains or any(regex.fullmatch(name) for regex in regexes)
+
+    return matches
+
+
 def parsettestcases(path):
     """read a .t test file, return a set of test case names
 
@@ -485,6 +512,13 @@ def getparser():
         "--blacklist",
         action="append",
         help="skip tests listed in the specified blacklist file",
+    )
+    selection.add_argument(
+        "--exclude",
+        action="append",
+        metavar="PATTERN",
+        help="skip tests matching PATTERN: plain:NAME (the default),"
+        " glob:GLOB or re:REGEX",
     )
     selection.add_argument(
         "--shard-total",
@@ -955,6 +989,11 @@ def parseargs(args, parser):
 
     if options.blacklist:
         options.blacklist = parselistfiles(options.blacklist, 'blacklist')
+    if options.exclude:
+        try:
+            options.exclude = excludematcher(options.exclude)
+        except re.error as exc:
+            parser.error('invalid --exclude pattern: %s' % exc)
     if options.whitelist:
         options.whitelisted = parselistfiles(options.whitelist, 'whitelist')
     else:
@@ -3870,10 +3909,11 @@ class TestRunner:
     ) -> typing.Tuple[typing.List[Test], typing.List[_FilteredTestT]]:
         """Split tests between the ones to run and the ones filtered out.
 
-        A test is filtered out when its file does not exist, when it is
-        blacklisted, or when it does not match the keywords. Whitelisted tests
-        escape the last two filters.
+        A test is filtered out when its file does not exist, when it matches
+        the --exclude patterns, when it is blacklisted, or when it does not
+        match the keywords. Whitelisted tests escape the last two filters.
         """
+        exclude = self.options.exclude
         whitelist = self.options.whitelisted
         blacklist = self.options.blacklist
         keywords = self.options.keywords
@@ -3885,6 +3925,12 @@ class TestRunner:
         for test in tests:
             if not os.path.exists(test.path):
                 filtered.append((test, _FilterVerdict.SKIP, "Doesn't exist"))
+                continue
+
+            if exclude is not None and (
+                exclude(test.relpath) or exclude(test.bname)
+            ):
+                filtered.append((test, _FilterVerdict.SKIP, 'excluded'))
                 continue
 
             is_whitelisted = whitelist and (

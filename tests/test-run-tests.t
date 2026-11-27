@@ -1221,6 +1221,49 @@ Whitelist trumps blacklist
   python hash seed: * (glob)
   [1]
 
+Excluding tests by pattern
+--------------------------
+
+A pattern without prefix is a plain name:
+
+  $ rt --exclude test-failure.t
+  running 3 tests using 1 parallel processes 
+  s.s
+  Skipped test-failure.t: excluded
+  Skipped test-skip.t: missing feature: nail clipper
+  # Ran 1 tests, 2 skipped, 0 failed.
+
+A glob matches the whole name:
+
+  $ rt --exclude 'glob:test-*ure.t' --exclude 'glob:test-sk*'
+  running 3 tests using 1 parallel processes 
+  ss.
+  Skipped test-failure.t: excluded
+  Skipped test-skip.t: excluded
+  # Ran 1 tests, 2 skipped, 0 failed.
+
+A regular expression matches the whole name:
+
+  $ rt --exclude 're:test-(failure|skip)\.t' --exclude 're:test-succ'
+  running 3 tests using 1 parallel processes 
+  ss.
+  Skipped test-failure.t: excluded
+  Skipped test-skip.t: excluded
+  # Ran 1 tests, 2 skipped, 0 failed.
+
+Exclude trumps whitelist:
+
+  $ rt --exclude test-failure.t --whitelist=whitelist test-failure.t test-success.t
+  running 2 tests using 1 parallel processes 
+  s.
+  Skipped test-failure.t: excluded
+  # Ran 1 tests, 1 skipped, 0 failed.
+
+An invalid regular expression is an error:
+
+  $ rt --exclude 're:test-(' 2>&1 | tail -1
+  run-tests.py: error: invalid --exclude pattern: missing ), unterminated subpattern at position 5
+
 Ensure that --test-list causes only the tests listed in that file to
 be executed.
   $ echo test-success.t >> onlytest
