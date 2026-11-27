@@ -10,6 +10,10 @@
 # MSI_NAME
 #   Root name of MSI installer.
 #
+# APP_DIR
+#   Directory holding the output of a previous run of the "app" target, from
+#   which the "msi" target builds the MSI installer.
+#
 # EXTRA_MSI_FEATURES
 #   ; delimited string of extra features to advertise in the built MSA.
 #
@@ -31,6 +35,7 @@ ROOT = CWD + "/../.."
 VERSION = VARS.get("VERSION", "0.0")
 PRODUCT_VERSION = VARS.get("PRODUCT_VERSION", VERSION)
 MSI_NAME = VARS.get("MSI_NAME", "mercurial")
+APP_DIR = VARS.get("APP_DIR")
 EXTRA_MSI_FEATURES = VARS.get("EXTRA_MSI_FEATURES")
 SIGNING_PFX_PATH = VARS.get("SIGNING_PFX_PATH")
 SIGNING_PFX_PASSWORD = VARS.get("SIGNING_PFX_PASSWORD", "")
@@ -262,7 +267,13 @@ def make_windows_install_layout(manifest):
     return manifest
 
 
-def make_msi(manifest):
+# The MSI is built from the files of APP_DIR, which the packaging code can
+# modify between the run of the "app" target and this one.
+def make_msi():
+    if not APP_DIR:
+        fail("the msi target needs APP_DIR")
+
+    manifest = glob([APP_DIR + "/**/*"], strip_prefix = APP_DIR + "/")
     manifest = make_windows_install_layout(manifest)
 
     if "x86_64" in BUILD_TARGET_TRIPLE:
@@ -344,6 +355,6 @@ register_code_signers()
 register_target("distribution", make_distribution)
 register_target("exe", make_exe, depends = ["distribution"])
 register_target("app", make_manifest, depends = ["distribution", "exe"], default = True)
-register_target("msi", make_msi, depends = ["app"])
+register_target("msi", make_msi)
 
 resolve_targets()
