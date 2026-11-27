@@ -17,6 +17,10 @@ from .pyoxidizer import (
     build_docs_html,
     run_pyoxidizer,
 )
+from .util import (
+    compute_scm_version,
+    normalize_windows_version,
+)
 
 
 def build_installer_pyoxidizer(
@@ -44,8 +48,11 @@ def build_installer_pyoxidizer(
     if msi_name:
         build_vars["MSI_NAME"] = msi_name
 
-    if version:
-        build_vars["VERSION"] = version
+    if version is None:
+        version = compute_scm_version(source_dir)
+    build_vars["VERSION"] = version
+    # The MSI format only accepts numeric product versions.
+    build_vars["PRODUCT_VERSION"] = normalize_windows_version(version)
 
     if extra_features:
         build_vars["EXTRA_MSI_FEATURES"] = ";".join(extra_features)
