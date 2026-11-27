@@ -134,7 +134,8 @@ def build_installer(
             source_dir / 'contrib' / 'win32' / p, inno_build_dir / p
         )
 
-    args = [str(iscc_exe)]
+    # quiet: ISCC prints several lines for each packaged file otherwise
+    args = [str(iscc_exe), '/Q']
 
     if arch:
         args.append('/dARCH=%s' % arch)
