@@ -978,6 +978,7 @@ upload-wheel-nightly:
     - wheel-result-linux
     - wheel-result-windows
     - build-c-wheel-macos
+    - build-installer-windows
     - test-result-linux-main
     - test-result-linux-py-a
     - test-result-linux-py-b
@@ -997,8 +998,11 @@ upload-wheel-nightly:
       --skip-existing
       wheels/*/*/*/*.whl
       wheels/*/*.whl
-  # make all wheels available in one place
+  # make all wheels available in one place, with the Windows installers, which
+  # are not uploaded anywhere yet
   artifacts:
       paths:
         - wheels
+        - dist/*.exe
+        - dist/*.msi
       expire_in: 1 week
