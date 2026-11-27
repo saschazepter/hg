@@ -1867,12 +1867,13 @@ Test that '[paths]' is configured correctly at subrepo creation
   default = $TESTTMP/t/t
   default-push = /foo/bar/t
 
-The paths are managed values, so they can be changed afterwards
+The paths are managed values, so they can be changed afterwards (using a URL,
+as MSYS would rewrite an absolute path given on the command line)
 
-  $ hg -R s config --local --set paths.default-push=/foo/baz/s
+  $ hg -R s config --local --set paths.default-push=https://example.org/baz/s
   $ hg -R s paths
   default = $TESTTMP/t/s
-  default-push = /foo/baz/s
+  default-push = https://example.org/baz/s
 
   $ cd $TESTTMP/t
   $ hg up -qC 0
