@@ -861,11 +861,8 @@ The upgraded filelogs mark metadata with a flag. The order of the parents no
 longer means anything there, so there is nothing to repair.
 
   $ hg debug-repair-issue6528 --dry-run
-  found affected revision 1 for file 'D.txt' (known-bad-output !)
-  found affected revision 1 for file 'b.txt' (known-bad-output !)
-  found affected revision 3 for file 'b.txt' (known-bad-output !)
-  skipped 4 filelogs that mark metadata with a flag (missing-correct-output !)
-  no affected revisions were found (missing-correct-output !)
+  skipped 4 filelogs that mark metadata with a flag
+  no affected revisions were found
 
   $ cd ..
 

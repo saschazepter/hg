@@ -564,6 +564,15 @@ def _is_revision_affected_fast_inner(
     return _has_bad_parents(metadata_cache[filerev], *parent_revs())
 
 
+def _marks_meta_with_flag(fl) -> bool:
+    """True if the filelog has a flag for the revisions that have metadata
+
+    The order of the parents means nothing in such a filelog, so it cannot be
+    affected by issue6528, and swapping its parents would be wrong.
+    """
+    return bool(fl._revlog._format_flags & constants.FLAG_FILELOG_META)
+
+
 def _from_report(ui, repo, context, from_report, dry_run):
     """
     Fix the revisions given in the `from_report` file, but still checks if the
@@ -581,6 +590,10 @@ def _from_report(ui, repo, context, from_report, dry_run):
                 continue
             filenodes, filename = line.split(b' ', 1)
             fl = repo.file(filename, writable=not dry_run)
+            if _marks_meta_with_flag(fl):
+                msg = _(b"skipped '%s': it marks metadata with a flag\n")
+                ui.warn(msg % filename)
+                continue
             to_fix = {
                 fl.rev(binascii.unhexlify(n)) for n in filenodes.split(b',')
             }
@@ -714,11 +727,15 @@ def repair_issue6528(
             total=len(files),
         )
         found_nothing = True
+        skipped = 0
 
         for entry in files:
             progress.increment()
             filename = entry.target_id
             fl = repo.file(entry.target_id, writable=not readonly)
+            if _marks_meta_with_flag(fl):
+                skipped += 1
+                continue
 
             # Set of filerevs (or hex filenodes if `to_report`) that need fixing
             to_fix = set()
@@ -751,6 +768,9 @@ def repair_issue6528(
                     _reorder_filelog_parents(repo, fl, to_fix)
                     fixed_revs[filename] = set(to_fix)
 
+        if skipped:
+            msg = _(b"skipped %d filelogs that mark metadata with a flag\n")
+            ui.warn(msg % skipped)
         if found_nothing:
             ui.write(_(b"no affected revisions were found\n"))
 
