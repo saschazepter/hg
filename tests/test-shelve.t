@@ -1007,7 +1007,7 @@ Test shelve --keep
 Test shelve --delete
 
   $ hg shelve --list
-  default         (*s ago) * changes to: create conflict (glob)
+  default         \([0-9]+[smh] ago\) +changes to: create conflict (re)
   $ hg shelve --delete doesnotexist
   abort: shelved change 'doesnotexist' not found
   [10]
@@ -1240,7 +1240,7 @@ Abort unshelve while merging (issue5123)
   $ hg add e
   $ hg ci -m e
   $ hg shelve --patch
-  default         (*s ago) * changes to: b (glob)
+  default         \([0-9]+[smh] ago\) +changes to: b (re)
   
   diff --git a/c b/c
   new file mode 100644
@@ -1289,7 +1289,7 @@ Abort unshelve while merging (issue5123)
   e
 -- shelve should not contain `c` now
   $ hg shelve --patch
-  default         (*s ago) * changes to: b (glob)
+  default         \([0-9]+[smh] ago\) +changes to: b (re)
   
   diff --git a/d b/d
   new file mode 100644
@@ -1388,7 +1388,7 @@ Abort unshelve while merging (issue5123)
   A
   B
   $ hg shelve --patch
-  default         (*s ago) * changes to: add B to foo (glob)
+  default         \([0-9]+[smh] ago\) +changes to: add B to foo (re)
   
   diff --git a/foo b/foo
   --- a/foo
@@ -1589,7 +1589,7 @@ Check the comment of the last commit for consistency
 shelve --list --patch should work even with no patch file.
 
   $ hg shelve --list --patch
-  default         (*s ago) * changes to: add C to bars (glob)
+  default         \([0-9]+[smh] ago\) +changes to: add C to bars (re)
   
   diff --git a/somefile.py b/somefile.py
   new file mode 100644
