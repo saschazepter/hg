@@ -709,6 +709,9 @@ class chgunixservicehandler:
         self._checkextensions()
         self._bind(sock)
         self._createsymlink()
+        # clients can only connect from now on: a slow start must not count
+        # as idle time, or the server could exit before its first client
+        self._lastactive = time.time()
         # no "listening at" message should be printed to simulate hg behavior
         self.ui.log(
             b'chgserver',
