@@ -3,6 +3,10 @@
 # VERSION
 #   Version string of program being produced.
 #
+# PRODUCT_VERSION
+#   Numeric version of the MSI product, which Windows Installer requires to be
+#   ``A.B.C[.D]``. Defaults to VERSION, which then has to be numeric.
+#
 # MSI_NAME
 #   Root name of MSI installer.
 #
@@ -25,6 +29,7 @@
 ROOT = CWD + "/../.."
 
 VERSION = VARS.get("VERSION", "0.0")
+PRODUCT_VERSION = VARS.get("PRODUCT_VERSION", VERSION)
 MSI_NAME = VARS.get("MSI_NAME", "mercurial")
 EXTRA_MSI_FEATURES = VARS.get("EXTRA_MSI_FEATURES")
 SIGNING_PFX_PATH = VARS.get("SIGNING_PFX_PATH")
@@ -296,6 +301,7 @@ def make_msi(manifest):
         "PyOxidizer": "1",
         "Platform": platform,
         "Version": VERSION,
+        "ProductVersion": PRODUCT_VERSION,
         "Comments": "Installs Mercurial version %s" % VERSION,
         "MercurialHasLib": "1",
     }
