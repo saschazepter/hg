@@ -80,6 +80,10 @@ Mercurial XXX.
   when unknown, since an older client has to tolerate advisory parameters added
   by a newer one.
 
+* annotate: the Rust implementation now follows the copy source of a file
+  revision before its parent on a delta-info repository too, so the result no
+  longer depends on the storage format.
+
 == Internal API Changes ==
 
 * Extensions adding bundlespec parameters must extend

@@ -8,7 +8,6 @@ use twox_hash::xxhash64::RandomState;
 
 use crate::AncestorsIterator;
 use crate::FastHashMap;
-use crate::Graph;
 use crate::GraphError;
 use crate::NULL_REVISION;
 use crate::Node;
@@ -21,6 +20,7 @@ use crate::revlog::RevisionOrWdir;
 use crate::revlog::RevlogError;
 use crate::revlog::changelog::Changelog;
 use crate::revlog::filelog::Filelog;
+use crate::revlog::filelog::HistoryParents;
 use crate::revlog::manifest::ManifestEntry;
 use crate::revlog::manifest::Manifestlog;
 use crate::revlog::manifest::parse_manifest_entries;
@@ -211,38 +211,16 @@ impl FilelogSet {
             }
         };
         let filelog = &self.get(id.index).filelog;
-        let revisions =
-            filelog.parents(id.revision).map_err(from_graph_error)?;
-        let mut file_data = None;
-        if revisions[0] != NULL_REVISION {
-            parents.push(FileId::Rev(RevFileId {
-                index: id.index,
-                revision: revisions[0],
-            }));
+        let HistoryParents { copy_source, parents: revisions, data } =
+            filelog.history_parents(id.revision, follow_copies)?;
+        if let Some((path, node)) = copy_source {
+            parents
+                .push(FileId::Rev(self.open_at_node(state.repo, &path, node)?));
         }
-        if follow_copies {
-            let filelog_entry = filelog.entry(id.revision)?;
-            if filelog_entry.maybe_has_metadata() {
-                // A null p1 indicates there might be copy metadata.
-                // Check for it, and if present use it as the parent.
-                let data = filelog_entry.data()?;
-                let meta = data.metadata()?.parse()?;
-                // If copy or copyrev occurs without the other, ignore it.
-                // This matches filerevisioncopied in storageutil.py.
-                if let (Some(copy), Some(copyrev)) = (meta.copy, meta.copyrev) {
-                    parents.push(FileId::Rev(
-                        self.open_at_node(state.repo, copy, copyrev)?,
-                    ));
-                }
-                file_data = Some(data.into_file_data()?);
-            }
+        for revision in revisions.into_iter().flatten() {
+            parents.push(FileId::Rev(RevFileId { index: id.index, revision }));
         }
-        if revisions[1] != NULL_REVISION {
-            parents.push(FileId::Rev(RevFileId {
-                index: id.index,
-                revision: revisions[1],
-            }));
-        }
+        let file_data = data.map(|data| data.into_file_data()).transpose()?;
         Ok((parents, file_data))
     }
 }

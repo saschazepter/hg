@@ -27,6 +27,7 @@ use crate::utils::RawData;
 use crate::utils::files::get_bytes_from_os_string;
 use crate::utils::files::get_path_from_bytes;
 use crate::utils::hg_path::HgPath;
+use crate::utils::hg_path::HgPathBuf;
 use crate::utils::hg_path::hg_path_to_path_buf;
 use crate::utils::strings::SliceExt;
 use crate::utils::u_u32;
@@ -118,6 +119,38 @@ impl Filelog {
         Ok(FilelogEntry(self.revlog.get_entry(file_rev)?))
     }
 
+    /// The parents of a file revision as file history follows them: the
+    /// file revision it was copied from, if any, and its parents in this
+    /// filelog. Corresponds to `basefilectx.parents` in `context.py`.
+    ///
+    /// The copy source is only looked for if `follow_copies` is set.
+    pub fn history_parents(
+        &self,
+        file_rev: Revision,
+        follow_copies: bool,
+    ) -> Result<HistoryParents, RevlogError> {
+        let entry = self.entry(file_rev)?;
+        let mut copy_source = None;
+        let mut data = None;
+        if follow_copies && entry.maybe_has_metadata() {
+            let revision_data = entry.data()?;
+            let fields = revision_data.metadata()?.parse()?;
+            // If copy or copyrev occurs without the other, ignore it.
+            // This matches filerevisioncopied in storageutil.py.
+            if let (Some(copy), Some(copyrev)) = (fields.copy, fields.copyrev) {
+                copy_source = Some((copy.to_owned(), copyrev));
+            }
+            data = Some(revision_data);
+        }
+        // Like `basefilectx.parents`, skip a null first parent. A filelog
+        // without the "hasmeta" flag stores one to signal metadata.
+        let parents = match [entry.0.p1(), entry.0.p2()] {
+            [None, p2] => [p2, None],
+            parents => parents,
+        };
+        Ok(HistoryParents { copy_source, parents, data })
+    }
+
     /// Return the size of the uncompressed contents of this file, **stripped
     /// of its potential metadata** (like copy information)
     pub fn contents_size_for_node(
@@ -156,6 +189,19 @@ impl Filelog {
             Ok(size)
         }
     }
+}
+
+/// What [`Filelog::history_parents`] returns
+pub struct HistoryParents {
+    /// The path and filelog node that the revision was copied from
+    pub copy_source: Option<(HgPathBuf, Node)>,
+
+    /// The parents of the revision in its own filelog. A lone parent comes
+    /// first, however the filelog stores it.
+    pub parents: [Option<Revision>; 2],
+
+    /// The data of the revision, if finding the copy source needed it
+    pub data: Option<FilelogRevisionData>,
 }
 
 /// Given a [`Result`] of fetching filelog revision data, catch the eventual

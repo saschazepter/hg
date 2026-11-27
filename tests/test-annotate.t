@@ -1469,10 +1469,6 @@ to the branch that renamed.
   $ hg annotate -r 3 b
   1: L1
   0: l2
-  2: x (flagless !)
-  2: x (delta-info-flags no-rhg no-pyo3-annotate !)
-  1: x (known-bad-output delta-info-flags rhg !)
-  1: x (known-bad-output delta-info-flags pyo3-annotate !)
-  2: x (missing-correct-output delta-info-flags !)
+  2: x
 
   $ cd ..
