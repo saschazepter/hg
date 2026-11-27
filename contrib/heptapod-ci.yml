@@ -56,10 +56,6 @@ variables:
     PYTHON: python
     HG_CI_REG: "registry.heptapod.net/mercurial/ci-images"
     HG_CI_IMAGE_TAG: "v3.3"
-    # a directory dedicated to creating files and temporary clone
-    # with shell runner, its content is not cleaned from one call to the next,
-    # so plan for it.
-    TMP_WORK_DIR: "${CI_PROJECT_DIR}/../.."
     # On topics, the Windows builds need to be manually triggered.
     # This variable allow for triggering it on push, to make windows related
     # work smoother.
