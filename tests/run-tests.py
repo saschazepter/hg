@@ -4499,6 +4499,10 @@ class TestRunner:
             sys.stdout.buffer.write(out)
             sys.exit(1)
 
+        self._set_pyoxidized_resources_env()
+
+    def _set_pyoxidized_resources_env(self):
+        """tell hghave where the pyoxidized hg loads its Python resources from"""
         cmd = _bytes2sys(b"%s debuginstall -Tjson" % self._hgcommand)
         p = subprocess.Popen(
             cmd,
