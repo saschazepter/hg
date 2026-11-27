@@ -619,7 +619,7 @@ check-pytype:
 #
 # It runs on the Windows runners, so that it does not wait for a Linux one, in
 # the smallest Windows image: the base of the other Windows images.
-trigger-wheel-windows:
+trigger-windows-build:
   extends: .trigger
   image: "$HG_CI_REG/windows-tiny:$HG_CI_IMAGE_TAG"
   tags:
@@ -640,7 +640,7 @@ build-c-wheel-windows:
     tags:
       - $WHEEL_WINDOWS_TAG
     stage: build
-    # wait for someone to click on "trigger-wheel-windows"
+    # wait for someone to click on "trigger-windows-build"
     when: on_success
     needs:
     rules:
@@ -649,7 +649,7 @@ build-c-wheel-windows:
         - trigger-nightly-build
     - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC
       needs:
-        - "trigger-wheel-windows"
+        - "trigger-windows-build"
     script:
         - echo "Entering script section"
         - echo "$Env:RUNTEST_ARGS"
