@@ -612,8 +612,6 @@ check-pytype:
     extends: .all
     tags:
       - windows-docker
-    variables:
-        PYTHON: C:/hgdev/python39-x64/python.exe
 
 # a dummy job that only serve to trigger the wider windows build
 #
