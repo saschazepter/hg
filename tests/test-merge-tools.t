@@ -70,11 +70,13 @@ default is internal merge:
   [merge-tools]
   # hg update -C 1
 
-hg merge -r 2
-override $PATH to ensure hgmerge not visible; use $PYTHON in case we're
-running from a devel copy, not a temp installation
+  $ if hgmerge_path=`command -v hgmerge`; then
+  >   echo "$hgmerge_path: why is this script, removed in 2008 by f077815932ce, still around?"
+  > fi
 
-  $ PATH="/usr/sbin" "$PYTHON" "$BINDIR"/hg merge -r 2
+hg merge -r 2
+
+  $ hg merge -r 2
   merging f
   warning: conflicts while merging f! (edit, then use 'hg resolve --mark')
   0 files updated, 0 files merged, 0 files removed, 1 files unresolved
