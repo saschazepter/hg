@@ -132,7 +132,13 @@ trigger-nightly-build:
     - echo $FLAVOR
     # The release tags come with the `stable` branch, which the checkout may
     # lack: on protected refs, pull it so that the wheels get the right version.
-    - if [ "$CI_COMMIT_REF_PROTECTED" == "true" ]; then hg pull -r stable; fi
+    # The checkout does not keep the job token: pass it, for private projects.
+    - >-
+      if [ "$CI_COMMIT_REF_PROTECTED" == "true" ]; then
+      hg pull -r stable
+      --config "auth.ci.prefix=$CI_SERVER_URL"
+      --config auth.ci.username=gitlab-ci-token
+      --config "auth.ci.password=$CI_JOB_TOKEN"; fi
     - mkdir -p wheels/$PLATFORM/$WHEEL_TYPE/$BUILD_PY_ID
     - contrib/build-one-linux-wheel.sh $BUILD_PY_ID wheels/$PLATFORM/$WHEEL_TYPE/$BUILD_PY_ID $WHEEL_TYPE
   artifacts:
@@ -656,7 +662,14 @@ build-c-wheel-windows:
         - echo "$Env:RUNTEST_ARGS"
         - echo "$Env:TMP"
         - echo "$Env:TEMP"
-        - if ( $CI_COMMIT_REF_PROTECTED -eq 'true' ) { hg pull -r stable }
+        # The checkout does not keep the job token: pass it, for private
+        # projects.
+        - >-
+          if ( $CI_COMMIT_REF_PROTECTED -eq 'true' ) {
+          hg pull -r stable
+          --config "auth.ci.prefix=$Env:CI_SERVER_URL"
+          --config auth.ci.username=gitlab-ci-token
+          --config "auth.ci.password=$Env:CI_JOB_TOKEN" }
         - "cibuildwheel.exe --output-dir wheels/win32"
     artifacts:
       paths:
@@ -709,8 +722,14 @@ build-installer-windows:
         - echo "python used, $Env:PYTHON"
         # The release tags come with the `stable` branch, which the checkout
         # may lack: on protected refs, pull it so that the installers get the
-        # right version.
-        - if ( $CI_COMMIT_REF_PROTECTED -eq 'true' ) { hg pull -r stable }
+        # right version. The checkout does not keep the job token: pass it, for
+        # private projects.
+        - >-
+          if ( $CI_COMMIT_REF_PROTECTED -eq 'true' ) {
+          hg pull -r stable
+          --config "auth.ci.prefix=$Env:CI_SERVER_URL"
+          --config auth.ci.username=gitlab-ci-token
+          --config "auth.ci.password=$Env:CI_JOB_TOKEN" }
         - '& $Env:PYTHON contrib/packaging/packaging.py $Env:INSTALLER --pyoxidizer-target $Env:PYOXIDIZER_TARGET'
     artifacts:
       paths:
@@ -844,7 +863,13 @@ build-c-wheel-macos:
       - sh -c 'which "$PYTHON"'
       - sh -c '"$PYTHON" -V'
       - sh -c 'which cibuildwheel'
-      - if [ "$CI_COMMIT_REF_PROTECTED" == "true" ]; then hg pull -r stable; fi
+      # The checkout does not keep the job token: pass it, for private projects.
+      - >-
+        if [ "$CI_COMMIT_REF_PROTECTED" == "true" ]; then
+        hg pull -r stable
+        --config "auth.ci.prefix=$CI_SERVER_URL"
+        --config auth.ci.username=gitlab-ci-token
+        --config "auth.ci.password=$CI_JOB_TOKEN"; fi
       - PLATFORM=`$PYTHON -c 'import sys; print(sys.platform)'`
       - rm -rf tmp-wheels
       - cibuildwheel --output-dir tmp-wheels/
