@@ -2406,7 +2406,11 @@ class ui:
                 frame = cast(types.FrameType, frame)
             # Best effort attempt at detecting a wrapped function, no robust
             # way of doing it in the general case
-            if 'contextlib.py' in fname and 'func' in frame.f_locals:
+            #
+            # By module rather than by file name: a pyoxidized hg loads
+            # contextlib from memory, and the file name is the module name.
+            is_contextlib = frame.f_globals.get('__name__') == 'contextlib'
+            if is_contextlib and 'func' in frame.f_locals:
                 # Need to go one level up in the stack
                 fname, lineno, fmsg = calframe[stacklevel + 1][1:4]
             fname, fmsg = pycompat.sysbytes(fname), pycompat.sysbytes(fmsg)
