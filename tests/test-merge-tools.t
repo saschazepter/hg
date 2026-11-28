@@ -119,33 +119,38 @@ simplest hgrc using false for merge:
   # hg resolve --list
   U f
 
+The next two cases point the false tool at a test-merge executable, that the
+system does not have.
+
 #if unix-permissions
 
 unexecutable file in $PATH shouldn't be found:
 
-  $ echo "echo fail" > false
+  $ echo "echo fail" > test-merge
   $ hg up -qC 1
-  $ PATH="`pwd`:/usr/sbin" "$PYTHON" "$BINDIR"/hg merge -r 2
+  $ PATH="`pwd`:$PATH" hg merge -r 2 \
+  >   --config merge-tools.false.executable=test-merge
   merging f
   warning: conflicts while merging f! (edit, then use 'hg resolve --mark')
   0 files updated, 0 files merged, 0 files removed, 1 files unresolved
   use 'hg resolve' to retry unresolved file merges or 'hg merge --abort' to abandon
   [1]
-  $ rm false
+  $ rm test-merge
 
 #endif
 
 executable directory in $PATH shouldn't be found:
 
-  $ mkdir false
+  $ mkdir test-merge
   $ hg up -qC 1
-  $ PATH="`pwd`:/usr/sbin" "$PYTHON" "$BINDIR"/hg merge -r 2
+  $ PATH="`pwd`:$PATH" hg merge -r 2 \
+  >   --config merge-tools.false.executable=test-merge
   merging f
   warning: conflicts while merging f! (edit, then use 'hg resolve --mark')
   0 files updated, 0 files merged, 0 files removed, 1 files unresolved
   use 'hg resolve' to retry unresolved file merges or 'hg merge --abort' to abandon
   [1]
-  $ rmdir false
+  $ rmdir test-merge
 
 true with higher .priority gets precedence:
 
