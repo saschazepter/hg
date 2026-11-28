@@ -944,7 +944,6 @@ windows:
 # test the hg.exe shipped in the MSI installer
 windows-msi:
     extends: .windows-runtests
-    when: manual
     variables:
         RUNTEST_ARGS: ""
         FLAVOR: "--pyoxidized --hg-msi dist/mercurial-*-x64.msi"
