@@ -180,7 +180,7 @@
    mercurial.dispatch:* in <lambda> (glob)
    mercurial.util:* in check (glob)
    $TESTTMP/buggylocking.py:* in buggylocking (glob)
-   *python*/contextlib.py:* in inner (glob)
+   contextlib:* in inner (glob)
 #endif
   $ hg properlocking
   $ hg nowaitlocking
