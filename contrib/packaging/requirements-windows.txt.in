@@ -21,3 +21,7 @@ pytest-vcr
 # not running on Windows.
 pywin32-ctypes
 windows-curses
+
+# vcrpy needs urllib3 < 2 on the Python 3.9 of PyOxidizer: without this, the
+# resolver falls back to an old vcrpy, which breaks with urllib3 2.
+urllib3<2
