@@ -4,6 +4,12 @@ spec:
       description: Tag of the CI images to use.
       type: string
       default: "v3.3"
+    windows:
+      description: >-
+        [topic only] automatically start windows job.
+        Same as --pushvars ci.variable=WINDOWS=true/false
+      type: boolean
+      default: false
 ---
 
 # Don't run pipelines on branch "merge", since we're fast-forward only.
@@ -68,8 +74,10 @@ variables:
     # This variable allow for triggering it on push, to make windows related
     # work smoother.
     #
-    #   hg push --pushvars ci.variable=WINDOWS=1
-    WINDOWS: "0"
+    #   hg push --pushvars ci.variable=WINDOWS=true
+    #
+    # Its default comes from the `windows` input.
+    WINDOWS: "$[[ inputs.windows ]]"
 
 .all:
   # help changing all job at once when debugging
@@ -764,7 +772,7 @@ trigger-windows-build:
   rules:
   - if: ($CI_COMMIT_BRANCH =~ $RE_BRANCH || $CI_COMMIT_TAG)
     when: never
-  - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC && $WINDOWS == "1"
+  - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC && $WINDOWS == "true"
     when: always
   - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC
     when: manual
