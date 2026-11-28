@@ -60,6 +60,51 @@ error paths
   $ rm hg
 #endif
 
+Testing the hg of an MSI installer
+==================================
+
+--hg-msi extracts the given MSI and runs the tests with the hg.exe it ships.
+
+a missing MSI
+-------------
+
+  $ "$PYTHON" $TESTDIR/run-tests.py --hg-msi babar.msi
+  usage: run-tests.py [options] [tests]
+  run-tests.py: error: argument --hg-msi: msi does not exist: '*babar.msi' (glob)
+  [2]
+
+another source of hg
+--------------------
+
+  $ touch celeste.msi
+
+  $ "$PYTHON" $TESTDIR/run-tests.py --hg-msi celeste.msi --pure
+  usage: run-tests.py [options] [tests]
+  run-tests.py: error: --hg-msi cannot be used with --pure
+  [2]
+
+the kind of hg.exe
+------------------
+
+The hg.exe of the MSI is a pyoxidized one, and --pyoxidized has to say so.
+
+  $ "$PYTHON" $TESTDIR/run-tests.py --hg-msi celeste.msi
+  usage: run-tests.py [options] [tests]
+  run-tests.py: error: --hg-msi requires --pyoxidized
+  [2]
+
+outside of Windows
+------------------
+
+#if no-windows
+  $ "$PYTHON" $TESTDIR/run-tests.py --hg-msi celeste.msi --pyoxidized
+  usage: run-tests.py [options] [tests]
+  run-tests.py: error: --hg-msi is Windows only
+  [2]
+#endif
+
+  $ rm celeste.msi
+
 Features for testing optional lines
 ===================================
 

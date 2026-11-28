@@ -502,6 +502,14 @@ def getparser():
                 )
         return wheel
 
+    def validate_msi_path(msi):
+        """Validate the MSI path and convert to abspath early."""
+        if msi:
+            msi = os.path.realpath(msi)
+            if not os.path.exists(msi):
+                raise argparse.ArgumentTypeError("msi does not exist: %r" % msi)
+        return msi
+
     selection = parser.add_argument_group('Test Selection')
     selection.add_argument(
         '--allow-slow-tests',
@@ -709,6 +717,17 @@ def getparser():
         help="install mercurial from the given wheel",
     )
     hgconf.add_argument(
+        "--hg-msi",
+        default=None,
+        type=validate_msi_path,
+        metavar="MSI_PATH",
+        dest="msi",
+        help=(
+            "install mercurial from the given MSI installer"
+            " (Windows only, requires --pyoxidized)"
+        ),
+    )
+    hgconf.add_argument(
         "--pure",
         action="store_true",
         help="use pure Python code instead of C extensions",
@@ -893,6 +912,26 @@ def parseargs(args, parser):
             msg %= _bytes2sys(os.path.basename(options.with_hg))
             sys.stderr.write(msg)
             sys.stderr.flush()
+
+    if options.msi:
+        # The MSI ships its own hg.exe and Python modules.
+        exclusive = [
+            ('--hg-wheel', options.wheel),
+            ('--pure', options.pure),
+            ('--rust', options.rust),
+            ('--local', options.local),
+            ('--with-hg', options.with_hg),
+        ]
+        for name, value in exclusive:
+            if value:
+                parser.error('--hg-msi cannot be used with %s' % name)
+        # --pyoxidized says how that hg.exe was built, instead of building
+        # one: the only kind of MSI so far, but a later one may do without
+        # PyOxidizer.
+        if not options.pyoxidized:
+            parser.error('--hg-msi requires --pyoxidized')
+        if not WINDOWS:
+            parser.error('--hg-msi is Windows only')
 
     if (options.chg or options.with_chg) and WINDOWS:
         parser.error('chg does not work on %s' % os.name)
@@ -3377,6 +3416,8 @@ class TestRunner:
         self._outputdir = None
         self._hgtmp = None
         self._installdir = None
+        # where the MSI given to --hg-msi gets extracted
+        self._msidir = None
         self._bindir = None
         # a place for run-tests.py to generate executable it needs
         self._custom_bin_dir = None
@@ -3552,6 +3593,16 @@ class TestRunner:
             self._python = _bytes2sys(os.path.join(self._bindir, python))
             self._pythondir = get_site_packages_dir(self._python)
 
+            if self.options.msi:
+                # The venv only serves the Python of the tests, hg comes from
+                # the administrative install of the MSI, with the directory
+                # layout of contrib/packaging/wix/mercurial.wxs.
+                self._msidir = os.path.join(self._hgtmp, b"msi")
+                self._bindir = os.path.join(
+                    self._msidir, b"PFiles", b"Mercurial"
+                )
+                self._pythondir = os.path.join(self._bindir, b"lib")
+
         # Force the use of hg.exe instead of relying on MSYS to recognize hg is
         # a python script and feed it to python.exe.  Legacy stdio is force
         # enabled by hg.exe, and this is a more realistic way to launch hg
@@ -3604,7 +3655,8 @@ class TestRunner:
             rhgbindir = os.path.dirname(os.path.realpath(self.options.with_rhg))
             self._hgcommand = os.path.basename(self.options.with_rhg)
 
-        if self.options.pyoxidized:
+        # (the hg.exe of an MSI is found in _bindir, as the other installs)
+        if self.options.pyoxidized and not self.options.msi:
             testdir = os.path.dirname(_sys2bytes(canonpath(sys.argv[0])))
             reporootdir = os.path.dirname(testdir)
             # XXX we should ideally install stuff instead of using the local build
@@ -3622,6 +3674,7 @@ class TestRunner:
             bin_path = b'build/pyoxidizer/%s/release/app/%s' % (triple, exe)
             full_path = os.path.join(reporootdir, bin_path)
             self._hgcommand = full_path
+        if self.options.pyoxidized:
             # Affects hghave.py
             osenvironb[b'PYOXIDIZED_INSTALLED_AS_HG'] = b'1'
         else:
@@ -3874,7 +3927,10 @@ class TestRunner:
                     assert self._installdir
                     self._installrhg()
                 elif self.options.pyoxidized:
-                    self._build_pyoxidized()
+                    if self.options.msi:
+                        self._set_pyoxidized_resources_env()
+                    else:
+                        self._build_pyoxidized()
                 self._use_correct_mercurial()
                 install_end_time = time.monotonic()
                 if self._installdir:
@@ -4213,6 +4269,9 @@ class TestRunner:
         This will also configure hg with the appropriate testing settings.
         """
         vlog("# Performing temporary installation of HG")
+        if self.options.msi:
+            self._install_hg_msi()
+            return
         install_env = original_env.copy()
         if self.options.wheel is None:
             cmd = self._install_hg_cmd_setup()
@@ -4283,6 +4342,44 @@ class TestRunner:
                 pass
 
             osenvironb[b'COVERAGE_DIR'] = covdir
+
+    def _install_hg_msi(self):
+        """Extract the MSI given to --hg-msi into the test environment
+
+        An administrative install only unpacks the files, without registering
+        anything on the system, so it does not need administrator rights.
+        """
+        assert self._msidir is not None
+        logpath = os.path.join(self._hgtmp, b"install-msi.log")
+        cmd = 'msiexec /a "%s" /qn /l*v "%s" TARGETDIR="%s"'
+        cmd %= (self.options.msi, _bytes2sys(logpath), _bytes2sys(self._msidir))
+        vlog("# Running", cmd)
+        r = subprocess.call(cmd)
+        if r != 0:
+            msg = 'fatal: msiexec failed with code %d, see %s\n'
+            msg %= (r, _bytes2sys(logpath))
+            sys.stderr.write(colorize(msg, "red", self.options.color))
+            sys.exit(1)
+        if not os.path.isfile(self._real_hg):
+            msg = 'fatal: the MSI did not provide %s\n'
+            msg %= _bytes2sys(self._real_hg)
+            sys.stderr.write(colorize(msg, "red", self.options.color))
+            sys.exit(1)
+        if not self.options.verbose:
+            try:
+                os.remove(logpath)
+            except FileNotFoundError:
+                pass
+
+        # Let the Python of the tests import the modules shipped in the MSI.
+        venv_site_packages = get_site_packages_dir(self._python)
+        pth = os.path.join(venv_site_packages, b'hg-msi.pth')
+        with open(pth, 'wb') as f:
+            f.write(self._pythondir + b'\n')
+        # As for the other installs: away from the `mercurial` package of the
+        # source root, that `python -c` would import from the current
+        # directory.
+        os.chdir(self._testdir)
 
     def _check_hg(self, verb):
         """Ensure that the 'mercurial' package imported by python is
