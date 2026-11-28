@@ -63,6 +63,11 @@ class p4_source(common.converter_source):
 
         super().__init__(ui, repotype, path, revs=revs)
 
+        if not ui.configbool(b'convert', b'p4.enable'):
+            raise common.NoRepo(
+                _(b'Perforce source disabled by convert.p4.enable')
+            )
+
         if b"/" in path and not path.startswith(b'//'):
             raise common.NoRepo(
                 _(b'%s does not look like a P4 repository') % path

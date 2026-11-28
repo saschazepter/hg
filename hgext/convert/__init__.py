@@ -438,6 +438,11 @@ def convert(ui, src, dest=None, revmapfile=None, **opts):
 
     The following options can be set with ``--config``:
 
+    :convert.p4.enable: consider Perforce as a possible source. When
+        ``yes``, the default, convert tries it like the other kinds of
+        source. When ``no``, convert never runs the Perforce command line
+        tool, even if it is installed.
+
     :convert.p4.encoding: specify the encoding to use when decoding standard
         output of the Perforce command line tool. The default is default system
         encoding.

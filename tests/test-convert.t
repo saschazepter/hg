@@ -330,6 +330,11 @@
   
   The following options can be set with "--config":
   
+  convert.p4.enable
+                consider Perforce as a possible source. When "yes", the default,
+                convert tries it like the other kinds of source. When "no",
+                convert never runs the Perforce command line tool, even if it is
+                installed.
   convert.p4.encoding
                 specify the encoding to use when decoding standard output of the
                 Perforce command line tool. The default is default system
@@ -486,10 +491,10 @@ converting empty dir should fail "nicely
 
   $ mkdir emptydir
 
-override $PATH to ensure p4 not visible; use $PYTHON in case we're
-running from a devel copy, not a temp installation
+The Perforce source can only reject the directory when no p4 tool is around:
+disable it, in case one is installed.
 
-  $ PATH="$BINDIR" "$PYTHON" "$BINDIR"/hg convert emptydir
+  $ hg convert emptydir --config convert.p4.enable=no
   assuming destination emptydir-hg
   initializing destination emptydir-hg repository
   emptydir does not look like a CVS checkout
@@ -500,7 +505,7 @@ running from a devel copy, not a temp installation
   emptydir does not look like a monotone repository
   emptydir does not look like a GNU Arch repository
   emptydir does not look like a Bazaar repository
-  cannot find required "p4" tool
+  Perforce source disabled by convert.p4.enable
   abort: emptydir: missing or unsupported repository
   [255]
 

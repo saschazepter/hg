@@ -382,6 +382,11 @@ default = false
 
 [[items]]
 section = "convert"
+name = "p4.enable"
+default = true
+
+[[items]]
+section = "convert"
 name = "p4.encoding"
 default-type = "dynamic"
 
