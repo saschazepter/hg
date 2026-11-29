@@ -1027,12 +1027,18 @@ windows-msi:
 macos:
     extends: .test-c
     stage: platform-compat
-    # run the test in multiple shard to help spread the load between concurrent
-    # MR as the macos runner is a shell runner there is not startup overhead
-    # for tests.
+    # a throwaway macOS VM
+    image: "$HG_CI_REG/macos-test:$HG_CI_IMAGE_TAG"
+
+    # Run the test in multiple shard to help spread the load between concurrent
+    # MR.
+    #
+    # This sharding was very cheap for Mac OS Shell runner, however with the
+    # runner using VM it might take longer so future investigation will be in order.
     parallel: 10
+
     tags:
-      - macos
+      - macos-vm
     variables:
         WHEEL_TYPE: "c"
     needs:
