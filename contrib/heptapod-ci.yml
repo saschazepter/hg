@@ -177,7 +177,7 @@ trigger-nightly-build:
       - wheels/
     expire_in: 1 week
 
-.wheel-trigger:
+trigger-wheel-linux:
   extends: .trigger
   stage: build
   rules:
@@ -186,10 +186,6 @@ trigger-nightly-build:
   - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC
     when: manual
     allow_failure: true
-
-
-trigger-wheel-linux:
-  extends: .wheel-trigger
 
 .extra-wheel:
   extends: .build-wheel
