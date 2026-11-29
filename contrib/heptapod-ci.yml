@@ -28,6 +28,12 @@ spec:
         Same as --pushvars ci.variable=PYCOMPAT=true/false
       type: boolean
       default: false
+    rpm:
+      description: >-
+        [topic only] automatically start rpm job.
+        Same as --pushvars ci.variable=RPM=true/false
+      type: boolean
+      default: false
 ---
 
 # Don't run pipelines on branch "merge", since we're fast-forward only.
@@ -116,6 +122,12 @@ variables:
     #
     # Its default comes from the `pycompat` input.
     PYCOMPAT: "$[[ inputs.pycompat ]]"
+    # On topics, the RPM build waits for a manual trigger.
+    #
+    #   hg push --pushvars ci.variable=RPM=true
+    #
+    # Its default comes from the `rpm` input.
+    RPM: "$[[ inputs.rpm ]]"
 
 .all:
   # help changing all job at once when debugging
@@ -310,6 +322,8 @@ trigger-rpm-rockylinux:
   rules:
   - if: ($CI_COMMIT_BRANCH =~ $RE_BRANCH || $CI_COMMIT_TAG)
     when: never
+  - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC && $RPM == "true"
+    when: always
   - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC
     when: manual
     allow_failure: true
