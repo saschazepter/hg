@@ -22,6 +22,12 @@ spec:
         Same as --pushvars ci.variable=LINUX_WHEEL=true/false
       type: boolean
       default: false
+    pycompat:
+      description: >-
+        [topic only] automatically start python compatibility job.
+        Same as --pushvars ci.variable=PYCOMPAT=true/false
+      type: boolean
+      default: false
 ---
 
 # Don't run pipelines on branch "merge", since we're fast-forward only.
@@ -103,6 +109,13 @@ variables:
     #
     # Its default comes from the `linux_wheel` input.
     LINUX_WHEEL: "$[[ inputs.linux_wheel ]]"
+    # On topics, the tests against the other Python versions wait for a manual
+    # trigger.
+    #
+    #   hg push --pushvars ci.variable=PYCOMPAT=true
+    #
+    # Its default comes from the `pycompat` input.
+    PYCOMPAT: "$[[ inputs.pycompat ]]"
 
 .all:
   # help changing all job at once when debugging
@@ -495,6 +508,8 @@ trigger-pycompat:
     when: on_success
     needs:
       - trigger-nightly-build
+  - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC && $PYCOMPAT == "true"
+    when: always
   - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC
     when: manual
     allow_failure: true
