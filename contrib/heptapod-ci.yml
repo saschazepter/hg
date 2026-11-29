@@ -395,7 +395,7 @@ build-rpm-rockylinux:
              if [[ -n "$FLAVOR"  ]] && [[ "$FLAVOR" != "--rust" ]]; then
                echo disabling flavor '"'$FLAVOR'"' as this is currently incompatible with '"--hg-wheel"';
                FLAVOR="";
-             fi
+             fi;
           else
             echo installing from source;
           fi;
