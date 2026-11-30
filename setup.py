@@ -1294,6 +1294,16 @@ if '--pure' not in sys.argv:
         name='mercurial.zstd', root=os.path.abspath(os.path.dirname(__file__))
     )
     zstd.extra_compile_args += common_cflags
+    # The bundled zstd library is not among the extension's sources: it is
+    # compiled through `#include <zstd.c>` in `c-ext/python-zstandard.h`.
+    # Declare it so that updating it rebuilds the extension.
+    zstd_library_dir = os.path.join('contrib', 'python-zstandard', 'zstd')
+    zstd_library_files = sorted(
+        os.path.join(zstd_library_dir, name)
+        for name in os.listdir(zstd_library_dir)
+        if name.endswith(('.c', '.h'))
+    )
+    zstd.depends += zstd_library_files
     extmodules.append(zstd)
 
 try:
