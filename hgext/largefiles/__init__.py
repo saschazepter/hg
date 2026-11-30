@@ -76,11 +76,12 @@ order to benefit from largefiles. This is done with the
 In repositories that already have largefiles in them, any new file
 over 10MB will automatically be added as a largefile. To change this
 threshold, set ``largefiles.minsize`` in your Mercurial config file
-to the minimum size in megabytes to track as a largefile, or use the
---lfsize option to the add command (also in megabytes)::
+to the minimum size in megabytes to track as a largefile::
 
   [largefiles]
   minsize = 2
+
+or use the --lfsize option to the add command (also in megabytes)::
 
   $ hg add --lfsize 2
 
