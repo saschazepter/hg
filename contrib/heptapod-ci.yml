@@ -93,7 +93,9 @@ variables:
     WHEEL_LINUX_TAG: ""
     WHEEL_LINUX_ARM64_TAG: "arm64"
     PYTHON: python
-    HG_CI_REG: "registry.heptapod.net/mercurial/ci-images"
+    # With the port, as Heptapod spells its registry ($CI_REGISTRY) and so the
+    # images of ci-images: the macOS runners cache their VM images by name.
+    HG_CI_REG: "registry.heptapod.net:443/mercurial/ci-images"
     HG_CI_IMAGE_TAG: "$[[ inputs.ci_image_tag ]]"
     # On topics, the Windows builds need to be manually triggered.
     # This variable allow for triggering it on push, to make windows related
