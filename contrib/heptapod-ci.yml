@@ -15,6 +15,8 @@ workflow:
       variables:
         WHEEL_MACOS_TAG: "macos-wheel"
         WHEEL_WINDOWS_TAG: "windows-wheel"
+        WHEEL_LINUX_TAG: "linux-wheel"
+        WHEEL_LINUX_ARM64_TAG: "linux-wheel-arm64"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: never
     - if: $CI_PIPELINE_SOURCE == "push"
@@ -47,6 +49,10 @@ variables:
     RE_TOPIC: '/^topic/.+/.+$/'
     WHEEL_MACOS_TAG: "macos"
     WHEEL_WINDOWS_TAG: "windows"
+    # The x86 Linux wheels (x86_64 and i686) run on untagged runners outside of
+    # protected branches, an empty tag keeps them untagged.
+    WHEEL_LINUX_TAG: ""
+    WHEEL_LINUX_ARM64_TAG: "arm64"
     PYTHON: python
     HG_CI_REG: "registry.heptapod.net/mercurial/ci-images"
     HG_CI_IMAGE_TAG: "v3.3"
@@ -159,6 +165,8 @@ build-c-wheel-libc:
   variables:
     ARCH: "x86_64"
     WHEEL_TYPE: "c"
+  tags:
+    - $WHEEL_LINUX_TAG
 
 build-rust-wheel-libc:
   extends: .build-wheel
@@ -181,6 +189,8 @@ build-c-wheel-musl:
   variables:
     ARCH: "x86_64-musl"
     WHEEL_TYPE: "c"
+  tags:
+    - $WHEEL_LINUX_TAG
 
 build-rust-wheel-musl:
   extends: .extra-wheel
@@ -202,12 +212,16 @@ build-c-wheel-i686-libc:
   variables:
     ARCH: "i686"
     WHEEL_TYPE: "c"
+  tags:
+    - $WHEEL_LINUX_TAG
 
 build-c-wheel-i686-musl:
   extends: .extra-wheel
   variables:
     ARCH: "i686-musl"
     WHEEL_TYPE: "c"
+  tags:
+    - $WHEEL_LINUX_TAG
 
 build-c-wheel-arm64-libc:
   extends: .extra-wheel
@@ -215,7 +229,7 @@ build-c-wheel-arm64-libc:
     ARCH: "arm64"
     WHEEL_TYPE: "c"
   tags:
-    - arm64
+    - $WHEEL_LINUX_ARM64_TAG
 
 build-c-wheel-arm64-musl:
   extends: .extra-wheel
@@ -223,7 +237,7 @@ build-c-wheel-arm64-musl:
     ARCH: "arm64-musl"
     WHEEL_TYPE: "c"
   tags:
-    - arm64
+    - $WHEEL_LINUX_ARM64_TAG
 
 .runtests:
     extends: .all
@@ -651,6 +665,7 @@ build-c-wheel-windows:
           - "cp312-*"
           - "cp313-*"
           - "cp314-*"
+          - "cp315-*"
           CIBW_ARCHS:
           - "AMD64"
           - "x86"
@@ -659,6 +674,7 @@ build-c-wheel-windows:
           - "cp312-*"
           - "cp313-*"
           - "cp314-*"
+          - "cp315-*"
           CIBW_ARCHS:
           - "ARM64"
 
@@ -870,6 +886,8 @@ test-result-windows:
 
 wheel-result-linux:
   extends: .sink
+  tags:
+    - $WHEEL_LINUX_TAG
   needs:
     - build-c-wheel-libc
     - build-c-wheel-musl

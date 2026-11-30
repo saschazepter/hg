@@ -61,6 +61,10 @@ from .interfaces import (
     compression as i_comp,
 )
 
+# The changegroup versions whose list of tree manifests, between the manifests
+# and the files, the bundle manifest skips to find the files.
+_TREE_MANIFEST_LIST_VERSIONS = {b"03", b"04"}
+
 
 class bundlerevlog(revlog.revlog):
     # XXX this work around the buggy baserev in bundle revlog,
@@ -96,11 +100,27 @@ class bundlerevlog(revlog.revlog):
         n = len(self)
         self.repotiprev = n - 1
         self.bundlerevs = set()  # used by 'bundle()' revset expression
+        # Changegroup v4 can send a full text instead of a delta, and can send
+        # either of them compressed. These track the bundle revisions whose
+        # chunk is a full text, and the compression of compressed chunks.
+        self._bundle_full_text_revs: set[RevnumT] = set()
+        self._bundle_compression: dict[RevnumT, i_comp.RevlogCompHeader] = {}
         for deltadata in cgunpacker.deltaiter():
             baserev = self.rev(deltadata.delta_base)
-            base_size = self.rawsize(baserev)
-            full_size = mdiff.patchedsize(base_size, deltadata.delta)
-            size = len(deltadata.delta)
+            chunk = deltadata.delta
+            is_full_text = chunk is None
+            if is_full_text:
+                chunk = deltadata.raw_text
+                # the chunk does not depend on any other revision
+                baserev = nullrev
+            if deltadata.raw_text_size is not None:
+                full_size = deltadata.raw_text_size
+            elif is_full_text:
+                full_size = len(chunk)
+            else:
+                base_size = self.rawsize(baserev)
+                full_size = mdiff.patchedsize(base_size, chunk)
+            size = len(chunk)
             start = cgunpacker.tell() - size
 
             if self.index.has_node(deltadata.node):
@@ -138,6 +158,14 @@ class bundlerevlog(revlog.revlog):
             )
             self.index.append(e)
             self.bundlerevs.add(n)
+            if is_full_text:
+                self._bundle_full_text_revs.add(n)
+            compression = deltadata.compression
+            if (
+                compression is not None
+                and compression != i_comp.REVLOG_COMP_NONE
+            ):
+                self._bundle_compression[n] = compression
             n += 1
 
     @contextlib.contextmanager
@@ -152,7 +180,8 @@ class bundlerevlog(revlog.revlog):
         if rev <= self.repotiprev:
             return super().raw_comp_chunk(rev)
         self.bundle.seek(self.start(rev))
-        return (i_comp.REVLOG_COMP_NONE, self.bundle.read(self.length(rev)))
+        compression = self._bundle_compression.get(rev, i_comp.REVLOG_COMP_NONE)
+        return (compression, self.bundle.read(self.length(rev)))
 
     def _chunk(self, rev):
         # Warning: in case of bundle, the diff is against what we stored as
@@ -161,7 +190,12 @@ class bundlerevlog(revlog.revlog):
         if rev <= self.repotiprev:
             return super()._inner._chunk(rev)
         self.bundle.seek(self.start(rev))
-        return self.bundle.read(self.length(rev))
+        chunk = self.bundle.read(self.length(rev))
+        compression = self._bundle_compression.get(rev)
+        if compression is not None:
+            engine = util.compengines.forrevlogheader(compression)
+            chunk = engine.revlogcompressor().decompress(chunk)
+        return chunk
 
     def revdiff(
         self,
@@ -202,6 +236,9 @@ class bundlerevlog(revlog.revlog):
             cached = self._inner.get_cached_text(iterrev)
             if cached is not None:
                 rawtext = cached[1]
+                break
+            if iterrev in self._bundle_full_text_revs:
+                rawtext = self._chunk(iterrev)
                 break
             chain.append(iterrev)
             iterrev = self.index[iterrev][3]
@@ -270,7 +307,7 @@ class bundlemanifest(bundlerevlog, manifest.manifestrevlog):
         )
         if dirlogstarts is None:
             dirlogstarts = {}
-            if self.bundle.version == b"03":
+            if self.bundle.version in _TREE_MANIFEST_LIST_VERSIONS:
                 dirlogstarts = _getfilestarts(self.bundle)
         self._dirlogstarts = dirlogstarts
         self._linkmapper = linkmapper

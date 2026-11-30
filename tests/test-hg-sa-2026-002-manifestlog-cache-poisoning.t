@@ -261,29 +261,17 @@ Trigger let that manifest to be cached. using it for actual purpose should
 check its hash.
 
 
-CURRENTLY: That re-check does not happen on the pure-Python and C stores: the
-cached text is flagged as already validated, so the forged `a0` is written to
-the working copy.
-
-The Rust store drops the cache at the transaction boundary, so the cache
-poisoning does not survive long enough to be used by an update operation in the
-common case.
-
 Case A
 ------
 
   $ hg init dst-co-a
   $ hg -R dst-co-a unbundle -q -u bad-a.hg 2>&1 || true
   abort: abort: corrupted revlog, hash check failed for revision 1 (rust !)
-  abort: integrity check failed on 00manifest:1 (no-rust missing-correct-output !)
+  abort: integrity check failed on 00manifest:1 (no-rust !)
   $ hg -R dst-co-a log -r . -T '{rev}:{desc}\n'
-  1:BAD (no-rust known-bad-output !)
-  -1: (rust !)
-  -1: (no-rust missing-correct-output !)
+  -1:
   $ test -f dst-co-a/a && cat dst-co-a/a || echo 'not written'
-  a0 (no-rust known-bad-output !)
-  not written (rust !)
-  not written (no-rust missing-correct-output !)
+  not written
 
 Case B1
 -------
@@ -291,15 +279,11 @@ Case B1
   $ hg init dst-co-b1
   $ hg -R dst-co-b1 unbundle -q -u bad-b1.hg 2>&1 || true
   abort: abort: corrupted revlog, hash check failed for revision 1 (rust !)
-  abort: integrity check failed on 00manifest:1 (no-rust missing-correct-output !)
+  abort: integrity check failed on 00manifest:1 (no-rust !)
   $ hg -R dst-co-b1 log -r . -T '{rev}:{desc}\n'
-  1:BAD (no-rust known-bad-output !)
-  -1: (rust !)
-  -1: (no-rust missing-correct-output !)
+  -1:
   $ test -f dst-co-b1/a && cat dst-co-b1/a || echo 'not written'
-  a0 (no-rust known-bad-output !)
-  not written (rust !)
-  not written (no-rust missing-correct-output !)
+  not written
 
 Case B2
 -------
@@ -307,15 +291,11 @@ Case B2
   $ hg init dst-co-b2
   $ hg -R dst-co-b2 unbundle -q -u bad-b2.hg 2>&1 || true
   abort: abort: corrupted revlog, hash check failed for revision 1 (rust !)
-  abort: integrity check failed on 00manifest:1 (no-rust missing-correct-output !)
+  abort: integrity check failed on 00manifest:1 (no-rust !)
   $ hg -R dst-co-b2 log -r . -T '{rev}:{desc}\n'
-  1:BAD (no-rust known-bad-output !)
-  -1: (rust !)
-  -1: (no-rust missing-correct-output !)
+  -1:
   $ test -f dst-co-b2/a && cat dst-co-b2/a || echo 'not written'
-  a0 (no-rust known-bad-output !)
-  not written (rust !)
-  not written (no-rust missing-correct-output !)
+  not written
 
 Exploit-vector: hooks
 =====================
@@ -325,27 +305,17 @@ manifest while TRIGGER's cached text is still live.
 
 The tampered content should be validated and rejected.
 
-CURRENTLY: That re-check does not happen, so the hook is handed the forged `a0`
-as genuine and the transaction commits. A and B1 fill the cache on every
-backend;
-
-In the B2 case, the Rust variant compute the new delta without going the full
-content so cache poisoning is happening.
-
 Case A
 ------
 
   $ hg clone -q -r 0 src-a dst-hook-a
   $ hg -R dst-hook-a unbundle -q bad-a.hg \
   >   --config hooks.pretxnchangegroup.display_a=python:$TESTTMP/display_a.py:hook 2>&1 || true
-  BAD: a = a0 (known-bad-output !)
-  error: pretxnchangegroup.display_a hook raised an exception: integrity check failed on 00manifest:1 (missing-correct-output !)
-  transaction abort! (missing-correct-output !)
-  rollback completed (missing-correct-output !)
-  abort: integrity check failed on 00manifest:1 (missing-correct-output !)
+  error: pretxnchangegroup.display_a hook raised an exception: integrity check failed on 00manifest:1
+  transaction abort!
+  rollback completed
+  abort: integrity check failed on 00manifest:1
   $ hg -R dst-hook-a log -T '{rev}:{desc}\n'
-  2:TRIGGER (known-bad-output !)
-  1:BAD (known-bad-output !)
   0:X
 
 Case B1
@@ -354,15 +324,11 @@ Case B1
   $ hg clone -q -r 0 src-b1 dst-hook-b1
   $ hg -R dst-hook-b1 unbundle -q bad-b1.hg \
   >   --config hooks.pretxnchangegroup.display_a=python:$TESTTMP/display_a.py:hook 2>&1 || true
-  BAD: a = a0 (known-bad-output !)
-  TRIGGER: a = a2 (known-bad-output !)
-  error: pretxnchangegroup.display_a hook raised an exception: integrity check failed on 00manifest:1 (missing-correct-output !)
-  transaction abort! (missing-correct-output !)
-  rollback completed (missing-correct-output !)
-  abort: integrity check failed on 00manifest:1 (missing-correct-output !)
+  error: pretxnchangegroup.display_a hook raised an exception: integrity check failed on 00manifest:1
+  transaction abort!
+  rollback completed
+  abort: integrity check failed on 00manifest:1
   $ hg -R dst-hook-b1 log -T '{rev}:{desc}\n'
-  2:TRIGGER (known-bad-output !)
-  1:BAD (known-bad-output !)
   0:X
 
 Case B2
@@ -371,21 +337,11 @@ Case B2
   $ hg clone -q -r 0 src-b2 dst-hook-b2
   $ hg -R dst-hook-b2 unbundle -q bad-b2.hg \
   >   --config hooks.pretxnchangegroup.display_a=python:$TESTTMP/display_a.py:hook 2>&1 || true
-  BAD: a = a0 (no-rust known-bad-output !)
-  V: a = vvv (no-rust known-bad-output !)
-  TRIGGER: a = a2 (no-rust known-bad-output !)
-  error: pretxnchangegroup.display_a hook raised an exception: integrity check failed on 00manifest:1 (rust !)
-  transaction abort! (rust !)
-  rollback completed (rust !)
-  abort: integrity check failed on 00manifest:1 (rust !)
-  error: pretxnchangegroup.display_a hook raised an exception: integrity check failed on 00manifest:1 (no-rust missing-correct-output !)
-  transaction abort! (no-rust missing-correct-output !)
-  rollback completed (no-rust missing-correct-output !)
-  abort: integrity check failed on 00manifest:1 (no-rust missing-correct-output !)
+  error: pretxnchangegroup.display_a hook raised an exception: integrity check failed on 00manifest:1
+  transaction abort!
+  rollback completed
+  abort: integrity check failed on 00manifest:1
   $ hg -R dst-hook-b2 log -T '{rev}:{desc}\n'
-  3:TRIGGER (no-rust known-bad-output !)
-  2:V (no-rust known-bad-output !)
-  1:BAD (no-rust known-bad-output !)
   0:X
 
 
@@ -402,8 +358,6 @@ updates to BAD automatically.
 
 The tampered manifest should be detected and rejected at update time.
 
-
-CURRENTLY this is not the case unless Rust is used.
 
 
 Setup clone bundle
@@ -439,16 +393,11 @@ The pristine server is pointing use toward a tampered bundle unknownly.
   no changes found
   3 local changesets published
   updating to branch default
-  51 files updated, 0 files merged, 0 files removed, 0 files unresolved (no-rust known-bad-output !)
   abort: abort: corrupted revlog, hash check failed for revision 1 (rust !)
-  abort: integrity check failed on 00manifest:1 (no-rust missing-correct-output !)
+  abort: integrity check failed on 00manifest:1 (no-rust !)
   $ hg -R client log -r . -T '{rev}:{desc}\n' 2>&1 || true
-  1:BAD (no-rust known-bad-output !)
-  -1: (rust !)
-  -1: (no-rust missing-correct-output !)
+  -1:
   $ test -f client/a && cat client/a || echo 'not written'
-  a0 (no-rust known-bad-output !)
-  not written (rust !)
-  not written (no-rust missing-correct-output !)
+  not written
 
 #endif
