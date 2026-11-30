@@ -32,6 +32,20 @@ mod delta_folding {
             end: usize,
             size_change: isize,
         },
+        /// A single Edit, randomly generated in the [min_pos,
+        /// max_pos+max_length] range, with replaced length between
+        /// min_length and max_length, and data length between
+        /// min_data_length and max_data_length. PRNG is always
+        /// reinitialized with the provided seed.
+        SingleRandomEdit {
+            seed: u64,
+            min_start_pos: usize,
+            max_start_pos: usize,
+            min_length: usize,
+            max_length: usize,
+            min_data_length: usize,
+            max_data_length: usize,
+        },
         /// A single edit replacing `[start, end)` with `final_length` bytes.
         SingleEdit { start: usize, end: usize, final_length: usize },
     }
@@ -79,6 +93,43 @@ mod delta_folding {
 
                     delta
                 }
+                DeltaGenerator::SingleRandomEdit {
+                    seed,
+                    min_start_pos,
+                    max_start_pos,
+                    min_length,
+                    max_length,
+                    min_data_length,
+                    max_data_length,
+                } => {
+                    let mut rng = StdRng::seed_from_u64(seed);
+
+                    let start_range =
+                        Uniform::new_inclusive(min_start_pos, max_start_pos)
+                            .unwrap();
+                    let length_range =
+                        Uniform::new_inclusive(min_length, max_length).unwrap();
+                    let data_range = Uniform::new_inclusive(
+                        min_data_length,
+                        max_data_length,
+                    )
+                    .unwrap();
+
+                    let start = start_range.sample(&mut rng);
+                    let length = length_range.sample(&mut rng);
+                    let data_length = data_range.sample(&mut rng);
+
+                    let mut delta = Delta::empty();
+                    delta.chunks.push(P::new_rich(
+                        0,
+                        start as u32,
+                        (start + length) as u32,
+                        0,
+                        &data_pool[0..data_length],
+                    ));
+
+                    delta
+                }
                 DeltaGenerator::SingleEdit { start, end, final_length } => {
                     let mut delta = Delta::empty();
                     delta.chunks.push(P::new_rich(
@@ -103,6 +154,10 @@ mod delta_folding {
                 } => length.checked_sub_signed(size_change).expect(
                     "Negative size change cannot be larger than edit length",
                 ),
+                DeltaGenerator::SingleRandomEdit {
+                    max_data_length,
+                    ..
+                } => max_data_length,
                 DeltaGenerator::SingleEdit { final_length, .. } => final_length,
             }
         }
