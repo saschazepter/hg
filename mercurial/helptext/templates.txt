@@ -171,8 +171,8 @@ Some sample command line templates:
 
 - Use a conditional to test for the default branch::
 
-   $ hg log -r 0 --template "{ifeq(branch, 'default', 'on the main branch',
-   'on branch {branch}')}\n"
+   $ hg log -r 0 --template \
+     "{ifeq(branch, 'default', 'on the main branch', 'on branch {branch}')}\n"
 
 - Append a newline if not empty::
 
