@@ -7,7 +7,7 @@ hg debuginstall
   checking Python implementation (*) (glob)
   checking Python version (3.*) (glob)
   checking Python lib (.*[Ll]ib.*)... (re) (no-pyoxidizer !)
-  checking Python lib (.*pyoxidizer.*)... (re) (pyoxidizer !)
+  checking Python lib (*/hg*)... (glob) (pyoxidizer !)
   checking Python security support (*) (glob)
     TLS 1.2 not supported by Python install; network connections lack modern security (?)
     SNI not supported by Python install; may have connectivity issues with some servers (?)
@@ -23,9 +23,9 @@ hg debuginstall
   checking available compression engines for wire protocol (*zlib*) (glob)
   checking "re2" regexp engine \((available|missing)\) (re)
   checking templates (*mercurial?templates)... (glob) (no-pyoxidizer !)
-  checking templates (*app?templates)... (glob) (pyoxidizer !)
+  checking templates (*?templates)... (glob) (pyoxidizer !)
   checking default template (*mercurial?templates?map-cmdline.default) (glob) (no-pyoxidizer !)
-  checking default template (*app?templates?map-cmdline.default) (glob) (pyoxidizer !)
+  checking default template (*?templates?map-cmdline.default) (glob) (pyoxidizer !)
   checking commit editor... (*) (glob)
   checking username (test)
   no problems detected
@@ -38,7 +38,7 @@ hg debuginstall JSON
     "compenginesavail": ["bz2", "bz2truncated", "none", "zlib"*], (glob)
     "compenginesserver": [*"zlib"*], (glob)
     "defaulttemplate": "*mercurial?templates?map-cmdline.default", (glob) (no-pyoxidizer !)
-    "defaulttemplate": "*app?templates?map-cmdline.default", (glob) (pyoxidizer !)
+    "defaulttemplate": "*?templates?map-cmdline.default", (glob) (pyoxidizer !)
     "defaulttemplateerror": null,
     "defaulttemplatenotfound": "default",
     "editor": "*", (glob)
@@ -60,7 +60,7 @@ hg debuginstall JSON
     "pythonver": "*.*.*", (glob)
     "re2": (true|false), (re)
     "templatedirs": "*mercurial?templates", (glob) (no-pyoxidizer !)
-    "templatedirs": "*app?templates", (glob) (pyoxidizer !)
+    "templatedirs": "*?templates", (glob) (pyoxidizer !)
     "username": "test",
     "usernameerror": null,
     "vinotfound": false
@@ -74,7 +74,7 @@ hg debuginstall with no username
   checking Python implementation (*) (glob)
   checking Python version (3.*) (glob)
   checking Python lib (.*[Ll]ib.*)... (re) (no-pyoxidizer !)
-  checking Python lib (.*pyoxidizer.*)... (re) (pyoxidizer !)
+  checking Python lib (*/hg*)... (glob) (pyoxidizer !)
   checking Python security support (*) (glob)
     TLS 1.2 not supported by Python install; network connections lack modern security (?)
     SNI not supported by Python install; may have connectivity issues with some servers (?)
@@ -90,9 +90,9 @@ hg debuginstall with no username
   checking available compression engines for wire protocol (*zlib*) (glob)
   checking "re2" regexp engine \((available|missing)\) (re)
   checking templates (*mercurial?templates)... (glob) (no-pyoxidizer !)
-  checking templates (*app?templates)... (glob) (pyoxidizer !)
+  checking templates (*?templates)... (glob) (pyoxidizer !)
   checking default template (*mercurial?templates?map-cmdline.default) (glob) (no-pyoxidizer !)
-  checking default template (*app?templates?map-cmdline.default) (glob) (pyoxidizer !)
+  checking default template (*?templates?map-cmdline.default) (glob) (pyoxidizer !)
   checking commit editor... (*) (glob)
   checking username...
    no username supplied
@@ -125,7 +125,7 @@ path variables are expanded (~ is the same as $TESTTMP)
   checking Python implementation (*) (glob)
   checking Python version (3.*) (glob)
   checking Python lib (.*[Ll]ib.*)... (re) (no-pyoxidizer !)
-  checking Python lib (.*pyoxidizer.*)... (re) (pyoxidizer !)
+  checking Python lib (*/hg*)... (glob) (pyoxidizer !)
   checking Python security support (*) (glob)
     TLS 1.2 not supported by Python install; network connections lack modern security (?)
     SNI not supported by Python install; may have connectivity issues with some servers (?)
@@ -141,9 +141,9 @@ path variables are expanded (~ is the same as $TESTTMP)
   checking available compression engines for wire protocol (*zlib*) (glob)
   checking "re2" regexp engine \((available|missing)\) (re)
   checking templates (*mercurial?templates)... (glob) (no-pyoxidizer !)
-  checking templates (*app?templates)... (glob) (pyoxidizer !)
+  checking templates (*?templates)... (glob) (pyoxidizer !)
   checking default template (*mercurial?templates?map-cmdline.default) (glob) (no-pyoxidizer !)
-  checking default template (*app?templates?map-cmdline.default) (glob) (pyoxidizer !)
+  checking default template (*?templates?map-cmdline.default) (glob) (pyoxidizer !)
   checking commit editor... ($TESTTMP/tools/testeditor.exe)
   checking username (test)
   no problems detected
@@ -156,7 +156,7 @@ not found (this is intentionally using backslashes to mimic a windows usecase).
   checking Python implementation (*) (glob)
   checking Python version (3.*) (glob)
   checking Python lib (.*[Ll]ib.*)... (re) (no-pyoxidizer !)
-  checking Python lib (.*pyoxidizer.*)... (re) (pyoxidizer !)
+  checking Python lib (*/hg*)... (glob) (pyoxidizer !)
   checking Python security support (*) (glob)
     TLS 1.2 not supported by Python install; network connections lack modern security (?)
     SNI not supported by Python install; may have connectivity issues with some servers (?)
@@ -172,9 +172,9 @@ not found (this is intentionally using backslashes to mimic a windows usecase).
   checking available compression engines for wire protocol (*zlib*) (glob)
   checking "re2" regexp engine \((available|missing)\) (re)
   checking templates (*mercurial?templates)... (glob) (no-pyoxidizer !)
-  checking templates (*app?templates)... (glob) (pyoxidizer !)
+  checking templates (*?templates)... (glob) (pyoxidizer !)
   checking default template (*mercurial?templates?map-cmdline.default) (glob) (no-pyoxidizer !)
-  checking default template (*app?templates?map-cmdline.default) (glob) (pyoxidizer !)
+  checking default template (*?templates?map-cmdline.default) (glob) (pyoxidizer !)
   checking commit editor... (c:\foo\bar\baz.exe) (windows !)
    Can't find editor 'c:\foo\bar\baz.exe' in PATH (windows !)
   checking commit editor... (c:foobarbaz.exe) (no-windows !)
@@ -223,6 +223,8 @@ On Python 3, we use the venv module, which is part of the standard library.
 But some Linux distros strip out this module's functionality involving pip,
 so we have to look for the ensurepip module, which these distros strip out
 completely.
+The pip bundled with ensurepip must also be recent enough (>= 22.1) to support
+`--config-settings`; some older Pythons bundle an older one.
 On Python 2, we use the 3rd party virtualenv module, if available.
 
   $ cd $TESTTMP

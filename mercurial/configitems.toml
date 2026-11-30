@@ -399,6 +399,11 @@ default = false
 
 [[items]]
 section = "convert"
+name = "p4.enable"
+default = true
+
+[[items]]
+section = "convert"
 name = "p4.encoding"
 default-type = "dynamic"
 
@@ -2835,12 +2840,34 @@ revlog using delta-info-flags).
 section = "storage"
 name = "revlog.validate-delta-base"
 default = false
-documentation = """Validate the integrity of bases when computing deltas.
+documentation = """Validate the integrity of the locally stored revisions used
+as delta bases for incoming revision.
 
-Since the base of reused deltas is not validated either, we recommend using the
-`server.validate` option if you want to guarantee the integrity of inbound
-content."""
+Use this option if you don't trust the integrity of your local storage.
+
+To check the integrity of incoming content, see
+`storage.revlog.validate-incoming-content`.
+
+For historical reason enabling the option changes
+`storage.revlog.validate-incoming-content` default to true.
+
+Enabling this option disables some optimizations used when re-encoding incoming
+deltas, which impacts performance significantly.
+"""
 experimental = true
+
+[[items]]
+section = "storage"
+name = "revlog.validate-incoming-content"
+default = false
+documentation = """Validate the integrity of incoming revisions.
+
+The hash of each revision received in a changegroup is checked before storing
+it, whether it comes as a full text or as a delta, and whether that delta is
+stored as is or not.
+
+Enabled by default when `server.validate` or
+`storage.revlog.validate-delta-base` is set."""
 
 [[items]]
 section = "storage"

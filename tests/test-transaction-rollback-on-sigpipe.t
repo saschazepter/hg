@@ -48,20 +48,22 @@ disconnecting. Then exit nonzero, to force a transaction rollback.
   SIGPIPE-HELPER: creating SYNCFILE2
   SIGPIPE-HELPER: Shutting down
   SIGPIPE-HELPER: Server process terminated with status 255 (no-windows !)
-  SIGPIPE-HELPER: Server process terminated with status 1 (windows !)
+  SIGPIPE-HELPER: Server process terminated with status 255 (windows pyoxidizer !)
+  SIGPIPE-HELPER: Server process terminated with status 1 (windows no-pyoxidizer !)
   SIGPIPE-HELPER: Shut down
 
 The remote should be left in a good state
   $ hg --cwd ../remote tip -T '{node|short}\n'
   000000000000
 
-#if windows
+#if windows no-pyoxidizer
 
 XXX-Windows Broken behavior to be fixed
 
 Behavior on Windows is broken and should be fixed. However this is a fairly
 corner case situation and no data are being corrupted. This would affect
 central repository being hosted on a Windows machine and accessed using ssh.
+The pyoxidized hg of the Windows installers is not affected.
 
 This was catch as we setup new CI for Windows. Making the test pass on Windows
 was enough of a pain that fixing the behavior set aside for now. Dear and

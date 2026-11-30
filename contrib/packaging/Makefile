@@ -128,7 +128,7 @@ $(foreach release,$(RHEL_RELEASES),$(eval $(call rhel_targets,$(release))))
 .PHONY: linux-wheels
 linux-wheels: linux-wheels-x86_64 linux-wheels-x86_64-musl linux-wheels-i686 linux-wheels-i686-musl
 
-img_reg="registry.heptapod.net/mercurial/ci-images"
+img_reg="registry.heptapod.net:443/mercurial/ci-images"
 img_tag="v3.4"
 whl_sh="/src/contrib/packaging/build-linux-wheels.sh"
 # Override with an empty value to run without a tty (e.g. `make -j4 linux-wheels`)

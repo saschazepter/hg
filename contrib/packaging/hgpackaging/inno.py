@@ -16,9 +16,9 @@ import jinja2
 
 from .pyoxidizer import create_pyoxidizer_install_layout
 from .util import (
+    compute_scm_version,
     normalize_windows_version,
     process_install_rules,
-    read_version_py,
 )
 
 
@@ -134,7 +134,8 @@ def build_installer(
             source_dir / 'contrib' / 'win32' / p, inno_build_dir / p
         )
 
-    args = [str(iscc_exe)]
+    # quiet: ISCC prints several lines for each packaged file otherwise
+    args = [str(iscc_exe), '/Q']
 
     if arch:
         args.append('/dARCH=%s' % arch)
@@ -143,7 +144,7 @@ def build_installer(
         args.append('/dSUFFIX=-x86%s' % suffix)
 
     if not version:
-        version = read_version_py(source_dir)
+        version = compute_scm_version(source_dir)
 
     args.append('/dVERSION=%s' % version)
     args.append('/dQUAD_VERSION=%s' % normalize_windows_version(version))

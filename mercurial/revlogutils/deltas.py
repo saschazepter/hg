@@ -27,7 +27,7 @@ from typing import (
 )
 
 # import stuff from node for others to import from revlog
-from ..node import nullrev
+from ..node import nullrev, short
 from ..i18n import _
 
 if typing.TYPE_CHECKING:
@@ -615,44 +615,49 @@ def _textfromdelta(
     revlog: RevlogT,
     baserev: RevnumT,
     delta: bytes,
-    p1: NodeIdT,
-    p2: NodeIdT,
-    flags: int,
-    expectednode: NodeIdT,
-    validate: bool = True,
+    base_text: Callable[[], bytes],
 ) -> bytes:
-    """build full text from a (base, delta) pair and other metadata"""
+    """build full text from a (base, delta) pair
+
+    `base_text` returns the text of `baserev`, it is only called if needed.
+    Nothing is checked about the resulting text.
+    """
     # special case deltas which replace entire base; no need to decode
     # base revision. this neatly avoids censored bases, which throw when
     # they're decoded.
-    fulltext = mdiff.full_text_from_delta(
+    return mdiff.full_text_from_delta(
         delta,
         revlog.rawsize(baserev),
-        # deltabase is rawtext before changed by flag processors, which is
-        # equivalent to non-raw text
-        lambda: revlog._revisiondata(baserev, validate=validate),
+        base_text,
     )
 
-    try:
-        validatehash = flagutil.processflagsraw(revlog, fulltext, flags)
-        if validate and validatehash:
-            revlog.checkhash(fulltext, expectednode, p1=p1, p2=p2)
-        elif validatehash and storageutil.iscensoredtext(fulltext):
-            raise error.CensoredNodeError(
-                revlog.display_id,
-                expectednode,
-                fulltext,
-            )
 
-        if flags & REVIDX_ISCENSORED:
-            raise error.StorageError(
-                _(b'node %s is not censored') % expectednode
-            )
-    except error.CensoredNodeError:
+def _check_censorship(
+    revlog: RevlogT,
+    fulltext: bytes,
+    flags: int,
+    node: NodeIdT,
+) -> bool:
+    """check that `fulltext` is censored if and only if `flags` says so
+
+    Raise `CensoredNodeError` for censored content without the censored flag,
+    and `StorageError` for a censored flag without censored content or in a
+    revlog that cannot be censored.
+
+    Return True if the content is censored, its hash cannot match then.
+    """
+    if flags & REVIDX_ISCENSORED and not revlog.feature_config.censorable:
+        # censored content is exempt from the hash check, only accept it
+        # where censorship is legitimate
+        msg = _(b'%s does not support censored revisions: %s')
+        raise error.StorageError(msg % (revlog.display_id, short(node)))
+    censored = storageutil.iscensoredtext(fulltext)
+    if censored and not flags & REVIDX_ISCENSORED:
         # must pass the censored index flag to add censored revisions
-        if not flags & REVIDX_ISCENSORED:
-            raise
-    return fulltext
+        raise error.CensoredNodeError(revlog.display_id, node, fulltext)
+    if not censored and flags & REVIDX_ISCENSORED:
+        raise error.StorageError(_(b'node %s is not censored') % short(node))
+    return censored
 
 
 @attr.s(slots=True)
@@ -1747,6 +1752,12 @@ class deltacomputer:
 
     This object is meant to compute and find multiple delta applied to the same
     revlog.
+
+    Set `external_incoming` when this object stores revisions received from an
+    external source, like in `revlog.addgroup`. It enables the checks that the
+    revlog's `delta_config` requires for such revisions. Code pre-processing
+    these revisions with its own deltacomputer, like the issue6528 filter, must
+    not set it: the deltacomputer storing them checks them already.
     """
 
     def __init__(
@@ -1755,8 +1766,13 @@ class deltacomputer:
         write_debug: Callable[[bytes], None] | None = None,
         debug_search: bool = False,
         debug_info: list[dict] | None = None,
+        external_incoming: bool = False,
     ):
         self.revlog = revlog
+        # check the revisions we add, they come from an untrusted source
+        self._validate_content = (
+            external_incoming and revlog.delta_config.validate_incoming_content
+        )
         self._write_debug = write_debug
         if write_debug is None:
             self._debug_search = False
@@ -1765,6 +1781,11 @@ class deltacomputer:
         self._debug_info = debug_info
         self._snapshot_cache = SnapshotCache()
         self._decompressors = {}
+        # revisions whose hash this deltacomputer already checked
+        #
+        # Stored revisions do not change during the life of a deltacomputer,
+        # so they do not need to be checked again.
+        self._validated_revs: set[RevnumT] = set()
 
     def _get_decompressor(
         self,
@@ -1868,25 +1889,77 @@ class deltacomputer:
         delta = cachedelta.u_delta
         assert delta is not None
 
-        fulltext = revinfo.btext = _textfromdelta(
+        fulltext = _textfromdelta(
             revlog,
             baserev,
             delta,
-            revinfo.p1,
-            revinfo.p2,
-            revinfo.flags,
-            revinfo.node,
-            validate=self.revlog.delta_config.validate_base,
+            # deltabase is rawtext before changed by flag processors, which is
+            # equivalent to non-raw text
+            lambda: self._base_text(baserev, raw=False),
         )
+        self._check_full_text(revinfo, fulltext)
+        revinfo.btext = fulltext
         return fulltext
+
+    def _check_full_text(
+        self,
+        revinfo: RevisionInfoT,
+        fulltext: bytes,
+    ) -> None:
+        """check the flags and censorship of the full text of `revinfo`
+
+        If this deltacomputer validates content, its hash is checked too, and
+        `revinfo.btext_validated` is set.
+        """
+        revlog = self.revlog
+        flags = revinfo.flags
+        # processflagsraw will also rejects unknown flags
+        hash_checkable = flagutil.processflagsraw(revlog, fulltext, flags)
+
+        censored = _check_censorship(revlog, fulltext, flags, revinfo.node)
+        if self._validate_content and hash_checkable and not censored:
+            revlog.checkhash(
+                fulltext,
+                revinfo.node,
+                p1=revinfo.p1,
+                p2=revinfo.p2,
+            )
+            revinfo.btext_validated = True
+
+    def _base_text(self, base: RevnumT, raw: bool) -> bytes:
+        """return the text of a stored revision used as a delta base
+
+        Its hash is checked if `storage.revlog.validate-delta-base` is set,
+        unless this deltacomputer already checked it.
+        """
+        validate = (
+            self.revlog.delta_config.validate_base
+            and base not in self._validated_revs
+        )
+        text = self.revlog._revisiondata(base, raw=raw, validate=validate)
+        if validate:
+            self._validated_revs.add(base)
+        return text
+
+    def _trusts_base(self, rev: RevnumT) -> bool:
+        """can we use `rev` as a delta base without reading its text?
+
+        This is needed to build a delta from stored deltas only. With
+        `storage.revlog.validate-delta-base`, only revisions already checked
+        qualify.
+
+        XXX we could use that shortcut in more cases, for example by checking
+        the bases when it is cheaper than computing the delta from full texts.
+        """
+        if not self.revlog.delta_config.validate_base:
+            return True
+        return rev in self._validated_revs
 
     def _builddeltadiff(self, base: RevnumT, revinfo: RevisionInfoT) -> bytes:
         revlog = self.revlog
-        validate = self.revlog.delta_config.validate_base
         # initialize the cache from the revinfo if it is empty
         if (
-            not validate
-            and revinfo.cache is None
+            revinfo.cache is None
             and revinfo.has_cached_delta
             and self.revlog.has_revdiff_extra
         ):
@@ -1902,9 +1975,10 @@ class deltacomputer:
             header = mdiff.replacediffheader(revlog.rawsize(base), len(t))
             delta = header + t
         elif (
-            not validate
-            and revinfo.cache is not None
+            revinfo.cache is not None
+            and self._trusts_base(base)
             and (reusable := revinfo.cache.best_for(base)) is not None
+            and self._trusts_base(reusable[0])
         ):
             delta_base, u_delta = reusable
             delta = revlog.revdiff(
@@ -1915,7 +1989,7 @@ class deltacomputer:
 
         else:
             t = self.buildtext(revinfo)
-            ptext = revlog.rawdata(base, validate=validate)
+            ptext = self._base_text(base, raw=True)
             delta = revlog._diff_fn(ptext, t)
         if revinfo.cache is not None:
             revinfo.cache.add(base, delta)
@@ -2266,6 +2340,18 @@ class deltacomputer:
         """
         if target_rev is None:
             target_rev = len(self.revlog)
+        if self._validate_content:
+            # build the full text now, so that it gets checked even if the
+            # incoming delta ends up stored as is
+            fulltext = self.buildtext(revinfo)
+            if not revinfo.btext_validated:
+                # `buildtext` only checks the texts it rebuilds from a delta,
+                # not the full texts we received (or that pre-processing
+                # rebuilt).
+                self._check_full_text(revinfo, fulltext)
+            if revinfo.btext_validated:
+                # the revision is about to be stored as `target_rev`
+                self._validated_revs.add(target_rev)
 
         gather_debug = self._gather_debug
         cachedelta = revinfo.cachedelta

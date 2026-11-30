@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-: ${HG_CI_REG:=registry.heptapod.net/mercurial/ci-images}
+: ${HG_CI_REG:=registry.heptapod.net:443/mercurial/ci-images}
 : ${HG_CI_IMAGE_TAG:=v3.3}
 
 

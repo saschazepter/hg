@@ -178,12 +178,13 @@
    mercurial.scmutil:* in callcatch (glob)
    mercurial.dispatch:* in _runcatchfunc (glob)
    mercurial.dispatch:* in _dispatch (glob)
+   mercurial.dispatch:* in _dispatch_post_cwd (glob)
    mercurial.dispatch:* in runcommand (glob)
    mercurial.dispatch:* in _runcommand (glob)
    mercurial.dispatch:* in <lambda> (glob)
    mercurial.util:* in check (glob)
    $TESTTMP/buggylocking.py:* in buggylocking (glob)
-   *python*/contextlib.py:* in inner (glob)
+   contextlib:* in inner (glob)
 #endif
   $ hg properlocking
   $ hg nowaitlocking
@@ -290,6 +291,7 @@ Stripping from a transaction
    mercurial.scmutil:* in callcatch (glob)
    mercurial.dispatch:* in _runcatchfunc (glob)
    mercurial.dispatch:* in _dispatch (glob)
+   mercurial.dispatch:* in _dispatch_post_cwd (glob)
    mercurial.dispatch:* in runcommand (glob)
    mercurial.dispatch:* in _runcommand (glob)
    mercurial.dispatch:* in <lambda> (glob)
@@ -397,6 +399,7 @@ Stripping from a transaction
    mercurial.scmutil* in callcatch (glob)
    mercurial.dispatch:* in _runcatchfunc (glob)
    mercurial.dispatch:* in _dispatch (glob)
+   mercurial.dispatch:* in _dispatch_post_cwd (glob)
    mercurial.dispatch:* in runcommand (glob)
    mercurial.dispatch:* in _runcommand (glob)
    mercurial.dispatch:* in <lambda> (glob)

@@ -48,8 +48,10 @@ import argparse
 import collections
 import contextlib
 import difflib
+import enum
 
 import errno
+import fnmatch
 import functools
 import json
 import multiprocessing
@@ -67,6 +69,7 @@ import sysconfig
 import tempfile
 import threading
 import time
+import typing
 import unittest
 import uuid
 import xml.dom.minidom as minidom
@@ -135,6 +138,33 @@ except ImportError:
         return text
 
 
+class _TestOutcome(enum.Enum):
+    """How a finished test ended, as reported by the progress output
+
+    The value of each member is the character printed in the dots output.
+    """
+
+    SUCCESS = '.'
+    SKIPPED = 's'
+    IGNORED = 'i'
+    FAILED = '!'
+    ERROR = 'E'
+    TIMEOUT = 't'
+
+
+# The status word of each test outcome in `--progress-mode line`
+_PROGRESS_LINE_STATUS = {
+    _TestOutcome.SUCCESS: 'ok',
+    _TestOutcome.SKIPPED: 'skipped',
+    _TestOutcome.IGNORED: 'ignored',
+    _TestOutcome.FAILED: 'FAILED',
+    _TestOutcome.ERROR: 'ERROR',
+    _TestOutcome.TIMEOUT: 'TIMEOUT',
+}
+_PROGRESS_LINE_STATUS_WIDTH = max(
+    len(s) for s in _PROGRESS_LINE_STATUS.values()
+)
+
 progress_type = {}
 
 if pygmentspresent:
@@ -180,12 +210,12 @@ if pygmentspresent:
             ],
         }
 
-    progress_type['.'] = _T_SUCCESS
-    progress_type['s'] = _T_SKIPPED_DOT
-    progress_type['i'] = _T_IGNORED
-    progress_type['!'] = _T_FAILED
-    progress_type['E'] = _T_ERROR
-    progress_type['t'] = _T_TIMEDOUT
+    progress_type[_TestOutcome.SUCCESS] = _T_SUCCESS
+    progress_type[_TestOutcome.SKIPPED] = _T_SKIPPED_DOT
+    progress_type[_TestOutcome.IGNORED] = _T_IGNORED
+    progress_type[_TestOutcome.FAILED] = _T_FAILED
+    progress_type[_TestOutcome.ERROR] = _T_ERROR
+    progress_type[_TestOutcome.TIMEOUT] = _T_TIMEDOUT
 
     class progressLexer(lexer.RegexLexer):
         testpattern = r'[\w-]+\.(t|py)(#[a-zA-Z0-9_\-\.]+)?'
@@ -415,6 +445,32 @@ def parselistfiles(files, listtype, warn=True):
     return entries
 
 
+def excludematcher(patterns):
+    """Return a function telling if a test name matches one of the patterns
+
+    A pattern is ``plain:NAME`` (the default, without any known prefix),
+    ``glob:GLOB`` or ``re:REGEX``.  Globs and regular expressions match the
+    whole name.
+    """
+    plains = set()
+    regexes = []
+    for pattern in patterns:
+        kind, sep, value = pattern.partition(':')
+        if not sep or kind not in ('plain', 'glob', 're'):
+            kind, value = 'plain', pattern
+        if kind == 'plain':
+            plains.add(os.path.normpath(_sys2bytes(value)))
+        elif kind == 'glob':
+            regexes.append(re.compile(_sys2bytes(fnmatch.translate(value))))
+        else:
+            regexes.append(re.compile(_sys2bytes(value)))
+
+    def matches(name):
+        return name in plains or any(regex.fullmatch(name) for regex in regexes)
+
+    return matches
+
+
 def parsettestcases(path):
     """read a .t test file, return a set of test case names
 
@@ -445,6 +501,14 @@ def getparser():
                 )
         return wheel
 
+    def validate_msi_path(msi):
+        """Validate the MSI path and convert to abspath early."""
+        if msi:
+            msi = os.path.realpath(msi)
+            if not os.path.exists(msi):
+                raise argparse.ArgumentTypeError("msi does not exist: %r" % msi)
+        return msi
+
     selection = parser.add_argument_group('Test Selection')
     selection.add_argument(
         '--allow-slow-tests',
@@ -455,6 +519,13 @@ def getparser():
         "--blacklist",
         action="append",
         help="skip tests listed in the specified blacklist file",
+    )
+    selection.add_argument(
+        "--exclude",
+        action="append",
+        metavar="PATTERN",
+        help="skip tests matching PATTERN: plain:NAME (the default),"
+        " glob:GLOB or re:REGEX",
     )
     selection.add_argument(
         "--shard-total",
@@ -650,6 +721,17 @@ def getparser():
         help="install mercurial from the given wheel",
     )
     hgconf.add_argument(
+        "--hg-msi",
+        default=None,
+        type=validate_msi_path,
+        metavar="MSI_PATH",
+        dest="msi",
+        help=(
+            "install mercurial from the given MSI installer"
+            " (Windows only, requires --pyoxidized)"
+        ),
+    )
+    hgconf.add_argument(
         "--pure",
         action="store_true",
         help="use pure Python code instead of C extensions",
@@ -708,6 +790,13 @@ def getparser():
         choices=["always", "auto", "never"],
         default=os.environ.get('HGRUNTESTSCOLOR', 'auto'),
         help="colorisation: always|auto|never (default: auto)",
+    )
+    reporting.add_argument(
+        "--progress-mode",
+        choices=["dots", "line"],
+        default="dots",
+        help="progress output: dots|line, line reports each finished test on"
+        " its own line (default: dots)",
     )
     reporting.add_argument(
         "-c",
@@ -846,6 +935,26 @@ def parseargs(args, parser):
             sys.stderr.write(msg)
             sys.stderr.flush()
 
+    if options.msi:
+        # The MSI ships its own hg.exe and Python modules.
+        exclusive = [
+            ('--hg-wheel', options.wheel),
+            ('--pure', options.pure),
+            ('--rust', options.rust),
+            ('--local', options.local),
+            ('--with-hg', options.with_hg),
+        ]
+        for name, value in exclusive:
+            if value:
+                parser.error('--hg-msi cannot be used with %s' % name)
+        # --pyoxidized says how that hg.exe was built, instead of building
+        # one: the only kind of MSI so far, but a later one may do without
+        # PyOxidizer.
+        if not options.pyoxidized:
+            parser.error('--hg-msi requires --pyoxidized')
+        if not WINDOWS:
+            parser.error('--hg-msi is Windows only')
+
     if (options.chg or options.with_chg) and WINDOWS:
         parser.error('chg does not work on %s' % os.name)
     if (options.rhg or options.with_rhg) and WINDOWS:
@@ -941,6 +1050,11 @@ def parseargs(args, parser):
 
     if options.blacklist:
         options.blacklist = parselistfiles(options.blacklist, 'blacklist')
+    if options.exclude:
+        try:
+            options.exclude = excludematcher(options.exclude)
+        except re.error as exc:
+            parser.error('invalid --exclude pattern: %s' % exc)
     if options.whitelist:
         options.whitelisted = parselistfiles(options.whitelist, 'whitelist')
     else:
@@ -1081,18 +1195,17 @@ def highlightmsg(msg, color):
     return pygments.highlight(msg, runnerlexer, runnerformatter)
 
 
-def highlight_progress(progress, color):
+def highlight_progress(text: str, outcome: _TestOutcome, color: bool) -> str:
+    """return ``text`` in the color of ``outcome``, if requested"""
     if not color:
-        return progress
+        return text
     assert pygmentspresent
-    token = progress_type.get(progress)
-    if token is None:
-        return progress
+    token = progress_type[outcome]
     style = runnerformatter.style_string.get(str(token))
     if style is None:
-        return progress
+        return text
     else:
-        return style[0] + progress + style[1]
+        return style[0] + text + style[1]
 
 
 def terminate(proc):
@@ -2540,7 +2653,11 @@ class TestResult(base_class):
         # sense to map it into skip some day.
         self.ignored = []
 
-        self._dot_printed = 0
+        # The number of finished tests reported by the progress output so far
+        self._tests_reported = 0
+        # The number of tests the progress output will report, None when
+        # unknown (e.g. with --loop). Set by TextTestRunner.
+        self.progress_total: typing.Optional[int] = None
         self.times = []
         self._firststarttime = None
         # Data stored for the benefit of generating xunit reports.
@@ -2560,14 +2677,90 @@ class TestResult(base_class):
         else:  # 'always', for testing purposes
             self.color = pygmentspresent
 
-    def _write_dot(self, progress):
+    if not hasattr(base_class, '_write_status'):
+        # TextTestResult only has `_write_status` since Python 3.11
+        def _write_status(self, test: Test, status: str) -> None:
+            """write the status of a finished test in verbose mode"""
+            self.stream.writeln(status)
+            self.stream.flush()
+
+    def _write_dot(self, outcome: _TestOutcome) -> None:
         """write an item of the "dot" progress"""
-        formated = highlight_progress(progress, self.color)
+        formated = highlight_progress(outcome.value, outcome, self.color)
         self.stream.write(formated)
-        self._dot_printed += 1
-        if not self._dot_printed % 75:
-            self.stream.write(f' [{self._dot_printed}]\n'.rjust(8))
+        if not self._tests_reported % 75:
+            self.stream.write(f' [{self._tests_reported}]\n'.rjust(8))
         self.stream.flush()
+
+    def _write_verbose_status(
+        self,
+        test: Test,
+        outcome: _TestOutcome,
+        reason: typing.Optional[str],
+    ) -> None:
+        """write the status of a finished test in verbose mode"""
+        if outcome is _TestOutcome.SUCCESS:
+            self._write_status(test, "ok")
+        elif outcome is _TestOutcome.ERROR:
+            self._write_status(test, "ERROR")
+        elif outcome is _TestOutcome.SKIPPED:
+            self.stream.writeln('skipped %s' % reason)
+        elif outcome is _TestOutcome.IGNORED:
+            self.stream.writeln('ignored %s' % reason)
+        else:
+            # failures and timeouts keep their dot in verbose mode
+            self._write_dot(outcome)
+
+    def _write_progress_line(
+        self,
+        test: Test,
+        outcome: _TestOutcome,
+        reason: typing.Optional[str],
+    ) -> None:
+        """write the line of a finished test in `--progress-mode line`"""
+        reported = self._tests_reported
+        total = self.progress_total
+        if total is None:
+            counter = '[%d]' % reported
+        else:
+            counter = '[%*d/%d]' % (len(str(total)), reported, total)
+
+        status = _PROGRESS_LINE_STATUS[outcome]
+        padding = ' ' * (_PROGRESS_LINE_STATUS_WIDTH - len(status))
+        status = highlight_progress(status, outcome, self.color) + padding
+
+        # tests filtered out before the run never started
+        started_time = getattr(test, 'started_time', None)
+        if started_time is None:
+            duration = ''
+        else:
+            duration = '%.1fs' % (time.time() - started_time)
+
+        line = '%s %s %7s %s' % (counter, status, duration, test.name)
+        if reason is not None:
+            line += ' (%s)' % reason
+        self.stream.writeln(line)
+        self.stream.flush()
+
+    def _report_progress(
+        self,
+        test: Test,
+        outcome: _TestOutcome,
+        reason: typing.Optional[str] = None,
+    ) -> None:
+        """Report a finished test in the progress output.
+
+        ``reason`` explains skips and ignores.
+        """
+        with iolock:
+            self._tests_reported += 1
+            if self.showAll:
+                self._write_verbose_status(test, outcome, reason)
+            elif self.dots and self._options.progress_mode == 'line':
+                self._write_progress_line(test, outcome, reason)
+            elif self.dots:
+                self._write_dot(outcome)
+            # verbosity 0 is --list-tests, which reports no progress
 
     def onStart(self, test):
         """Can be overriden by custom TestResult"""
@@ -2583,14 +2776,18 @@ class TestResult(base_class):
         else:
             with iolock:
                 if reason == "timed out":
-                    self._write_dot('t')
+                    self._report_progress(test, _TestOutcome.TIMEOUT)
                 else:
                     if not self._options.nodiff:
+                        # also ends the line of an interactive prompt
                         self.stream.write('\n')
-                        # Exclude the '\n' from highlighting to lex correctly
-                        formatted = 'ERROR: %s output changed\n' % test
-                        self.stream.write(highlightmsg(formatted, self.color))
-                    self._write_dot('!')
+                        # in line mode, the progress line reports the failure
+                        if self._options.progress_mode != 'line':
+                            # Exclude the '\n' from highlighting to lex correctly
+                            formatted = 'ERROR: %s output changed\n' % test
+                            msg = highlightmsg(formatted, self.color)
+                            self.stream.write(msg)
+                    self._report_progress(test, _TestOutcome.FAILED)
 
                 self.stream.flush()
 
@@ -2598,10 +2795,7 @@ class TestResult(base_class):
         with iolock:
             # bypass the TextTestResult method as do deal with the output ourself
             super(base_class, self).addSuccess(test)
-            if self.showAll:
-                self._write_status(test, "ok")
-            elif self.dots:
-                self._write_dot('.')
+            self._report_progress(test, _TestOutcome.SUCCESS)
         self.successes.append(test)
 
     def addError(self, test, err=None, message=None):
@@ -2610,32 +2804,23 @@ class TestResult(base_class):
         else:
             assert err is not None
             super(base_class, self).addError(test, err)
-        if self.showAll:
-            self._write_status(test, "ERROR")
-        elif self.dots:
-            self._write_dot('E')
+        self._report_progress(test, _TestOutcome.ERROR)
         if self._options.first:
             self.stop()
 
     # Polyfill.
     def addSkip(self, test, reason):
         self.skipped.append((test, reason))
-        with iolock:
-            if self.showAll:
-                self.stream.writeln('skipped %s' % reason)
-            else:
-                self._write_dot('s')
+        self._report_progress(test, _TestOutcome.SKIPPED, reason)
 
     def addIgnore(self, test, reason):
         self.ignored.append((test, reason))
+        silent = reason in ('not retesting', "doesn't match keyword")
         with iolock:
-            if self.showAll:
-                self.stream.writeln('ignored %s' % reason)
+            if self.showAll or not silent:
+                self._report_progress(test, _TestOutcome.IGNORED, reason)
             else:
-                if reason not in ('not retesting', "doesn't match keyword"):
-                    self._write_dot('i')
-                else:
-                    self.testsRun += 1
+                self.testsRun += 1
 
     def addOutputMismatch(self, test, ret, got, expected):
         """Record a mismatch in test output for a particular test."""
@@ -2749,6 +2934,17 @@ def getTestResult():
         return TestResult
 
 
+class _FilterVerdict(enum.Enum):
+    """How a test filtered out before the run is reported"""
+
+    SKIP = enum.auto()
+    IGNORE = enum.auto()
+
+
+# A test filtered out before the run, with its verdict and the reason given
+_FilteredTestT = typing.Tuple[Test, _FilterVerdict, str]
+
+
 class TestSuite(unittest.TestSuite):
     """Custom unittest TestSuite that knows how to execute Mercurial tests."""
 
@@ -2756,9 +2952,7 @@ class TestSuite(unittest.TestSuite):
         self,
         testdir,
         jobs=1,
-        whitelist=None,
-        blacklist=None,
-        keywords=None,
+        filtered: typing.Sequence[_FilteredTestT] = (),
         loop=False,
         runs_per_test=1,
         loadtest=None,
@@ -2779,24 +2973,17 @@ class TestSuite(unittest.TestSuite):
 
         If there is only one job, it will use the main thread.
 
-        whitelist and blacklist denote tests that have been whitelisted and
-        blacklisted, respectively. These arguments don't belong in TestSuite.
-        Instead, whitelist and blacklist should be handled by the thing that
-        populates the TestSuite with tests. They are present to preserve
-        backwards compatible behavior which reports skipped tests as part
-        of the results.
-
-        keywords denotes key words that will be used to filter which tests
-        to execute. This arguably belongs outside of TestSuite.
+        filtered lists the tests excluded before the run (see
+        ``TestRunner._filtertests``). They are reported as skipped or ignored
+        when the run starts, to preserve backwards compatible behavior which
+        reports them as part of the results.
 
         loop denotes whether to loop over tests forever.
         """
         super().__init__(*args, **kwargs)
 
         self._jobs = jobs
-        self._whitelist = whitelist
-        self._blacklist = blacklist
-        self._keywords = keywords
+        self._filtered = filtered
         self._loop = loop
         self._runs_per_test = runs_per_test
         self._loadtest = loadtest
@@ -2804,9 +2991,12 @@ class TestSuite(unittest.TestSuite):
         self._tail_report = tail_report
 
     def run(self, result):
-        # We have a number of filters that need to be applied. We do this
-        # here instead of inside Test because it makes the running logic for
-        # Test simpler.
+        for test, verdict, reason in self._filtered:
+            if verdict is _FilterVerdict.SKIP:
+                result.addSkip(test, reason)
+            else:
+                result.addIgnore(test, reason)
+
         tests = []
         num_tests = [0]
         for test in self._tests:
@@ -2817,33 +3007,6 @@ class TestSuite(unittest.TestSuite):
                     return self._loadtest(test, num_tests[0])
                 return test
 
-            if not os.path.exists(test.path):
-                result.addSkip(test, "Doesn't exist")
-                continue
-
-            is_whitelisted = self._whitelist and (
-                test.relpath in self._whitelist or test.bname in self._whitelist
-            )
-            if not is_whitelisted:
-                is_blacklisted = self._blacklist and (
-                    test.relpath in self._blacklist
-                    or test.bname in self._blacklist
-                )
-                if is_blacklisted:
-                    result.addSkip(test, 'blacklisted')
-                    continue
-                if self._keywords:
-                    with open(test.path, 'rb') as f:
-                        t = f.read().lower() + test.bname.lower()
-                    ignored = False
-                    for k in self._keywords.lower().split():
-                        if k not in t:
-                            result.addIgnore(test, "doesn't match keyword")
-                            ignored = True
-                            break
-
-                    if ignored:
-                        continue
             for _ in range(self._runs_per_test):
                 tests.append(get())
 
@@ -2870,7 +3033,11 @@ class TestSuite(unittest.TestSuite):
             except KeyboardInterrupt:
                 pass
             except:  # re-raises
-                r = ('!', test, 'run-test raised an error, see traceback')
+                r = (
+                    _TestOutcome.FAILED,
+                    test,
+                    'run-test raised an error, see traceback',
+                )
                 raise
             finally:
                 try:
@@ -3036,7 +3203,13 @@ def get_site_packages_dir(python_exe):
 class TextTestRunner(unittest.TextTestRunner):
     """Custom unittest test runner that uses appropriate settings."""
 
-    def __init__(self, runner, *args, **kwargs):
+    def __init__(
+        self,
+        runner: "TestRunner",
+        *args,
+        progress_total: typing.Optional[int] = None,
+        **kwargs,
+    ) -> None:
         super().__init__(*args, **kwargs)
 
         self._runner = runner
@@ -3044,6 +3217,7 @@ class TextTestRunner(unittest.TextTestRunner):
         self._result = getTestResult()(
             self._runner.options, self.stream, self.descriptions, self.verbosity
         )
+        self._result.progress_total = progress_total
 
     def listtests(self, test):
         test = sorted(test, key=lambda t: t.name)
@@ -3351,6 +3525,8 @@ class TestRunner:
         self._outputdir = None
         self._hgtmp = None
         self._installdir = None
+        # where the MSI given to --hg-msi gets extracted
+        self._msidir = None
         self._bindir = None
         # a place for run-tests.py to generate executable it needs
         self._custom_bin_dir = None
@@ -3523,6 +3699,16 @@ class TestRunner:
             self._python = _bytes2sys(os.path.join(self._bindir, python))
             self._pythondir = get_site_packages_dir(self._python)
 
+            if self.options.msi:
+                # The venv only serves the Python of the tests, hg comes from
+                # the administrative install of the MSI, with the directory
+                # layout of contrib/packaging/wix/mercurial.wxs.
+                self._msidir = os.path.join(self._hgtmp, b"msi")
+                self._bindir = os.path.join(
+                    self._msidir, b"PFiles", b"Mercurial"
+                )
+                self._pythondir = os.path.join(self._bindir, b"lib")
+
         # Force the use of hg.exe instead of relying on MSYS to recognize hg is
         # a python script and feed it to python.exe.  Legacy stdio is force
         # enabled by hg.exe, and this is a more realistic way to launch hg
@@ -3563,7 +3749,8 @@ class TestRunner:
             rhgbindir = os.path.dirname(os.path.realpath(self.options.with_rhg))
             self._hgcommand = os.path.basename(self.options.with_rhg)
 
-        if self.options.pyoxidized:
+        # (the hg.exe of an MSI is found in _bindir, as the other installs)
+        if self.options.pyoxidized and not self.options.msi:
             testdir = os.path.dirname(_sys2bytes(canonpath(sys.argv[0])))
             reporootdir = os.path.dirname(testdir)
             # XXX we should ideally install stuff instead of using the local build
@@ -3581,6 +3768,7 @@ class TestRunner:
             bin_path = b'build/pyoxidizer/%s/release/app/%s' % (triple, exe)
             full_path = os.path.join(reporootdir, bin_path)
             self._hgcommand = full_path
+        if self.options.pyoxidized:
             # Affects hghave.py
             osenvironb[b'PYOXIDIZED_INSTALLED_AS_HG'] = b'1'
         else:
@@ -3799,21 +3987,27 @@ class TestRunner:
                     testdescs = orig
 
             tests = [self._gettest(d, i) for i, d in enumerate(testdescs)]
+            filtered = []
+            # --list-tests lists the selected tests without filtering them
+            if not self.options.list_tests:
+                tests, filtered = self._filtertests(tests)
+            # Count the tests the progress output reports: filtered tests are
+            # reported once, except keyword mismatches that print no dot.
             num_tests = len(tests) * self.options.runs_per_test
+            num_tests += sum(
+                1
+                for _test, verdict, _reason in filtered
+                if verdict is _FilterVerdict.SKIP
+            )
 
             jobs = min(num_tests, self.options.jobs)
 
             failed = False
-            kws = self.options.keywords
-            if kws is not None:
-                kws = kws.encode('utf-8')
 
             suite = TestSuite(
                 self._testdir,
                 jobs=jobs,
-                whitelist=self.options.whitelisted,
-                blacklist=self.options.blacklist,
-                keywords=kws,
+                filtered=filtered,
                 loop=self.options.loop,
                 runs_per_test=self.options.runs_per_test,
                 showchannels=self.options.showchannels,
@@ -3824,9 +4018,16 @@ class TestRunner:
             verbosity = 1
             if self.options.list_tests:
                 verbosity = 0
-            elif self.options.verbose:
+            elif self.options.verbose and self.options.progress_mode == 'dots':
+                # line mode replaces the verbose status of each test
                 verbosity = 2
-            runner = TextTestRunner(self, verbosity=verbosity)
+            # --loop runs the tests over and over: there is no total
+            progress_total = None if self.options.loop else num_tests
+            runner = TextTestRunner(
+                self,
+                verbosity=verbosity,
+                progress_total=progress_total,
+            )
 
             osenvironb.pop(b'PYOXIDIZED_IN_MEMORY_RSRC', None)
             osenvironb.pop(b'PYOXIDIZED_FILESYSTEM_RSRC', None)
@@ -3840,7 +4041,10 @@ class TestRunner:
                     self._installhg()
                     self._check_hg("Testing")
                 elif self.options.pyoxidized:
-                    self._build_pyoxidized()
+                    if self.options.msi:
+                        self._set_pyoxidized_resources_env()
+                    else:
+                        self._build_pyoxidized()
                 self._use_correct_mercurial()
                 install_end_time = time.monotonic()
                 if self._installdir:
@@ -3868,6 +4072,58 @@ class TestRunner:
 
         if failed:
             return 1
+
+    def _filtertests(
+        self,
+        tests: typing.List[Test],
+    ) -> typing.Tuple[typing.List[Test], typing.List[_FilteredTestT]]:
+        """Split tests between the ones to run and the ones filtered out.
+
+        A test is filtered out when its file does not exist, when it matches
+        the --exclude patterns, when it is blacklisted, or when it does not
+        match the keywords. Whitelisted tests escape the last two filters.
+        """
+        exclude = self.options.exclude
+        whitelist = self.options.whitelisted
+        blacklist = self.options.blacklist
+        keywords = self.options.keywords
+        if keywords is not None:
+            keywords = keywords.encode('utf-8')
+
+        kept = []
+        filtered = []
+        for test in tests:
+            if not os.path.exists(test.path):
+                filtered.append((test, _FilterVerdict.SKIP, "Doesn't exist"))
+                continue
+
+            if exclude is not None and (
+                exclude(test.relpath) or exclude(test.bname)
+            ):
+                filtered.append((test, _FilterVerdict.SKIP, 'excluded'))
+                continue
+
+            is_whitelisted = whitelist and (
+                test.relpath in whitelist or test.bname in whitelist
+            )
+            if not is_whitelisted:
+                is_blacklisted = blacklist and (
+                    test.relpath in blacklist or test.bname in blacklist
+                )
+                if is_blacklisted:
+                    filtered.append((test, _FilterVerdict.SKIP, 'blacklisted'))
+                    continue
+                if keywords:
+                    with open(test.path, 'rb') as f:
+                        content = f.read().lower() + test.bname.lower()
+                    words = keywords.lower().split()
+                    if any(word not in content for word in words):
+                        verdict = _FilterVerdict.IGNORE
+                        reason = "doesn't match keyword"
+                        filtered.append((test, verdict, reason))
+                        continue
+            kept.append(test)
+        return kept, filtered
 
     def _geterrpath(self, test):
         # test['path'] is a relative path
@@ -4146,6 +4402,9 @@ class TestRunner:
         This will also configure hg with the appropriate testing settings.
         """
         vlog("# Performing temporary installation of HG")
+        if self.options.msi:
+            self._install_hg_msi()
+            return
         install_env = original_env.copy()
 
         # `setuptools-scm` calls hg multiple times, which can be extremely slow
@@ -4232,6 +4491,44 @@ class TestRunner:
         """Use a random Python hash seed all the time. We do the randomness
         ourselves to know what seed is used"""
         os.environ.setdefault('PYTHONHASHSEED', str(random.getrandbits(32)))
+
+    def _install_hg_msi(self):
+        """Extract the MSI given to --hg-msi into the test environment
+
+        An administrative install only unpacks the files, without registering
+        anything on the system, so it does not need administrator rights.
+        """
+        assert self._msidir is not None
+        logpath = os.path.join(self._hgtmp, b"install-msi.log")
+        cmd = 'msiexec /a "%s" /qn /l*v "%s" TARGETDIR="%s"'
+        cmd %= (self.options.msi, _bytes2sys(logpath), _bytes2sys(self._msidir))
+        vlog("# Running", cmd)
+        r = subprocess.call(cmd)
+        if r != 0:
+            msg = 'fatal: msiexec failed with code %d, see %s\n'
+            msg %= (r, _bytes2sys(logpath))
+            sys.stderr.write(colorize(msg, "red", self.options.color))
+            sys.exit(1)
+        if not os.path.isfile(self._real_hg):
+            msg = 'fatal: the MSI did not provide %s\n'
+            msg %= _bytes2sys(self._real_hg)
+            sys.stderr.write(colorize(msg, "red", self.options.color))
+            sys.exit(1)
+        if not self.options.verbose:
+            try:
+                os.remove(logpath)
+            except FileNotFoundError:
+                pass
+
+        # Let the Python of the tests import the modules shipped in the MSI.
+        venv_site_packages = get_site_packages_dir(self._python)
+        pth = os.path.join(venv_site_packages, b'hg-msi.pth')
+        with open(pth, 'wb') as f:
+            f.write(self._pythondir + b'\n')
+        # As for the other installs: away from the `mercurial` package of the
+        # source root, that `python -c` would import from the current
+        # directory.
+        os.chdir(self._testdir)
 
     def _check_hg(self, verb):
         """Ensure that the 'mercurial' package imported by python is
@@ -4416,6 +4713,10 @@ class TestRunner:
             sys.stdout.buffer.write(out)
             sys.exit(1)
 
+        self._set_pyoxidized_resources_env()
+
+    def _set_pyoxidized_resources_env(self):
+        """tell hghave where the pyoxidized hg loads its Python resources from"""
         cmd = _bytes2sys(b"%s debuginstall -Tjson" % self._hgcommand)
         p = subprocess.Popen(
             cmd,

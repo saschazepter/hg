@@ -7,6 +7,7 @@
 
 # no-check-code because Python 3 native.
 
+import csv
 import json
 import os
 import pathlib
@@ -17,6 +18,34 @@ from .pyoxidizer import (
     build_docs_html,
     run_pyoxidizer,
 )
+from .util import (
+    compute_scm_version,
+    normalize_windows_version,
+)
+
+
+def rename_dist_info_without_plus(lib_dir: pathlib.Path):
+    """Replace the `+` in the name of the `.dist-info` of the Mercurial package
+
+    ``mercurial-7.2.4.post1.dev12+h1234abcd.dist-info`` becomes
+    ``mercurial-7.2.4.post1.dev12_h1234abcd.dist-info``, with the paths in its
+    ``RECORD`` to match. Its ``METADATA`` keeps the full version, which is
+    where ``importlib.metadata`` reads it from.
+    """
+    for old_dir in lib_dir.glob('mercurial-*+*.dist-info'):
+        new_dir = old_dir.with_name(old_dir.name.replace('+', '_'))
+        old_dir.rename(new_dir)
+
+        record = new_dir / 'RECORD'
+        with record.open(newline='', encoding='utf-8') as fh:
+            rows = list(csv.reader(fh))
+        old_prefix = old_dir.name + '/'
+        new_prefix = new_dir.name + '/'
+        for row in rows:
+            if row[0].startswith(old_prefix):
+                row[0] = new_prefix + row[0][len(old_prefix) :]
+        with record.open('w', newline='', encoding='utf-8') as fh:
+            csv.writer(fh, lineterminator='\n').writerows(rows)
 
 
 def build_installer_pyoxidizer(
@@ -44,8 +73,11 @@ def build_installer_pyoxidizer(
     if msi_name:
         build_vars["MSI_NAME"] = msi_name
 
-    if version:
-        build_vars["VERSION"] = version
+    if version is None:
+        version = compute_scm_version(source_dir)
+    build_vars["VERSION"] = version
+    # The MSI format only accepts numeric product versions.
+    build_vars["PRODUCT_VERSION"] = normalize_windows_version(version)
 
     if extra_features:
         build_vars["EXTRA_MSI_FEATURES"] = ";".join(extra_features)
@@ -68,11 +100,23 @@ def build_installer_pyoxidizer(
             "support for extra .wxs files has been temporarily dropped"
         )
 
+    # The name of the `.dist-info` directory of the Mercurial package ends up
+    # in WiX identifiers, which cannot contain a `+`: build the install layout
+    # first, rename that directory, then build the MSI from the result.
     out_dir = run_pyoxidizer(
         source_dir,
         build_dir,
         target_triple,
         build_vars=build_vars,
+    )
+    app_dir = out_dir / "app"
+    rename_dist_info_without_plus(app_dir / "lib")
+
+    run_pyoxidizer(
+        source_dir,
+        build_dir,
+        target_triple,
+        build_vars=dict(build_vars, APP_DIR=app_dir.as_posix()),
         target="msi",
     )
 

@@ -13,6 +13,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import zipfile
 
 
@@ -77,39 +78,55 @@ def normalize_windows_version(version):
     """Normalize Mercurial version string so WiX/Inno accepts it.
 
     Version strings have to be numeric ``A.B.C[.D]`` to conform with MSI's
-    requirements.
+    requirements, and each component is an unsigned integer.
 
-    We normalize RC version or the commit count to a 4th version component.
-    We store this in the 4th component because ``A.B.C`` releases do occur
-    and we want an e.g. ``5.3rc0`` version to be semantically less than a
-    ``5.3.1rc2`` version. This requires always reserving the 3rd version
-    component for the point release and the ``X.YrcN`` release is always
-    point release 0.
+    A release candidate ``X.YrcN`` becomes ``X.(Y-1).(90+N)``, so that it
+    sorts before the ``X.Y`` release: ``7.3rc1`` is ``7.2.91.0``. The 4th
+    version component is the commit count of the ``+`` suffix, when there is
+    one.
 
-    In the case of an RC and presence of ``+`` suffix data, we can't use both
-    because the version format is limited to 4 components. We choose to use
-    RC and throw away the commit count in the suffix. This means we could
-    produce multiple installers with the same normalized version string.
+    Release candidates of point releases (``X.Y.ZrcN``) are not supported.
 
     >>> normalize_windows_version("5.3")
     '5.3.0'
 
     >>> normalize_windows_version("5.3rc0")
-    '5.3.0.0'
+    '5.2.90.0'
 
     >>> normalize_windows_version("5.3rc1")
-    '5.3.0.1'
+    '5.2.91.0'
 
     >>> normalize_windows_version("5.3rc1+hg2.abcdef")
-    '5.3.0.1'
+    '5.2.91.2'
 
     >>> normalize_windows_version("5.3+hg2.abcdef")
     '5.3.0.2'
+
+    >>> normalize_windows_version("7.0rc0")
+    '6.9.90.0'
+
+    >>> normalize_windows_version("7.2.4.post1.dev12+h1234abcd")
+    '7.2.4.12'
+
+    >>> normalize_windows_version("7.3rc0.post1.dev3+h1234abcd.d20261126")
+    '7.2.90.3'
+
+    >>> normalize_windows_version("5.3.1rc2")
+    Traceback (most recent call last):
+    ...
+    ValueError: release candidate of a point release: 5.3.1rc2
     """
+    requested_version = version
     if '+' in version:
         version, extra = version.split('+', 1)
     else:
         extra = None
+
+    # 7.2.4.post1.dev12+h1234abcd, from setuptools-scm, goes as 7.2.4+hg12
+    scm_match = re.fullmatch(r'(.+)\.post\d+\.dev(\d+)', version)
+    if scm_match is not None:
+        version = scm_match.group(1)
+        extra = 'hg%s' % scm_match.group(2)
 
     # 4.9rc0
     if version[:-1].endswith('rc'):
@@ -118,17 +135,30 @@ def normalize_windows_version(version):
     else:
         rc = None
 
+    if extra:
+        # hg<commit count>.<hash>+<date>
+        count = int(extra.split('.')[0][2:])
+    else:
+        count = None
+
     # Ensure we have at least X.Y version components.
     versions = [int(v) for v in version.split('.')]
     while len(versions) < 3:
         versions.append(0)
 
-    if len(versions) < 4:
-        if rc is not None:
-            versions.append(rc)
-        elif extra:
-            # hg<commit count>.<hash>+<date>
-            versions.append(int(extra.split('.')[0][2:]))
+    if rc is not None:
+        major, minor, point = versions[0:3]
+        if point != 0:
+            raise ValueError(
+                'release candidate of a point release: %s' % requested_version
+            )
+        if minor == 0:
+            # 7.0rc1 goes as 6.9.91.
+            # The second number always stop at 9 in Mercurial.
+            major, minor = major - 1, 10
+        versions = [major, minor - 1, 90 + rc, 0 if count is None else count]
+    elif len(versions) < 4 and count is not None:
+        versions.append(count)
 
     return '.'.join('%d' % x for x in versions[0:4])
 
@@ -177,14 +207,17 @@ def process_install_rules(
             print('copying %s to %s' % (full_source_path, full_dest_path))
 
 
-def read_version_py(source_dir):
-    """Read the mercurial/__version__.py file to resolve the version string."""
-    p = source_dir / 'mercurial' / '__version__.py'
+def compute_scm_version(source_dir: pathlib.Path) -> str:
+    """Compute the version string of the source with setuptools-scm.
 
-    with p.open('r', encoding='utf-8') as fh:
-        m = re.search("version = '([^']+)'", fh.read(), re.MULTILINE)
-
-        if not m:
-            raise Exception('could not parse %s' % p)
-
-        return m.group(1)
+    This works before anything was built.  It uses the configuration of
+    ``pyproject.toml``, like the build does, and the setuptools-scm of the
+    packaging requirements.
+    """
+    process = subprocess.run(
+        [sys.executable, '-m', 'setuptools_scm'],
+        cwd=str(source_dir),
+        check=True,
+        stdout=subprocess.PIPE,
+    )
+    return process.stdout.decode('ascii').strip()
