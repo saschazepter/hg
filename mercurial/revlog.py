@@ -3704,11 +3704,13 @@ class revlog:
             sidedata_offset,
         )
 
+        # the full text may have been built while searching for a delta
         if alwayscache and revinfo.btext is None:
-            rawtext = deltacomputer.buildtext(revinfo)
+            deltacomputer.buildtext(revinfo)
 
-        if type(rawtext) is bytes:  # only accept immutable objects
-            self._inner.cache_revision_text(curr, rawtext, False)
+        if type(revinfo.btext) is bytes:  # only accept immutable objects
+            validated = revinfo.btext_validated
+            self._inner.cache_revision_text(curr, revinfo.btext, validated)
         self._chainbasecache[curr] = deltainfo.chainbase
         self._inner.seen_file_size(textlen)
         if deltainfo.u_data is not None:
@@ -3824,6 +3826,7 @@ class revlog:
                     self,
                     write_debug=write_debug,
                     debug_info=debug_info,
+                    external_incoming=True,
                 )
                 # loop through our set of deltas
                 for data in deltas:
