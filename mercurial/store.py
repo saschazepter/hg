@@ -1113,6 +1113,7 @@ class basicstore:
 
     def filelog_radix_for_reading(self, filename: bytes):
         """Return the radix for reading an existing filelog."""
+        self.vfs.audit(filename)
         return b'/'.join((b'data', filename))
 
     def filelog_radix_for_writing(self, filename: bytes, tr: TransactionT):
