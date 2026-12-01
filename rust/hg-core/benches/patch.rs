@@ -700,4 +700,135 @@ mod delta_folding {
 
         bench_plain(bencher, generators);
     }
+
+    /// N deltas of small random bursts, and a large one rewriting the whole
+    /// file, at different positions in the delta chain
+    ///
+    /// Goal: measuring precisely how the folding algorithm leverages deltas
+    /// shadowing the rest of the chain. The higher the large delta, the faster
+    /// this benchmark is expected to be.
+    ///
+    /// The small bursts also lead to fragmentation of the larger edit, but
+    /// technically leads to storing it in one big leaf in the case of
+    /// edit-tree.
+    #[divan::bench(
+        args = itertools::iproduct!(
+            // delta count
+            [100],
+            // position of the large edit
+            [1, 25, 50, 75, 100],
+            // rng seeds
+            [4, 7]
+        ).collect::<Vec<(usize, usize, u64)>>()
+    )]
+    fn bench_random_edits_with_one_large(
+        bencher: divan::Bencher,
+        params: (usize, usize, u64),
+    ) {
+        let (delta_count, large_edit_pos, seed) = params;
+        let end = 100000000;
+
+        // WARNING: this is not reproducible across different machines
+        let mut seeds_rng = StdRng::seed_from_u64(seed);
+        let seeds_range = Uniform::new_inclusive(0, u64::MAX).unwrap();
+
+        let seeds: Vec<u64> = (0..delta_count)
+            .map(|_| seeds_range.sample(&mut seeds_rng))
+            .collect();
+
+        let generators: Vec<DeltaGenerator> = (0..delta_count)
+            .map(|idx| {
+                let is_large = idx == (large_edit_pos - 1);
+                let seed = seeds[idx];
+
+                if is_large {
+                    DeltaGenerator::SingleEdit {
+                        start: 0,
+                        end,
+                        final_length: end,
+                    }
+                } else {
+                    DeltaGenerator::RandomlySpaced {
+                        seed,
+                        min_spacing: 0,
+                        max_spacing: 100,
+                        min_length: 1,
+                        max_length: 500,
+                        min_data_length: 1,
+                        max_data_length: 500,
+                        min_start_pos: 0,
+                        max_start_pos: end as u32,
+                        min_edit_count: 10,
+                        max_edit_count: 40,
+                        fixed_length_mode: true,
+                    }
+                }
+            })
+            .collect();
+
+        bench_plain(bencher, generators);
+    }
+
+    /// Similar to [`bench_random_edits_with_one_large`], but with bursts
+    /// containing more and larger edits.
+    ///
+    /// Goal: testing if number and length of edits have an impact on this
+    /// benchmark.
+    #[divan::bench(
+        args = itertools::iproduct!(
+            // delta count
+            [100],
+            // position of the large edit
+            [1, 25, 50, 75, 100],
+            // rng seeds
+            [4, 7]
+        ).collect::<Vec<(usize, usize, u64)>>()
+    )]
+    fn bench_random_numerous_and_long_edits_with_one_large(
+        bencher: divan::Bencher,
+        params: (usize, usize, u64),
+    ) {
+        let (delta_count, large_edit_pos, seed) = params;
+        let end = 100000000;
+
+        // WARNING: this is not reproducible across different machines
+        let mut seeds_rng = StdRng::seed_from_u64(seed);
+        let seeds_range = Uniform::new_inclusive(0, u64::MAX).unwrap();
+
+        let seeds: Vec<u64> = (0..delta_count)
+            .map(|_| seeds_range.sample(&mut seeds_rng))
+            .collect();
+
+        let generators: Vec<DeltaGenerator> = (0..delta_count)
+            .map(|idx| {
+                let is_large = idx == (large_edit_pos - 1);
+                let seed = seeds[idx];
+
+                if is_large {
+                    DeltaGenerator::SingleEdit {
+                        start: 0,
+                        end,
+                        final_length: end,
+                    }
+                } else {
+                    DeltaGenerator::RandomlySpaced {
+                        seed,
+                        min_spacing: 0,
+                        max_spacing: 1000,
+                        min_length: 1000,
+                        max_length: 3000,
+                        min_data_length: 1000,
+                        max_data_length: 3000,
+                        min_start_pos: 0,
+                        max_start_pos: end as u32,
+                        min_edit_count: 10,
+                        max_edit_count: 150,
+                        fixed_length_mode: true,
+                    }
+                }
+            })
+            .collect();
+
+        bench_plain(bencher, generators);
+    }
 }
