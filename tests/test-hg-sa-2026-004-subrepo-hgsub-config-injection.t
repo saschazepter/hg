@@ -419,16 +419,13 @@ of HG-SA-2026-004, but only with a local path, so with limited effect.
   $ evil_source="`printf 'celeste\n[ui]\nusername = rataxes'`"
   $ hg init "$evil_source"
   $ hg clone "$evil_source" pom
-  updating to branch default (known-bad-output !)
-  0 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
-  abort: path contains a line break: '$TESTTMP/celeste\n[ui]\nusername = rataxes' (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: path contains a line break: '$TESTTMP/celeste\n[ui]\nusername = rataxes'
+  [255]
 
 Did we inject configuration? (after clone)
 
   $ hg -R pom config ui.username
-  rataxes (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
 
 #endif
 

@@ -476,6 +476,7 @@ def clone(
             u = urlutil.url(abspath)
             u.passwd = None
             defaulturl = bytes(u)
+            urlutil.check_safe_for_config(defaulturl)
             content = util.tonativeeol(
                 template % defaulturl
             ) + destrepo.vfs.tryread(b'hgrc')
