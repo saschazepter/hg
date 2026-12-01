@@ -6,7 +6,8 @@ This test check various attack vector to exploit a repository with malicious
 changesets storing content for `.hg/hgrc`.
 
 While the data-schema cannot prevent the crafting of such malicious changesets,
-Mercurial should prevent their exploitation.
+Mercurial should prevent their exploitation. In addition we should detect such
+malicious changesets early and prevent their propagation.
 
 The `hg archive` code provides an attack vector for this (HG-SA-2026-001)
 
@@ -331,3 +332,24 @@ Attack with the evil archive again
   abort: repository evil-archive-2 not found
   [255]
 
+
+Attack over the wire
+====================
+
+Create a repository in the target format
+
+  $ hg init --config-file $TESTDIR/bundles/rc-variants/$FORMAT.rc target-repo
+  $ cp $TESTDIR/bundles/rc-variants/$FORMAT.rc target-repo/.hg/hgrc
+
+Pull the base change in it
+
+  $ hg -R target-repo unbundle $TESTDIR/bundles/base-bundle.hg --quiet
+  $ hg -R target-repo log -T '{rev}\n'
+  0
+
+Pulling the evil change should fails
+
+  $ hg -R target-repo unbundle $TESTDIR/bundles/evil-bundle.hg --quiet
+  $ hg -R target-repo log -T '{rev}\n'
+  1 (known-bad-output !)
+  0
