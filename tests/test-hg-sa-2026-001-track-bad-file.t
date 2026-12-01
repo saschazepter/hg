@@ -85,93 +85,27 @@ Showing a patch with `hg export`
   # Parent  344da15682401ec8b8604612e15bafe88ceb4fa4
   evil
   
-  diff --git a/.hg/hgrc b/.hg/hgrc (known-bad-output !)
-  new file mode 100644 (known-bad-output !)
-  --- /dev/null (known-bad-output !)
-  +++ b/.hg/hgrc (known-bad-output !)
-  @@ -0,0 +1,2 @@ (known-bad-output !)
-  +[hooks] (known-bad-output !)
-  +pre-identify = ./hook.sh (known-bad-output !)
-  diff --git a/hook.sh b/hook.sh
-  new file mode 100755
-  --- /dev/null
-  +++ b/hook.sh
-  @@ -0,0 +1,2 @@
-  +#!/bin/sh
-  +echo you have been pwned
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 Showing a diff with `hg diff`
 
   $ hg diff --change 1
-  diff --git a/.hg/hgrc b/.hg/hgrc (known-bad-output !)
-  new file mode 100644 (known-bad-output !)
-  --- /dev/null (known-bad-output !)
-  +++ b/.hg/hgrc (known-bad-output !)
-  @@ -0,0 +1,2 @@ (known-bad-output !)
-  +[hooks] (known-bad-output !)
-  +pre-identify = ./hook.sh (known-bad-output !)
-  diff --git a/hook.sh b/hook.sh
-  new file mode 100755
-  --- /dev/null
-  +++ b/hook.sh
-  @@ -0,0 +1,2 @@
-  +#!/bin/sh
-  +echo you have been pwned
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
   $ hg diff --from 0 --to 1
-  diff --git a/.hg/hgrc b/.hg/hgrc (known-bad-output !)
-  new file mode 100644 (known-bad-output !)
-  --- /dev/null (known-bad-output !)
-  +++ b/.hg/hgrc (known-bad-output !)
-  @@ -0,0 +1,2 @@ (known-bad-output !)
-  +[hooks] (known-bad-output !)
-  +pre-identify = ./hook.sh (known-bad-output !)
-  diff --git a/hook.sh b/hook.sh
-  new file mode 100755
-  --- /dev/null
-  +++ b/hook.sh
-  @@ -0,0 +1,2 @@
-  +#!/bin/sh
-  +echo you have been pwned
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
   $ hg diff --from 1 --to 0
-  diff --git a/.hg/hgrc b/.hg/hgrc (known-bad-output !)
-  deleted file mode 100644 (known-bad-output !)
-  --- a/.hg/hgrc (known-bad-output !)
-  +++ /dev/null (known-bad-output !)
-  @@ -1,2 +0,0 @@ (known-bad-output !)
-  -[hooks] (known-bad-output !)
-  -pre-identify = ./hook.sh (known-bad-output !)
-  diff --git a/hook.sh b/hook.sh
-  deleted file mode 100755
-  --- a/hook.sh
-  +++ /dev/null
-  @@ -1,2 +0,0 @@
-  -#!/bin/sh
-  -echo you have been pwned
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 
   $ hg diff --from null --to 1
-  diff --git a/.hg/hgrc b/.hg/hgrc (known-bad-output !)
-  new file mode 100644 (known-bad-output !)
-  --- /dev/null (known-bad-output !)
-  +++ b/.hg/hgrc (known-bad-output !)
-  @@ -0,0 +1,2 @@ (known-bad-output !)
-  +[hooks] (known-bad-output !)
-  +pre-identify = ./hook.sh (known-bad-output !)
-  diff --git a/README b/README
-  new file mode 100644
-  --- /dev/null
-  +++ b/README
-  @@ -0,0 +1,1 @@
-  +hello
-  diff --git a/hook.sh b/hook.sh
-  new file mode 100755
-  --- /dev/null
-  +++ b/hook.sh
-  @@ -0,0 +1,2 @@
-  +#!/bin/sh
-  +echo you have been pwned
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 
 Applying the patch with mercurial should fail
@@ -179,8 +113,9 @@ Applying the patch with mercurial should fail
   $ hg up 0
   1 files updated, 0 files merged, 0 files removed, 0 files unresolved
   $ hg export 1 | hg import - --no-commit
-  applying patch from stdin
   abort: path contains illegal component: .hg/hgrc
+  applying patch from stdin
+  abort: stdin: no diffs found
   [10]
   $ hg identify
   344da1568240
@@ -192,10 +127,11 @@ Applying the patch with another tool
 
   $ mv .hg/hgrc .hg/hgrc-bck
   $ hg export 1 | patch -p 1
-  patching file .hg/hgrc (known-bad-output !)
-  patching file hook.sh
+  abort: path contains illegal component: .hg/hgrc
+  patch: **** Only garbage was found in the patch input. (no-osx !)
+    I can't seem to find a patch in there anywhere. (osx !)
+  [2]
   $ hg identify
-  you have been pwned (known-bad-output !)
   344da1568240
   $ hg revert --all
   $ hg purge --all --no-confirm
@@ -213,16 +149,14 @@ and exploit might come from any angle.
   $ hg up null
   0 files updated, 0 files merged, 1 files removed, 0 files unresolved
   $ hg cat -o '../evil-cat/%p' --rev 1 . "glob:"".*/**"
+  abort: path contains illegal component: .hg/hgrc
+  [10]
   $ f --recurse ../evil-cat/.hg/
   ../evil-cat/.hg/: directory with 1 files (known-bad-output !)
   ../evil-cat/.hg/hgrc: (known-bad-output !)
   $ cat ../evil-cat/.hg/hgrc
-  [hooks] (known-bad-output !)
-  pre-identify = ./hook.sh (known-bad-output !)
   $ hg -R ../evil-cat identify
-  /bin/sh: 1: ./hook.sh: $EACCES$ (known-bad-output !)
-  abort: pre-identify hook exited with status 126 (known-bad-output !)
-  [40]
+  000000000000 tip
 
 Using cat to access the content. Script relying on `hg status` and `hg cat` to
 write file, might export harmful content.
@@ -242,11 +176,11 @@ write file, might export harmful content.
   [10]
 
   $ hg cat --rev 1 "glob:**/hgrc"
-  [hooks] (known-bad-output !)
-  pre-identify = ./hook.sh (known-bad-output !)
+  abort: path contains illegal component: .hg/hgrc
+  [10]
   $ hg cat --rev 1 "glob:?hg/hgrc"
-  [hooks] (known-bad-output !)
-  pre-identify = ./hook.sh (known-bad-output !)
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 
 Try attack within the working copy with update
@@ -263,9 +197,8 @@ attack through update while another hgrc exist
   000000000000
 #else
   $ hg update 1
-  .hg/hgrc: untracked file differs
-  abort: untracked files in working directory differ from files in requested revision
-  [20]
+  abort: path contains illegal component: .hg/hgrc
+  [10]
   $ hg identify
   000000000000
 #endif
@@ -274,7 +207,6 @@ attack through revert while another hgrc exist
 
   $ hg up null --quiet --clean
   $ hg revert --all --rev 1
-  adding .hg/hgrc
   abort: path contains illegal component: .hg/hgrc
   [10]
 
@@ -306,15 +238,18 @@ Try attack through an exported archive
 create an evil archive
 
   $ hg archive -t tar -r 1 ../evil-archive.tar
+  abort: path contains illegal component: .hg/hgrc
+  [10]
   $ cd ..
   $ test -f evil-archive.tar && tar xf evil-archive.tar
+  [1]
 
 
 Attack with the evil archive
 
   $ hg -R evil-archive identify
-  you have been pwned
-  000000000000 tip
+  abort: repository evil-archive not found
+  [255]
 
 
 create file directly through archive
@@ -323,8 +258,7 @@ create file directly through archive
   abort: path contains illegal component: .hg/hgrc
   [10]
   $ f --recurse evil-archive-2
-  evil-archive-2: directory with 1 files
-  evil-archive-2/.hg_archival.txt:
+  evil-archive-2: file not found
 
 Attack with the evil archive again
 
@@ -359,6 +293,8 @@ Bundling the evil changeset out
 
   $ hg -R evil-repo bundle --all out-bundle.hg
   2 changesets found (known-bad-output !)
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 Streamcloning the evil changeset
 ================================
