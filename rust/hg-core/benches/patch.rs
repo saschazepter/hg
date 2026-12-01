@@ -19,11 +19,7 @@ mod delta_folding {
     /// Describes how to generate one synthetic `Delta`.
     enum DeltaGenerator {
         /// A single edit replacing `[start, end)` with `final_length` bytes.
-        SingleEditDeltaGenerator {
-            start: usize,
-            end: usize,
-            final_length: usize,
-        },
+        SingleEdit { start: usize, end: usize, final_length: usize },
     }
 
     impl DeltaGenerator {
@@ -36,11 +32,7 @@ mod delta_folding {
             P: Edit<'a>,
         {
             match *self {
-                DeltaGenerator::SingleEditDeltaGenerator {
-                    start,
-                    end,
-                    final_length,
-                } => {
+                DeltaGenerator::SingleEdit { start, end, final_length } => {
                     let mut delta = Delta::empty();
                     delta.chunks.push(P::new_rich(
                         0,
@@ -57,10 +49,7 @@ mod delta_folding {
         /// Size of the data pool this generator needs.
         fn max_data_size(&self) -> usize {
             match *self {
-                DeltaGenerator::SingleEditDeltaGenerator {
-                    final_length,
-                    ..
-                } => final_length,
+                DeltaGenerator::SingleEdit { final_length, .. } => final_length,
             }
         }
     }
@@ -113,7 +102,7 @@ mod delta_folding {
         let generators: Vec<DeltaGenerator> = (0..delta_count)
             .map(|idx| {
                 // N deletions of length 4 (6 -> 2)
-                DeltaGenerator::SingleEditDeltaGenerator {
+                DeltaGenerator::SingleEdit {
                     start: idx * 4,
                     end: idx * 4 + 6,
                     final_length: 2,
