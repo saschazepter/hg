@@ -359,3 +359,48 @@ Bundling the evil changeset out
 
   $ hg -R evil-repo bundle --all out-bundle.hg
   2 changesets found (known-bad-output !)
+
+Streamcloning the evil changeset
+================================
+
+Stream cloning from a corrupted repository
+------------------------------------------
+
+  $ hg clone --stream ssh://user@dummy/evil-repo/ streamed-repo --noupdate
+  streaming all changes
+  * files to transfer, * of data (glob)
+  stream-cloned * files / * in * seconds (*/sec) (glob) (known-bad-output !)
+
+Generating a corrupted stream bundle from a corrupted repository (v1 format)
+----------------------------------------------------------------------------
+
+  $ hg --repository evil-repo debugcreatestreamclonebundle evil-stream-v1.hg
+  writing * for * files (glob)
+  bundle requirements: * (glob)
+
+Generating a corrupted stream bundle from a corrupted repository (v2 format)
+----------------------------------------------------------------------------
+
+  $ hg --repository evil-repo bundle --type none-streamv2 --all evil-stream-v2.hg
+
+Applying a corrupted stream bundle v1 format
+--------------------------------------------
+
+  $ hg init --config-file $TESTDIR/bundles/rc-variants/$FORMAT.rc stream-v1-target-repo
+  $ cp $TESTDIR/bundles/rc-variants/$FORMAT.rc stream-v1-target-repo/.hg/hgrc
+  $ hg -R stream-v1-target-repo/ \
+  >     debugapplystreamclonebundle \
+  >     $TESTDIR/bundles/evil-stream-v1-$FORMAT.hg
+  * files to transfer, * of data (glob)
+  stream-cloned * files / * in * seconds (*/sec) (glob) (known-bad-output !)
+
+Applying a corrupted stream bundle v2 format
+--------------------------------------------
+
+  $ hg init --config-file $TESTDIR/bundles/rc-variants/$FORMAT.rc stream-v2-target-repo
+  $ cp $TESTDIR/bundles/rc-variants/$FORMAT.rc stream-v2-target-repo/.hg/hgrc
+  $ hg -R stream-v2-target-repo/ unbundle $TESTDIR/bundles/evil-stream-v2-$FORMAT.hg
+  * files to transfer, * of data (glob)
+  stream-cloned * files / * in * seconds (*/sec) (glob) (known-bad-output !)
+  new changesets 344da1568240:ed1cbacddbb0 (known-bad-output !)
+  (run 'hg update' to get a working copy) (known-bad-output !)
