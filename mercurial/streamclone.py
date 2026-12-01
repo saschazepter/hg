@@ -507,7 +507,6 @@ def consumev1(
 
         total_file_count = 0
         with repo.transaction(b'clone') as tr:
-            fileindex = repo.store.fileindex
             with repo.svfs.backgroundclosing(repo.ui, expectedcount=filecount):
                 for i in range(filecount):
                     # XXX doesn't support '\n' or '\r' in filenames
@@ -534,10 +533,9 @@ def consumev1(
                         )
                     # for backwards compat, name was partially encoded
                     path = store.decodedir(name)
-                    if fileindex is not None:
-                        radix = store.parse_filelog_radix(path)
-                        if radix is not None:
-                            fileindex.add(radix, tr)
+                    radix = store.parse_filelog_radix(path)
+                    if radix is not None:
+                        repo.store.mark_tracked(radix, tr)
                     repo.svfs.register_file(path)
                     with repo.svfs(path, b'w', backgroundclose=True) as ofp:
                         total_file_count += 1
@@ -1548,7 +1546,6 @@ def _v2_parse_files(
     """
     known_dirs = set()  # set of directory that we know to exists
     progress.update(0)
-    fileindex = repo.store.fileindex
     tr = repo.currenttransaction()
     assert tr is not None
     for i in range(file_count):
@@ -1562,10 +1559,10 @@ def _v2_parse_files(
             repo.ui.debug(
                 b'adding [%s] %s (%s)\n' % (src, name, util.bytecount(datalen))
             )
-        if fileindex is not None and src == _srcstore:
+        if src == _srcstore:
             radix = store.parse_filelog_radix(name)
             if radix is not None:
-                fileindex.add(radix, tr)
+                repo.store.mark_tracked(radix, tr)
 
         vfs = vfs_map[src]
         vfs.register_file(name)
@@ -1643,7 +1640,6 @@ def consumev3(repo: RepoT, fp) -> None:
         total_file_count = 0
         with repo.transaction(b'clone') as tr:
             ctxs = (vfs.backgroundclosing(repo.ui) for vfs in vfsmap.values())
-            fileindex = repo.store.fileindex
             with nested(*ctxs):
                 for i in range(entrycount):
                     filecount = util.uvarintdecodestream(fp)
@@ -1659,10 +1655,10 @@ def consumev3(repo: RepoT, fp) -> None:
 
                         name = util.readexactly(fp, namelen)
 
-                        if fileindex is not None and src == _srcstore:
+                        if src == _srcstore:
                             radix = store.parse_filelog_radix(name)
                             if radix is not None:
-                                fileindex.add(radix, tr)
+                                repo.store.mark_tracked(radix, tr)
 
                         if repo.ui.debugflag:
                             msg = b'adding [%s] %s (%s)\n'
@@ -1848,14 +1844,12 @@ def local_copy(src_repo: RepoT, dest_repo: RepoT) -> None:
         src_repo.ui.debug(msg % total_files)
 
         with dest_repo.transaction(b"localclone") as tr:
-            fileindex = dest_repo.store.fileindex
-            if fileindex is not None:
-                for _vfs_key, entry in entries:
-                    if entry.is_filelog:
-                        fileindex.add(
-                            entry.target_id,  # pytype: disable=attribute-error
-                            tr,
-                        )
+            for _vfs_key, entry in entries:
+                if entry.is_filelog:
+                    dest_repo.store.mark_tracked(
+                        entry.target_id,  # pytype: disable=attribute-error
+                        tr,
+                    )
             dest_repo.store.schedule_write(tr)
 
         # clean up transaction file as they do not make sense

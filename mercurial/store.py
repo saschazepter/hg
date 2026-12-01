@@ -1097,6 +1097,15 @@ class basicstore:
     def invalidatecaches(self, clearfilecache: bool):
         pass
 
+    def mark_tracked(self, filename: HgPathT, tr: TransactionT):
+        """record a filepath as tracked
+
+        This is the official way to add a filename to the store fileindex when
+        it exists.
+        """
+        if self.fileindex is not None:
+            self.fileindex.add(filename, tr)
+
     def markremoved(self, fn):
         pass
 

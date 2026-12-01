@@ -149,6 +149,9 @@ class FileIndex(int_file_index.IFileIndex):
                 yield path, FileTokenT(token)
 
     def add(self, path: HgPathT, tr: TransactionT) -> FileTokenT:
+        """add a new path to the fileindex.
+
+        Don't call this method directly, use `store.mark_tracked` instead"""
         if len(path) == 0:
             raise error.ProgrammingError(b"path must be nonempty")
         if self._remove_tokens:
