@@ -359,6 +359,8 @@ def archive(
     total = len(files)
     if total:
         files.sort()
+        for f in files:
+            repo.svfs.audit(f)
         scmutil.prefetchfiles(
             repo, [(ctx.rev(), scmutil.matchfiles(repo, files))]
         )

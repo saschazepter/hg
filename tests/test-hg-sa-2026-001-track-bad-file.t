@@ -306,15 +306,18 @@ Try attack through an exported archive
 create an evil archive
 
   $ hg archive -t tar -r 1 ../evil-archive.tar
+  abort: path contains illegal component: .hg/hgrc
+  [10]
   $ cd ..
   $ test -f evil-archive.tar && tar xf evil-archive.tar
+  [1]
 
 
 Attack with the evil archive
 
   $ hg -R evil-archive identify
-  you have been pwned
-  000000000000 tip
+  abort: repository evil-archive not found
+  [255]
 
 
 create file directly through archive
@@ -323,8 +326,7 @@ create file directly through archive
   abort: path contains illegal component: .hg/hgrc
   [10]
   $ f --recurse evil-archive-2
-  evil-archive-2: directory with 1 files
-  evil-archive-2/.hg_archival.txt:
+  evil-archive-2: file not found
 
 Attack with the evil archive again
 
