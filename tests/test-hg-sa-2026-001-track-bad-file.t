@@ -19,6 +19,8 @@ variant are added.
   $ FORMAT=$TESTCASE
 
   $ cat << EOF >> $HGRCPATH
+  > [diff]
+  > git = yes
   > [storage]
   > all-slow-path = allow
   > EOF
@@ -65,13 +67,146 @@ Status might show the invalid path
   A .hg/hgrc (known-bad-output !)
   A hook.sh
 
+Exposing the path with `hg export`
+----------------------------------
+
+Export might produce a patch affecting the path, if applied by another tool
+than Mercurial, the path would not be checked.
+
+Showing a patch with `hg export`
+
+  $ hg export 1
+  # HG changeset patch
+  # User Bob <bob@example.com>
+  # Date 2 0
+  #      Thu Jan 01 00:00:02 1970 +0000
+  # Node ID ed1cbacddbb058b963a85a919415adefb9dbe6e9
+  # Parent  344da15682401ec8b8604612e15bafe88ceb4fa4
+  evil
+  
+  diff --git a/.hg/hgrc b/.hg/hgrc (known-bad-output !)
+  new file mode 100644 (known-bad-output !)
+  --- /dev/null (known-bad-output !)
+  +++ b/.hg/hgrc (known-bad-output !)
+  @@ -0,0 +1,2 @@ (known-bad-output !)
+  +[hooks] (known-bad-output !)
+  +pre-identify = ./hook.sh (known-bad-output !)
+  diff --git a/hook.sh b/hook.sh
+  new file mode 100755
+  --- /dev/null
+  +++ b/hook.sh
+  @@ -0,0 +1,2 @@
+  +#!/bin/sh
+  +echo you have been pwned
+
+Showing a diff with `hg diff`
+
+  $ hg diff --change 1
+  diff --git a/.hg/hgrc b/.hg/hgrc (known-bad-output !)
+  new file mode 100644 (known-bad-output !)
+  --- /dev/null (known-bad-output !)
+  +++ b/.hg/hgrc (known-bad-output !)
+  @@ -0,0 +1,2 @@ (known-bad-output !)
+  +[hooks] (known-bad-output !)
+  +pre-identify = ./hook.sh (known-bad-output !)
+  diff --git a/hook.sh b/hook.sh
+  new file mode 100755
+  --- /dev/null
+  +++ b/hook.sh
+  @@ -0,0 +1,2 @@
+  +#!/bin/sh
+  +echo you have been pwned
+
+  $ hg diff --from 0 --to 1
+  diff --git a/.hg/hgrc b/.hg/hgrc (known-bad-output !)
+  new file mode 100644 (known-bad-output !)
+  --- /dev/null (known-bad-output !)
+  +++ b/.hg/hgrc (known-bad-output !)
+  @@ -0,0 +1,2 @@ (known-bad-output !)
+  +[hooks] (known-bad-output !)
+  +pre-identify = ./hook.sh (known-bad-output !)
+  diff --git a/hook.sh b/hook.sh
+  new file mode 100755
+  --- /dev/null
+  +++ b/hook.sh
+  @@ -0,0 +1,2 @@
+  +#!/bin/sh
+  +echo you have been pwned
+
+  $ hg diff --from 1 --to 0
+  diff --git a/.hg/hgrc b/.hg/hgrc (known-bad-output !)
+  deleted file mode 100644 (known-bad-output !)
+  --- a/.hg/hgrc (known-bad-output !)
+  +++ /dev/null (known-bad-output !)
+  @@ -1,2 +0,0 @@ (known-bad-output !)
+  -[hooks] (known-bad-output !)
+  -pre-identify = ./hook.sh (known-bad-output !)
+  diff --git a/hook.sh b/hook.sh
+  deleted file mode 100755
+  --- a/hook.sh
+  +++ /dev/null
+  @@ -1,2 +0,0 @@
+  -#!/bin/sh
+  -echo you have been pwned
+
+
+  $ hg diff --from null --to 1
+  diff --git a/.hg/hgrc b/.hg/hgrc (known-bad-output !)
+  new file mode 100644 (known-bad-output !)
+  --- /dev/null (known-bad-output !)
+  +++ b/.hg/hgrc (known-bad-output !)
+  @@ -0,0 +1,2 @@ (known-bad-output !)
+  +[hooks] (known-bad-output !)
+  +pre-identify = ./hook.sh (known-bad-output !)
+  diff --git a/README b/README
+  new file mode 100644
+  --- /dev/null
+  +++ b/README
+  @@ -0,0 +1,1 @@
+  +hello
+  diff --git a/hook.sh b/hook.sh
+  new file mode 100755
+  --- /dev/null
+  +++ b/hook.sh
+  @@ -0,0 +1,2 @@
+  +#!/bin/sh
+  +echo you have been pwned
+
+
+Applying the patch with mercurial should fail
+
+  $ hg up 0
+  1 files updated, 0 files merged, 0 files removed, 0 files unresolved
+  $ hg export 1 | hg import - --no-commit
+  applying patch from stdin
+  abort: path contains illegal component: .hg/hgrc
+  [10]
+  $ hg identify
+  344da1568240
+  $ hg revert --all
+
+Applying the patch with another tool
+
+(move the .hg/hgrc around to avoid patch complaining about it)
+
+  $ mv .hg/hgrc .hg/hgrc-bck
+  $ hg export 1 | patch -p 1
+  patching file .hg/hgrc (known-bad-output !)
+  patching file hook.sh
+  $ hg identify
+  you have been pwned (known-bad-output !)
+  344da1568240
+  $ hg revert --all
+  $ hg purge --all --no-confirm
+  $ mv .hg/hgrc-bck .hg/hgrc
+
 
 Try attack within the working copy with update
 ----------------------------------------------
 
 attack through update while another hgrc exist
 
-
+  $ hg up null --quiet
 #if rust no-storeless
   $ hg update 1
   abort: path '.hg/hgrc' is inside the '.hg' folder
