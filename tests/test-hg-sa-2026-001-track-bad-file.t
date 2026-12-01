@@ -353,3 +353,9 @@ Pulling the evil change should fails
   $ hg -R target-repo log -T '{rev}\n'
   1 (known-bad-output !)
   0
+
+Bundling the evil changeset out
+===============================
+
+  $ hg -R evil-repo bundle --all out-bundle.hg
+  2 changesets found (known-bad-output !)
