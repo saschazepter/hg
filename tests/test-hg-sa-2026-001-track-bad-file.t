@@ -212,16 +212,15 @@ and exploit might come from any angle.
   $ hg up null
   0 files updated, 0 files merged, 1 files removed, 0 files unresolved
   $ hg cat -o '../evil-cat/%p' --rev 1 . "glob:"".*/**"
+  abort: path contains illegal component: .hg/hgrc
+  [10]
   $ f --recurse ../evil-cat/.hg/
-  ../evil-cat/.hg/: directory with 1 files (known-bad-output !)
-  ../evil-cat/.hg/hgrc: (known-bad-output !)
-  $ cat ../evil-cat/.hg/hgrc
-  [hooks] (known-bad-output !)
-  pre-identify = ./hook.sh (known-bad-output !)
+  ../evil-cat/.hg/: file not found
+  $ test -f ../evil-cat/.hg/hgrc
+  [1]
   $ hg -R ../evil-cat identify
-  /bin/sh: 1: ./hook.sh: $EACCES$ (known-bad-output !)
-  abort: pre-identify hook exited with status 126 (known-bad-output !)
-  [40]
+  abort: repository ../evil-cat not found
+  [255]
 
 Using cat to access the content. Script relying on `hg status` and `hg cat` to
 write file, might export harmful content.
@@ -241,11 +240,11 @@ write file, might export harmful content.
   [10]
 
   $ hg cat --rev 1 "glob:**/hgrc"
-  [hooks] (known-bad-output !)
-  pre-identify = ./hook.sh (known-bad-output !)
+  abort: path contains illegal component: .hg/hgrc
+  [10]
   $ hg cat --rev 1 "glob:?hg/hgrc"
-  [hooks] (known-bad-output !)
-  pre-identify = ./hook.sh (known-bad-output !)
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 
 Try attack within the working copy with update
