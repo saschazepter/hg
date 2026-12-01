@@ -350,8 +350,11 @@ Pull the base change in it
 Pulling the evil change should fails
 
   $ hg -R target-repo unbundle $TESTDIR/bundles/evil-bundle.hg --quiet
+  transaction abort!
+  rollback completed
+  abort: path contains illegal component: .hg/hgrc
+  [10]
   $ hg -R target-repo log -T '{rev}\n'
-  1 (known-bad-output !)
   0
 
 Bundling the evil changeset out

@@ -1128,6 +1128,7 @@ class basicstore:
                 b'transaction: %s' % filename
             )
             raise error.ProgrammingError(msg)
+        self.vfs.audit(filename)
         return b'/'.join((b'data', filename))
 
 

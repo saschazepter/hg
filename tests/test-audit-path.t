@@ -84,9 +84,10 @@ tarball for the rest of the test.
   adding changesets
   adding manifests
   adding file changes
-  added 5 changesets with 6 changes to 6 files (+4 heads)
-  new changesets b7da9bf6b037:fc1393d727bc (5 drafts)
-  (run 'hg heads' to see heads, 'hg merge' to merge)
+  transaction abort!
+  rollback completed
+  abort: path contains illegal component: ../test
+  [10]
   $ rm -rf target
 
 (the foretold tarball usage)

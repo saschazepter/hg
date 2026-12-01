@@ -60,6 +60,7 @@ class remotefilelog:
 
     def __init__(self, opener, path, repo):
         self.opener = opener
+        self.opener.audit(path)
         self.filename = path
         self.repo = repo
         self.nodemap = remotefilelognodemap(self.filename, repo.contentstore)
