@@ -2712,6 +2712,7 @@ def cat(ui, repo, ctx, matcher, basefm, fntemplate, prefix, **opts):
     err = 1
 
     def write(path):
+        repo.svfs.audit(path)
         filename = None
         if fntemplate:
             filename = makefilename(
