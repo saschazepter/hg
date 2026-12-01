@@ -404,3 +404,14 @@ Applying a corrupted stream bundle v2 format
   stream-cloned * files / * in * seconds (*/sec) (glob) (known-bad-output !)
   new changesets 344da1568240:ed1cbacddbb0 (known-bad-output !)
   (run 'hg update' to get a working copy) (known-bad-output !)
+
+Local clone
+===========
+
+with the same config
+
+  $ hg clone --config-file $TESTDIR/bundles/rc-variants/$FORMAT.rc evil-repo same-local-clone --noupdate
+
+with a modern config
+
+  $ hg clone evil-repo modern-local-clone --noupdate
