@@ -25,7 +25,6 @@ This can be used instead of tools like:
 
 
 import binascii
-import glob
 import hashlib
 import optparse
 import os
@@ -78,7 +77,9 @@ def visit(opts, filenames, outfile):
                 facts.append(b'size=%d' % len(content))
         elif isdir:
             if opts.recurse or opts.type:
-                dirfiles = glob.glob(f + '/*')
+                # not `glob.glob`: listing hidden files with it needs the
+                # `include_hidden` argument, that only exists since Python 3.11
+                dirfiles = [os.path.join(f, name) for name in os.listdir(f)]
                 facts.append(b'directory with %d files' % len(dirfiles))
         elif opts.type:
             facts.append(b'type unknown')
