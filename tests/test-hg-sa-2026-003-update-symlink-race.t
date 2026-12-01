@@ -181,6 +181,51 @@ No repository configuration should be created:
 
   $ cd ..
 
+Parallel update
+---------------
+
+The two symlinks can be written by different workers. Nothing synchronise them
+yet, so the outcome depends on who goes first:
+
+- `first` is created first: writing `first/hgrc` is properly refused,
+- `first/hgrc` is written first: it lands in a new `first` directory, and the
+creation of the `first` symlink fails,
+- `first/hgrc` is checked first, but written after the creation of `first`: the
+write goes through the symlink and plant the configuration.
+
+Which one happens the most depends of the load of the machine. We accept the
+two first ones here, even if the second one does not give the error we want.
+The last one, the actual vulnerability, does happen from time to time, so this
+part of the test is not stable yet.
+
+  $ cp -R nested-new nested-new-parallel
+  $ cd nested-new-parallel
+
+(The Rust code has its own way to hit these cases, and reports them slightly
+differently, hence the glob. It also crashes from time to time.)
+
+#if rust
+  $ hg update 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes
+  abort: path 'first/*' traverses symbolic link 'first' (glob)
+  [10]
+#else
+  $ hg update 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes
+  abort: path 'first/hgrc' traverses symbolic link 'first' (?)
+  abort: Is a directory: '$TESTTMP/nested-new-parallel/first' (?)
+  [255]
+#endif
+
+No repository configuration should be created:
+
+  $ f --type .hg/hgrc
+  .hg/hgrc: file not found
+
+  $ cd ..
+
 
 Write symlink through symlink, (file overwrite)
 ===============================================
