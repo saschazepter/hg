@@ -368,21 +368,23 @@ Stream cloning from a corrupted repository
 
   $ hg clone --stream ssh://user@dummy/evil-repo/ streamed-repo --noupdate
   streaming all changes
-  * files to transfer, * of data (glob)
-  abort: path contains illegal component: .hg/hgrc
-  [10]
+  remote: abort: path contains illegal component: .hg/hgrc
+  abort: pull failed on remote
+  [100]
 
 Generating a corrupted stream bundle from a corrupted repository (v1 format)
 ----------------------------------------------------------------------------
 
   $ hg --repository evil-repo debugcreatestreamclonebundle evil-stream-v1.hg
-  writing * for * files (glob)
-  bundle requirements: * (glob)
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 Generating a corrupted stream bundle from a corrupted repository (v2 format)
 ----------------------------------------------------------------------------
 
   $ hg --repository evil-repo bundle --type none-streamv2 --all evil-stream-v2.hg
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 Applying a corrupted stream bundle v1 format
 --------------------------------------------
