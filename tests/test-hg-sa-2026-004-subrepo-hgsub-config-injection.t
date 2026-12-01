@@ -74,17 +74,7 @@ First update
 ------------
 
   $ hg update #1
-  cloning subrepo sub from /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned (known-bad-output !)
-  abort: repository /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned not found (known-bad-output !)
-  abort: subrepository path contains a line break: sub (missing-correct-output !)
+  abort: subrepository path contains a line break (in subrepository "sub")
   [255]
 
 Is sub repo here? (after update #1)
@@ -93,8 +83,9 @@ Is sub repo here? (after update #1)
   README
   sub (known-bad-output !)
   $ hg -R sub root
-  abort: repository sub not found
-  [255]
+  $TESTTMP/updated/sub (known-bad-output !)
+  abort: repository sub not found (missing-correct-output !)
+  [255] (missing-correct-output !)
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
   [1]
 
@@ -153,10 +144,8 @@ First cat use
 
   $ hg cat -r tip -- absent-file #1
   absent-file: no such file in rev 9cecc527812f (known-bad-output !)
-  skipping missing subrepository: sub (known-bad-output !)
-  abort: subrepository path contains a line break: sub (missing-correct-output !)
-  [255] (missing-correct-output !)
-  [1]
+  abort: subrepository path contains a line break (in subrepository "sub")
+  [255]
 
 Did the sub repo appeared? (after cat #1)
 
@@ -167,19 +156,12 @@ Did the sub repo appeared? (after cat #1)
   abort: repository sub not found (missing-correct-output !)
   [255] (missing-correct-output !)
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
-  [paths] (known-bad-output !)
-  default = /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
 
 Did we run arbitrary code? (after cat #1)
 
   $ test -f $TESTTMP/pwned && echo "Arbitrary code execution!"
-  Arbitrary code execution! (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
   $ rm -f $TESTTMP/pwned
 
 Second cat use
@@ -201,18 +183,11 @@ Is sub repo here? (after cat #2)
   abort: repository sub not found (missing-correct-output !)
   [255] (missing-correct-output !)
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
-  [paths] (known-bad-output !)
-  default = /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
 
 Did we run arbitrary code? (after cat #2)
   $ test -f $TESTTMP/pwned && echo "Arbitrary code execution!"
-  Arbitrary code execution! (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
   $ rm -f $TESTTMP/pwned
 
   $ cd ..
@@ -278,17 +253,7 @@ First archive run
 -----------------
 
   $ hg archive -S -r tip ../out #1
-  cloning subrepo sub from /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned (known-bad-output !)
-  abort: repository /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned not found (known-bad-output !)
-  abort: subrepository path contains a line break: sub (missing-correct-output !)
+  abort: subrepository path contains a line break (in subrepository "sub")
   [255]
 
 Is sub repo here? (after archive -S #1)
@@ -296,8 +261,9 @@ Is sub repo here? (after archive -S #1)
   $ ls -1
   sub (known-bad-output !)
   $ hg -R sub root
-  abort: repository sub not found
-  [255]
+  $TESTTMP/bare-archive-S/sub (known-bad-output !)
+  abort: repository sub not found (missing-correct-output !)
+  [255] (missing-correct-output !)
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
   [1]
 
@@ -353,24 +319,8 @@ First log use
 -------------
 
   $ hg log -p -r tip -T '{desc}\n' #1
-  add subrepo (known-bad-output !)
-  diff -r 013ee79f985c -r 9cecc527812f .hgsub (known-bad-output !)
-  --- /dev/null	Thu Jan 01 00:00:00 1970 +0000 (known-bad-output !)
-  +++ b/.hgsub	Tue Dec 01 01:53:59 2026 +0100 (known-bad-output !)
-  @@ -0,0 +1,5 @@ (known-bad-output !)
-  +sub = /nonexistent (known-bad-output !)
-  + [extensions] (known-bad-output !)
-  + logtoprocess = (known-bad-output !)
-  + [logtoprocess] (known-bad-output !)
-  + extension = touch $TESTTMP/pwned (known-bad-output !)
-  diff -r 013ee79f985c -r 9cecc527812f .hgsubstate (known-bad-output !)
-  --- /dev/null	Thu Jan 01 00:00:00 1970 +0000 (known-bad-output !)
-  +++ b/.hgsubstate	Tue Dec 01 01:53:59 2026 +0100 (known-bad-output !)
-  @@ -0,0 +1,1 @@ (known-bad-output !)
-  +e9a815d3240a5f63c83a9cb07029582bc8c980c5 sub (known-bad-output !)
-   (known-bad-output !)
-  abort: subrepository path contains a line break: sub (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: subrepository path contains a line break (in subrepository "sub")
+  [255]
 
 Is sub repo here? (after log -p #1)
 
@@ -381,19 +331,12 @@ Is sub repo here? (after log -p #1)
   abort: repository sub not found (missing-correct-output !)
   [255] (missing-correct-output !)
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
-  [paths] (known-bad-output !)
-  default = /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
 
 Did we run arbitrary code? (after log -p #1)
 
   $ test -f $TESTTMP/pwned && echo "Arbitrary code execution!"
-  Arbitrary code execution! (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
   $ rm -f $TESTTMP/pwned
 
 Second log use
@@ -428,19 +371,12 @@ Is sub repo here? (after log -p #2)
   abort: repository sub not found (missing-correct-output !)
   [255] (missing-correct-output !)
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
-  [paths] (known-bad-output !)
-  default = /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
 
 Did we run arbitrary code? (after log -p #2)
 
   $ test -f $TESTTMP/pwned && echo "Arbitrary code execution!"
-  Arbitrary code execution! (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
   $ rm -f $TESTTMP/pwned
 
   $ cd ..
@@ -470,8 +406,8 @@ First diff use
   +++ b/.hgsubstate	Tue Dec 01 01:53:59 2026 +0100 (known-bad-output !)
   @@ -0,0 +1,1 @@ (known-bad-output !)
   +e9a815d3240a5f63c83a9cb07029582bc8c980c5 sub (known-bad-output !)
-  abort: subrepository path contains a line break: sub (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: subrepository path contains a line break (in subrepository "sub")
+  [255]
 
 Is sub repo here? (after diff -c #1)
 
@@ -482,19 +418,12 @@ Is sub repo here? (after diff -c #1)
   abort: repository sub not found (missing-correct-output !)
   [255] (missing-correct-output !)
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
-  [paths] (known-bad-output !)
-  default = /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
 
 Did we run arbitrary code? (after diff -c #1)
 
   $ test -f $TESTTMP/pwned && echo "Arbitrary code execution!"
-  Arbitrary code execution! (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
   $ rm -f $TESTTMP/pwned
 
 Second diff use
@@ -527,19 +456,12 @@ Is sub repo here? (after diff -c #2)
   abort: repository sub not found (missing-correct-output !)
   [255] (missing-correct-output !)
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
-  [paths] (known-bad-output !)
-  default = /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
 
 Did we run arbitrary code? (after diff -c #2)
 
   $ test -f $TESTTMP/pwned && echo "Arbitrary code execution!"
-  Arbitrary code execution! (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
   $ rm -f $TESTTMP/pwned
 
   $ cd ..
