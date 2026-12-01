@@ -75,15 +75,27 @@ Test that hg cat does not do anything wrong the working copy has 'b' as a symlin
 
 unbundle tampered bundle
 
+
+We used to allow such unbundling, but we will no longer do so. We will use a
+tarball for the rest of the test.
+
   $ hg init target
-  $ cd target
-  $ hg unbundle "$TESTDIR/bundles/tampered.hg"
+  $ hg -R target unbundle "$TESTDIR/bundles/tampered.hg"
   adding changesets
   adding manifests
   adding file changes
   added 5 changesets with 6 changes to 6 files (+4 heads)
   new changesets b7da9bf6b037:fc1393d727bc (5 drafts)
   (run 'hg heads' to see heads, 'hg merge' to merge)
+  $ rm -rf target
+
+(the foretold tarball usage)
+
+(read the tarball from stdin: on Windows, `tar` takes the `C:` prefix of an
+absolute path for a remote host)
+
+  $ tar -xf - < "$TESTDIR"/bundles/tampered.tar
+  $ cd target
 
 attack .hg/test
 
