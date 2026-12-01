@@ -291,3 +291,41 @@ The repository configuration should not be replaced:
   # everything is fine
 
   $ cd ..
+
+Parallel update
+---------------
+
+As in the previous case, nothing synchronise the workers writing the two
+symlinks yet, so the outcome depends on who goes first. We accept the same two
+ways to refuse the update.
+
+When the write does go through the symlink, the existing configuration file is
+replaced. This happens from time to time, so this part of the test is not
+stable yet either.
+
+  $ cp -R nested-existing nested-existing-parallel
+  $ cd nested-existing-parallel
+
+#if rust
+  $ hg update 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes
+  abort: path 'first/*' traverses symbolic link 'first' (glob)
+  [10]
+#else
+  $ hg update 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes
+  abort: path 'first/hgrc' traverses symbolic link 'first' (?)
+  abort: Is a directory: '$TESTTMP/nested-existing-parallel/first' (?)
+  [255]
+#endif
+
+The repository configuration should not be replaced:
+
+  $ f --type .hg/hgrc
+  .hg/hgrc: file
+  $ cat .hg/hgrc
+  # everything is fine
+
+  $ cd ..
