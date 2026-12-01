@@ -56,6 +56,15 @@ absolute path for a remote host)
   $ mv evil-repo-* evil-repo
   $ cd evil-repo
 
+Exposing the path with `hg status`
+---------------------------------
+
+Status might show the invalid path
+
+  $ hg status --change 1
+  A .hg/hgrc (known-bad-output !)
+  A hook.sh
+
 
 Try attack within the working copy with update
 ----------------------------------------------
