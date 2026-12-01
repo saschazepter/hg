@@ -6,7 +6,8 @@ This test check various attack vector to exploit a repository with malicious
 changesets storing content for `.hg/hgrc`.
 
 While the data-schema cannot prevent the crafting of such malicious changesets,
-Mercurial should prevent their exploitation.
+Mercurial should prevent their exploitation. In addition we should detect such
+malicious changesets early and prevent their propagation.
 
 The `hg archive` code provides an attack vector for this (HG-SA-2026-001)
 
@@ -304,15 +305,18 @@ Try attack through an exported archive
 create an evil archive
 
   $ hg archive -t tar -r 1 ../evil-archive.tar
+  abort: path contains illegal component: .hg/hgrc
+  [10]
   $ cd ..
   $ test -f evil-archive.tar && tar xf evil-archive.tar
+  [1]
 
 
 Attack with the evil archive
 
   $ hg -R evil-archive identify
-  you have been pwned
-  000000000000 tip
+  abort: repository evil-archive not found
+  [255]
 
 
 create file directly through archive
@@ -321,8 +325,7 @@ create file directly through archive
   abort: path contains illegal component: .hg/hgrc
   [10]
   $ f --recurse evil-archive-2
-  evil-archive-2: directory with 1 files
-  evil-archive-2/.hg_archival.txt:
+  evil-archive-2: file not found
 
 Attack with the evil archive again
 
@@ -330,3 +333,86 @@ Attack with the evil archive again
   abort: repository evil-archive-2 not found
   [255]
 
+
+Attack over the wire
+====================
+
+Create a repository in the target format
+
+  $ hg init --config-file $TESTDIR/bundles/rc-variants/$FORMAT.rc target-repo
+  $ cp $TESTDIR/bundles/rc-variants/$FORMAT.rc target-repo/.hg/hgrc
+
+Pull the base change in it
+
+  $ hg -R target-repo unbundle $TESTDIR/bundles/base-bundle.hg --quiet
+  $ hg -R target-repo log -T '{rev}\n'
+  0
+
+Pulling the evil change should fails
+
+  $ hg -R target-repo unbundle $TESTDIR/bundles/evil-bundle.hg --quiet
+  $ hg -R target-repo log -T '{rev}\n'
+  1 (known-bad-output !)
+  0
+
+Bundling the evil changeset out
+===============================
+
+  $ hg -R evil-repo bundle --all out-bundle.hg
+  2 changesets found (known-bad-output !)
+
+Streamcloning the evil changeset
+================================
+
+Stream cloning from a corrupted repository
+------------------------------------------
+
+  $ hg clone --stream ssh://user@dummy/evil-repo/ streamed-repo --noupdate
+  streaming all changes
+  * files to transfer, * of data (glob)
+  stream-cloned * files / * in * seconds (*/sec) (glob) (known-bad-output !)
+
+Generating a corrupted stream bundle from a corrupted repository (v1 format)
+----------------------------------------------------------------------------
+
+  $ hg --repository evil-repo debugcreatestreamclonebundle evil-stream-v1.hg
+  writing * for * files (glob)
+  bundle requirements: * (glob)
+
+Generating a corrupted stream bundle from a corrupted repository (v2 format)
+----------------------------------------------------------------------------
+
+  $ hg --repository evil-repo bundle --type none-streamv2 --all evil-stream-v2.hg
+
+Applying a corrupted stream bundle v1 format
+--------------------------------------------
+
+  $ hg init --config-file $TESTDIR/bundles/rc-variants/$FORMAT.rc stream-v1-target-repo
+  $ cp $TESTDIR/bundles/rc-variants/$FORMAT.rc stream-v1-target-repo/.hg/hgrc
+  $ hg -R stream-v1-target-repo/ \
+  >     debugapplystreamclonebundle \
+  >     $TESTDIR/bundles/evil-stream-v1-$FORMAT.hg
+  * files to transfer, * of data (glob)
+  stream-cloned * files / * in * seconds (*/sec) (glob) (known-bad-output !)
+
+Applying a corrupted stream bundle v2 format
+--------------------------------------------
+
+  $ hg init --config-file $TESTDIR/bundles/rc-variants/$FORMAT.rc stream-v2-target-repo
+  $ cp $TESTDIR/bundles/rc-variants/$FORMAT.rc stream-v2-target-repo/.hg/hgrc
+  $ hg -R stream-v2-target-repo/ unbundle $TESTDIR/bundles/evil-stream-v2-$FORMAT.hg
+  * files to transfer, * of data (glob)
+  stream-cloned * files / * in * seconds (*/sec) (glob) (known-bad-output !)
+  new changesets 344da1568240:ed1cbacddbb0 (known-bad-output !)
+  (run 'hg update' to get a working copy) (known-bad-output !)
+
+Local clone
+===========
+
+with the same config
+
+  $ hg clone --config-file $TESTDIR/bundles/rc-variants/$FORMAT.rc evil-repo same-local-clone --noupdate
+
+with a modern config
+
+  $ hg clone evil-repo modern-local-clone --noupdate
