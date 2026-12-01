@@ -448,13 +448,10 @@ exploited further)
   >  username = rataxes
   > EOF
   $ hg share --config extensions.share= flore alexandre
-  updating working directory (known-bad-output !)
-  0 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
-  abort: path contains a line break: '/nonexistent\n[ui]\nusername = rataxes' (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: path contains a line break: '/nonexistent\n[ui]\nusername = rataxes'
+  [255]
 
 Did we inject configuration? (after share)
 
   $ hg -R alexandre config ui.username
-  rataxes (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]

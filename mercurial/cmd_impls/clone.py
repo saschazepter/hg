@@ -740,6 +740,7 @@ def post_share(sourcerepo, destrepo, defaultpath=None):
     """
     default = defaultpath or sourcerepo.ui.config(b'paths', b'default')
     if default:
+        urlutil.check_safe_for_config(default)
         template = b'[paths]\ndefault = %s\n'
         destrepo.vfs.write(b'hgrc', util.tonativeeol(template % default))
     if sourcerepo.is_narrow:
