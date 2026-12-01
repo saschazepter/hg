@@ -74,18 +74,16 @@ First update
 ------------
 
   $ hg update #1
-  abort: subrepository path contains a line break (in subrepository "sub")
+  abort: subrepository path contains a line break: sub
   [255]
 
 Is sub repo here? (after update #1)
 
   $ ls -1
   README
-  sub (known-bad-output !)
   $ hg -R sub root
-  $TESTTMP/updated/sub (known-bad-output !)
-  abort: repository sub not found (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: repository sub not found
+  [255]
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
   [1]
 
@@ -99,23 +97,12 @@ Second update
 -------------
 
   $ hg update #2
-  cloning subrepo sub from /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned (known-bad-output !)
-  abort: repository /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned not found (known-bad-output !)
-  abort: subrepository path contains a line break: sub (missing-correct-output !)
+  abort: subrepository path contains a line break: sub
   [255]
 
 Is sub repo here? (after update #2)
   $ ls -1
   README
-  sub (known-bad-output !)
   $ hg -R sub root
   abort: repository sub not found
   [255]
@@ -143,18 +130,15 @@ First cat use
 -------------
 
   $ hg cat -r tip -- absent-file #1
-  absent-file: no such file in rev 9cecc527812f (known-bad-output !)
-  abort: subrepository path contains a line break (in subrepository "sub")
+  abort: subrepository path contains a line break: sub
   [255]
 
 Did the sub repo appeared? (after cat #1)
 
   $ ls -1
-  sub (known-bad-output !)
   $ hg -R sub root
-  $TESTTMP/bare/sub (known-bad-output !)
-  abort: repository sub not found (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: repository sub not found
+  [255]
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
   [1]
 
@@ -168,20 +152,15 @@ Second cat use
 --------------
 
   $ hg cat -r tip -- absent-file #2
-  absent-file: no such file in rev 9cecc527812f (known-bad-output !)
-  skipping missing subrepository: sub (known-bad-output !)
-  abort: subrepository path contains a line break: sub (missing-correct-output !)
-  [255] (missing-correct-output !)
-  [1]
+  abort: subrepository path contains a line break: sub
+  [255]
 
 Is sub repo here? (after cat #2)
 
   $ ls -1
-  sub (known-bad-output !)
   $ hg -R sub root
-  $TESTTMP/bare/sub (known-bad-output !)
-  abort: repository sub not found (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: repository sub not found
+  [255]
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
   [1]
 
@@ -253,17 +232,15 @@ First archive run
 -----------------
 
   $ hg archive -S -r tip ../out #1
-  abort: subrepository path contains a line break (in subrepository "sub")
+  abort: subrepository path contains a line break: sub
   [255]
 
 Is sub repo here? (after archive -S #1)
 
   $ ls -1
-  sub (known-bad-output !)
   $ hg -R sub root
-  $TESTTMP/bare-archive-S/sub (known-bad-output !)
-  abort: repository sub not found (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: repository sub not found
+  [255]
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
   [1]
 
@@ -277,23 +254,12 @@ Second archive run
 ------------------
 
   $ hg archive -S -r tip ../out #2
-  cloning subrepo sub from /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned (known-bad-output !)
-  abort: repository /nonexistent (known-bad-output !)
-  [extensions] (known-bad-output !)
-  logtoprocess = (known-bad-output !)
-  [logtoprocess] (known-bad-output !)
-  extension = touch $TESTTMP/pwned not found (known-bad-output !)
-  abort: subrepository path contains a line break: sub (missing-correct-output !)
+  abort: subrepository path contains a line break: sub
   [255]
 
 Is sub repo here? (after archive -S #2)
 
   $ ls -1
-  sub (known-bad-output !)
   $ hg -R sub root
   abort: repository sub not found
   [255]
@@ -319,17 +285,15 @@ First log use
 -------------
 
   $ hg log -p -r tip -T '{desc}\n' #1
-  abort: subrepository path contains a line break (in subrepository "sub")
+  abort: subrepository path contains a line break: sub
   [255]
 
 Is sub repo here? (after log -p #1)
 
   $ ls -1
-  sub (known-bad-output !)
   $ hg -R sub root
-  $TESTTMP/bare-log-p/sub (known-bad-output !)
-  abort: repository sub not found (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: repository sub not found
+  [255]
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
   [1]
 
@@ -343,33 +307,15 @@ Second log use
 --------------
 
   $ hg log -p -r tip -T '{desc}\n' #2
-  add subrepo (known-bad-output !)
-  diff -r 013ee79f985c -r 9cecc527812f .hgsub (known-bad-output !)
-  --- /dev/null	Thu Jan 01 00:00:00 1970 +0000 (known-bad-output !)
-  +++ b/.hgsub	Tue Dec 01 01:53:59 2026 +0100 (known-bad-output !)
-  @@ -0,0 +1,5 @@ (known-bad-output !)
-  +sub = /nonexistent (known-bad-output !)
-  + [extensions] (known-bad-output !)
-  + logtoprocess = (known-bad-output !)
-  + [logtoprocess] (known-bad-output !)
-  + extension = touch $TESTTMP/pwned (known-bad-output !)
-  diff -r 013ee79f985c -r 9cecc527812f .hgsubstate (known-bad-output !)
-  --- /dev/null	Thu Jan 01 00:00:00 1970 +0000 (known-bad-output !)
-  +++ b/.hgsubstate	Tue Dec 01 01:53:59 2026 +0100 (known-bad-output !)
-  @@ -0,0 +1,1 @@ (known-bad-output !)
-  +e9a815d3240a5f63c83a9cb07029582bc8c980c5 sub (known-bad-output !)
-   (known-bad-output !)
-  abort: subrepository path contains a line break: sub (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: subrepository path contains a line break: sub
+  [255]
 
 Is sub repo here? (after log -p #2)
 
   $ ls -1
-  sub (known-bad-output !)
   $ hg -R sub root
-  $TESTTMP/bare-log-p/sub (known-bad-output !)
-  abort: repository sub not found (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: repository sub not found
+  [255]
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
   [1]
 
@@ -406,17 +352,15 @@ First diff use
   +++ b/.hgsubstate	Tue Dec 01 01:53:59 2026 +0100 (known-bad-output !)
   @@ -0,0 +1,1 @@ (known-bad-output !)
   +e9a815d3240a5f63c83a9cb07029582bc8c980c5 sub (known-bad-output !)
-  abort: subrepository path contains a line break (in subrepository "sub")
+  abort: subrepository path contains a line break: sub
   [255]
 
 Is sub repo here? (after diff -c #1)
 
   $ ls -1
-  sub (known-bad-output !)
   $ hg -R sub root
-  $TESTTMP/bare-diff-c/sub (known-bad-output !)
-  abort: repository sub not found (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: repository sub not found
+  [255]
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
   [1]
 
@@ -444,17 +388,15 @@ Second diff use
   +++ b/.hgsubstate	Tue Dec 01 01:53:59 2026 +0100 (known-bad-output !)
   @@ -0,0 +1,1 @@ (known-bad-output !)
   +e9a815d3240a5f63c83a9cb07029582bc8c980c5 sub (known-bad-output !)
-  abort: subrepository path contains a line break: sub (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: subrepository path contains a line break: sub
+  [255]
 
 Is sub repo here? (after diff -c #2)
 
   $ ls -1
-  sub (known-bad-output !)
   $ hg -R sub root
-  $TESTTMP/bare-diff-c/sub (known-bad-output !)
-  abort: repository sub not found (missing-correct-output !)
-  [255] (missing-correct-output !)
+  abort: repository sub not found
+  [255]
   $ test -f sub/.hg/hgrc && cat sub/.hg/hgrc
   [1]
 
