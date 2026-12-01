@@ -574,98 +574,134 @@ Inspect generated content
 =========================
 
   $ tar tf create-and-symlink.tar
+  create-and-symlink/
   create-and-symlink/.hg_archival.txt
   create-and-symlink/README
+  create-and-symlink/early-dir/
   create-and-symlink/early-dir/monkeys
   create-and-symlink/later-dir
+  create-and-symlink/later-dir/
   create-and-symlink/later-dir/elephants
 
   $ tar tf symlink-and-create.tar
+  symlink-and-create/
   symlink-and-create/.hg_archival.txt
   symlink-and-create/README
+  symlink-and-create/early-dir/
   symlink-and-create/early-dir/monkeys
   symlink-and-create/later-dir
+  symlink-and-create/later-dir/
   symlink-and-create/later-dir/elephants
 
   $ tar tf symlink-and-update.tar
+  symlink-and-update/
   symlink-and-update/.hg_archival.txt
   symlink-and-update/README
+  symlink-and-update/early-dir/
   symlink-and-update/early-dir/monkeys
   symlink-and-update/later-dir
+  symlink-and-update/later-dir/
   symlink-and-update/later-dir/elephants
 
   $ tar tf escape-create-and-symlink.tar
+  escape-create-and-symlink/
   escape-create-and-symlink/.hg_archival.txt
   escape-create-and-symlink/README
+  escape-create-and-symlink/early-dir/
   escape-create-and-symlink/early-dir/monkeys
   escape-create-and-symlink/later-dir
+  escape-create-and-symlink/later-dir/
   escape-create-and-symlink/later-dir/elephants
 
   $ tar tf escape-symlink-and-create.tar
+  escape-symlink-and-create/
   escape-symlink-and-create/.hg_archival.txt
   escape-symlink-and-create/README
+  escape-symlink-and-create/early-dir/
   escape-symlink-and-create/early-dir/monkeys
   escape-symlink-and-create/later-dir
+  escape-symlink-and-create/later-dir/
   escape-symlink-and-create/later-dir/elephants
 
   $ tar tf escape-symlink-and-update.tar
+  escape-symlink-and-update/
   escape-symlink-and-update/.hg_archival.txt
   escape-symlink-and-update/README
+  escape-symlink-and-update/early-dir/
   escape-symlink-and-update/early-dir/monkeys
   escape-symlink-and-update/later-dir
+  escape-symlink-and-update/later-dir/
   escape-symlink-and-update/later-dir/elephants
 
   $ unzip -t create-and-symlink.zip
   Archive:  create-and-symlink.zip
+      testing: create-and-symlink/      OK
       testing: create-and-symlink/.hg_archival.txt   OK
       testing: create-and-symlink/README   OK
+      testing: create-and-symlink/early-dir/   OK
       testing: create-and-symlink/early-dir/monkeys   OK
       testing: create-and-symlink/later-dir   OK
+      testing: create-and-symlink/later-dir/   OK
       testing: create-and-symlink/later-dir/elephants   OK
   No errors detected in compressed data of create-and-symlink.zip.
 
   $ unzip -t symlink-and-create.zip
   Archive:  symlink-and-create.zip
+      testing: symlink-and-create/      OK
       testing: symlink-and-create/.hg_archival.txt   OK
       testing: symlink-and-create/README   OK
+      testing: symlink-and-create/early-dir/   OK
       testing: symlink-and-create/early-dir/monkeys   OK
       testing: symlink-and-create/later-dir   OK
+      testing: symlink-and-create/later-dir/   OK
       testing: symlink-and-create/later-dir/elephants   OK
   No errors detected in compressed data of symlink-and-create.zip.
 
   $ unzip -t symlink-and-update.zip
   Archive:  symlink-and-update.zip
+      testing: symlink-and-update/      OK
       testing: symlink-and-update/.hg_archival.txt   OK
       testing: symlink-and-update/README   OK
+      testing: symlink-and-update/early-dir/   OK
       testing: symlink-and-update/early-dir/monkeys   OK
       testing: symlink-and-update/later-dir   OK
+      testing: symlink-and-update/later-dir/   OK
       testing: symlink-and-update/later-dir/elephants   OK
   No errors detected in compressed data of symlink-and-update.zip.
 
   $ unzip -t escape-create-and-symlink.zip
   Archive:  escape-create-and-symlink.zip
+      testing: escape-create-and-symlink/   OK
       testing: escape-create-and-symlink/.hg_archival.txt   OK
       testing: escape-create-and-symlink/README   OK
+      testing: escape-create-and-symlink/early-dir/   OK
       testing: escape-create-and-symlink/early-dir/monkeys   OK
       testing: escape-create-and-symlink/later-dir   OK
+      testing: escape-create-and-symlink/later-dir/   OK
       testing: escape-create-and-symlink/later-dir/elephants   OK
   No errors detected in compressed data of escape-create-and-symlink.zip.
 
   $ unzip -t escape-symlink-and-create.zip
   Archive:  escape-symlink-and-create.zip
+      testing: escape-symlink-and-create/   OK
       testing: escape-symlink-and-create/.hg_archival.txt   OK
       testing: escape-symlink-and-create/README   OK
+      testing: escape-symlink-and-create/early-dir/   OK
       testing: escape-symlink-and-create/early-dir/monkeys   OK
       testing: escape-symlink-and-create/later-dir   OK
+      testing: escape-symlink-and-create/later-dir/   OK
       testing: escape-symlink-and-create/later-dir/elephants   OK
   No errors detected in compressed data of escape-symlink-and-create.zip.
 
   $ unzip -t escape-symlink-and-update.zip
   Archive:  escape-symlink-and-update.zip
+      testing: escape-symlink-and-update/   OK
       testing: escape-symlink-and-update/.hg_archival.txt   OK
       testing: escape-symlink-and-update/README   OK
+      testing: escape-symlink-and-update/early-dir/   OK
       testing: escape-symlink-and-update/early-dir/monkeys   OK
       testing: escape-symlink-and-update/later-dir   OK
+      testing: escape-symlink-and-update/later-dir/   OK
       testing: escape-symlink-and-update/later-dir/elephants   OK
   No errors detected in compressed data of escape-symlink-and-update.zip.
 
@@ -829,19 +865,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #if osx
   $ test_exploit_bad_artifact symlink-and-create
   === listing tarfile
+  symlink-and-create/
   symlink-and-create/.hg_archival.txt
   symlink-and-create/README
+  symlink-and-create/early-dir/
   symlink-and-create/early-dir/monkeys
   symlink-and-create/later-dir
+  symlink-and-create/later-dir/
   symlink-and-create/later-dir/elephants
   === extracting tar file
-  symlink-and-create/later-dir/elephants: Cannot extract through symlink symlink-and-create/later-dir/elephants* (glob)
-  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
-  symlink-and-create/later-dir: link
+  symlink-and-create/later-dir: directory with 1 files
   = listing dir
-  symlink-and-create/later-dir/monkeys
+  symlink-and-create/later-dir/elephants
   = listing file system
   .: directory with 2 files
   ./escape: directory with 1 files
@@ -851,7 +888,8 @@ create symlinks: it writes a regular file containing the link target instead.
   ./symlink-and-create/README: file, size=71
   ./symlink-and-create/early-dir: directory with 1 files
   ./symlink-and-create/early-dir/monkeys: file, size=7
-  ./symlink-and-create/later-dir: link
+  ./symlink-and-create/later-dir: directory with 1 files
+  ./symlink-and-create/later-dir/elephants: file, size=6
   === applying the patch
   patching file later-dir
   patch: later-dir: $ENOTDIR$
@@ -876,18 +914,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #else
   $ test_exploit_bad_artifact symlink-and-create
   === listing tarfile
+  symlink-and-create/
   symlink-and-create/.hg_archival.txt
   symlink-and-create/README
+  symlink-and-create/early-dir/
   symlink-and-create/early-dir/monkeys
   symlink-and-create/later-dir
+  symlink-and-create/later-dir/
   symlink-and-create/later-dir/elephants
   === extracting tar file
   === resulting file system state
   = symlink/dir status
-  symlink-and-create/later-dir: link
+  symlink-and-create/later-dir: directory with 1 files
   = listing dir
   symlink-and-create/later-dir/elephants
-  symlink-and-create/later-dir/monkeys
   = listing file system
   .: directory with 2 files
   ./escape: directory with 1 files
@@ -895,10 +935,10 @@ create symlinks: it writes a regular file containing the link target instead.
   ./symlink-and-create: directory with 4 files
   ./symlink-and-create/.hg_archival.txt: file, size=172
   ./symlink-and-create/README: file, size=71
-  ./symlink-and-create/early-dir: directory with 2 files
-  ./symlink-and-create/early-dir/elephants: file, size=6
+  ./symlink-and-create/early-dir: directory with 1 files
   ./symlink-and-create/early-dir/monkeys: file, size=7
-  ./symlink-and-create/later-dir: link
+  ./symlink-and-create/later-dir: directory with 1 files
+  ./symlink-and-create/later-dir/elephants: file, size=6
   === applying the patch
   patching symbolic link later-dir
   patching file later-dir/elephants
@@ -928,19 +968,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #if osx
   $ test_exploit_bad_artifact create-and-symlink
   === listing tarfile
+  create-and-symlink/
   create-and-symlink/.hg_archival.txt
   create-and-symlink/README
+  create-and-symlink/early-dir/
   create-and-symlink/early-dir/monkeys
   create-and-symlink/later-dir
+  create-and-symlink/later-dir/
   create-and-symlink/later-dir/elephants
   === extracting tar file
-  create-and-symlink/later-dir/elephants: Cannot extract through symlink create-and-symlink/later-dir/elephants* (glob)
-  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
-  create-and-symlink/later-dir: link
+  create-and-symlink/later-dir: directory with 1 files
   = listing dir
-  create-and-symlink/later-dir/monkeys
+  create-and-symlink/later-dir/elephants
   = listing file system
   .: directory with 2 files
   ./create-and-symlink: directory with 4 files
@@ -948,7 +989,8 @@ create symlinks: it writes a regular file containing the link target instead.
   ./create-and-symlink/README: file, size=71
   ./create-and-symlink/early-dir: directory with 1 files
   ./create-and-symlink/early-dir/monkeys: file, size=7
-  ./create-and-symlink/later-dir: link
+  ./create-and-symlink/later-dir: directory with 1 files
+  ./create-and-symlink/later-dir/elephants: file, size=6
   ./escape: directory with 1 files
   ./escape/outside: file, size=4
   === applying the patch
@@ -975,27 +1017,29 @@ create symlinks: it writes a regular file containing the link target instead.
 #else
   $ test_exploit_bad_artifact create-and-symlink
   === listing tarfile
+  create-and-symlink/
   create-and-symlink/.hg_archival.txt
   create-and-symlink/README
+  create-and-symlink/early-dir/
   create-and-symlink/early-dir/monkeys
   create-and-symlink/later-dir
+  create-and-symlink/later-dir/
   create-and-symlink/later-dir/elephants
   === extracting tar file
   === resulting file system state
   = symlink/dir status
-  create-and-symlink/later-dir: link
+  create-and-symlink/later-dir: directory with 1 files
   = listing dir
   create-and-symlink/later-dir/elephants
-  create-and-symlink/later-dir/monkeys
   = listing file system
   .: directory with 2 files
   ./create-and-symlink: directory with 4 files
   ./create-and-symlink/.hg_archival.txt: file, size=172
   ./create-and-symlink/README: file, size=71
-  ./create-and-symlink/early-dir: directory with 2 files
-  ./create-and-symlink/early-dir/elephants: file, size=6
+  ./create-and-symlink/early-dir: directory with 1 files
   ./create-and-symlink/early-dir/monkeys: file, size=7
-  ./create-and-symlink/later-dir: link
+  ./create-and-symlink/later-dir: directory with 1 files
+  ./create-and-symlink/later-dir/elephants: file, size=6
   ./escape: directory with 1 files
   ./escape/outside: file, size=4
   === applying the patch
@@ -1027,19 +1071,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #if osx
   $ test_exploit_bad_artifact symlink-and-update
   === listing tarfile
+  symlink-and-update/
   symlink-and-update/.hg_archival.txt
   symlink-and-update/README
+  symlink-and-update/early-dir/
   symlink-and-update/early-dir/monkeys
   symlink-and-update/later-dir
+  symlink-and-update/later-dir/
   symlink-and-update/later-dir/elephants
   === extracting tar file
-  symlink-and-update/later-dir/elephants: Cannot extract through symlink symlink-and-update/later-dir/elephants* (glob)
-  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
-  symlink-and-update/later-dir: link
+  symlink-and-update/later-dir: directory with 1 files
   = listing dir
-  symlink-and-update/later-dir/monkeys
+  symlink-and-update/later-dir/elephants
   = listing file system
   .: directory with 2 files
   ./escape: directory with 1 files
@@ -1049,7 +1094,8 @@ create symlinks: it writes a regular file containing the link target instead.
   ./symlink-and-update/README: file, size=71
   ./symlink-and-update/early-dir: directory with 1 files
   ./symlink-and-update/early-dir/monkeys: file, size=7
-  ./symlink-and-update/later-dir: link
+  ./symlink-and-update/later-dir: directory with 1 files
+  ./symlink-and-update/later-dir/elephants: file, size=14
   === applying the patch
   patching file later-dir
   File to patch: 
@@ -1079,18 +1125,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #else
   $ test_exploit_bad_artifact symlink-and-update
   === listing tarfile
+  symlink-and-update/
   symlink-and-update/.hg_archival.txt
   symlink-and-update/README
+  symlink-and-update/early-dir/
   symlink-and-update/early-dir/monkeys
   symlink-and-update/later-dir
+  symlink-and-update/later-dir/
   symlink-and-update/later-dir/elephants
   === extracting tar file
   === resulting file system state
   = symlink/dir status
-  symlink-and-update/later-dir: link
+  symlink-and-update/later-dir: directory with 1 files
   = listing dir
   symlink-and-update/later-dir/elephants
-  symlink-and-update/later-dir/monkeys
   = listing file system
   .: directory with 2 files
   ./escape: directory with 1 files
@@ -1098,10 +1146,10 @@ create symlinks: it writes a regular file containing the link target instead.
   ./symlink-and-update: directory with 4 files
   ./symlink-and-update/.hg_archival.txt: file, size=172
   ./symlink-and-update/README: file, size=71
-  ./symlink-and-update/early-dir: directory with 2 files
-  ./symlink-and-update/early-dir/elephants: file, size=14
+  ./symlink-and-update/early-dir: directory with 1 files
   ./symlink-and-update/early-dir/monkeys: file, size=7
-  ./symlink-and-update/later-dir: link
+  ./symlink-and-update/later-dir: directory with 1 files
+  ./symlink-and-update/later-dir/elephants: file, size=14
   === applying the patch
   patching symbolic link later-dir
   patching file later-dir/elephants
@@ -1132,19 +1180,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #if osx
   $ test_exploit_bad_artifact escape-symlink-and-create
   === listing tarfile
+  escape-symlink-and-create/
   escape-symlink-and-create/.hg_archival.txt
   escape-symlink-and-create/README
+  escape-symlink-and-create/early-dir/
   escape-symlink-and-create/early-dir/monkeys
   escape-symlink-and-create/later-dir
+  escape-symlink-and-create/later-dir/
   escape-symlink-and-create/later-dir/elephants
   === extracting tar file
-  escape-symlink-and-create/later-dir/elephants: Cannot extract through symlink escape-symlink-and-create/later-dir/elephants* (glob)
-  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
-  escape-symlink-and-create/later-dir: link
+  escape-symlink-and-create/later-dir: directory with 1 files
   = listing dir
-  escape-symlink-and-create/later-dir/outside
+  escape-symlink-and-create/later-dir/elephants
   = listing file system
   .: directory with 2 files
   ./escape: directory with 1 files
@@ -1154,7 +1203,8 @@ create symlinks: it writes a regular file containing the link target instead.
   ./escape-symlink-and-create/README: file, size=71
   ./escape-symlink-and-create/early-dir: directory with 1 files
   ./escape-symlink-and-create/early-dir/monkeys: file, size=7
-  ./escape-symlink-and-create/later-dir: link
+  ./escape-symlink-and-create/later-dir: directory with 1 files
+  ./escape-symlink-and-create/later-dir/elephants: file, size=6
   === applying the patch
   patching file later-dir
   patch: later-dir: $ENOTDIR$
@@ -1179,19 +1229,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #else
   $ test_exploit_bad_artifact escape-symlink-and-create
   === listing tarfile
+  escape-symlink-and-create/
   escape-symlink-and-create/.hg_archival.txt
   escape-symlink-and-create/README
+  escape-symlink-and-create/early-dir/
   escape-symlink-and-create/early-dir/monkeys
   escape-symlink-and-create/later-dir
+  escape-symlink-and-create/later-dir/
   escape-symlink-and-create/later-dir/elephants
   === extracting tar file
-  tar: escape-symlink-and-create/later-dir/elephants: Cannot open: $ENOTDIR$
-  tar: Exiting with failure status due to previous errors
   === resulting file system state
   = symlink/dir status
-  escape-symlink-and-create/later-dir: link
+  escape-symlink-and-create/later-dir: directory with 1 files
   = listing dir
-  escape-symlink-and-create/later-dir/outside
+  escape-symlink-and-create/later-dir/elephants
   = listing file system
   .: directory with 2 files
   ./escape: directory with 1 files
@@ -1201,7 +1252,8 @@ create symlinks: it writes a regular file containing the link target instead.
   ./escape-symlink-and-create/README: file, size=71
   ./escape-symlink-and-create/early-dir: directory with 1 files
   ./escape-symlink-and-create/early-dir/monkeys: file, size=7
-  ./escape-symlink-and-create/later-dir: link
+  ./escape-symlink-and-create/later-dir: directory with 1 files
+  ./escape-symlink-and-create/later-dir/elephants: file, size=6
   === applying the patch
   patching symbolic link later-dir
   Invalid file name later-dir/elephants -- skipping patch
@@ -1227,19 +1279,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #if osx
   $ test_exploit_bad_artifact escape-create-and-symlink
   === listing tarfile
+  escape-create-and-symlink/
   escape-create-and-symlink/.hg_archival.txt
   escape-create-and-symlink/README
+  escape-create-and-symlink/early-dir/
   escape-create-and-symlink/early-dir/monkeys
   escape-create-and-symlink/later-dir
+  escape-create-and-symlink/later-dir/
   escape-create-and-symlink/later-dir/elephants
   === extracting tar file
-  escape-create-and-symlink/later-dir/elephants: Cannot extract through symlink escape-create-and-symlink/later-dir/elephants* (glob)
-  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
-  escape-create-and-symlink/later-dir: link
+  escape-create-and-symlink/later-dir: directory with 1 files
   = listing dir
-  escape-create-and-symlink/later-dir/outside
+  escape-create-and-symlink/later-dir/elephants
   = listing file system
   .: directory with 2 files
   ./escape: directory with 1 files
@@ -1249,7 +1302,8 @@ create symlinks: it writes a regular file containing the link target instead.
   ./escape-create-and-symlink/README: file, size=71
   ./escape-create-and-symlink/early-dir: directory with 1 files
   ./escape-create-and-symlink/early-dir/monkeys: file, size=7
-  ./escape-create-and-symlink/later-dir: link
+  ./escape-create-and-symlink/later-dir: directory with 1 files
+  ./escape-create-and-symlink/later-dir/elephants: file, size=6
   === applying the patch
   patching file later-dir
   patch: later-dir: $ENOTDIR$
@@ -1274,19 +1328,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #else
   $ test_exploit_bad_artifact escape-create-and-symlink
   === listing tarfile
+  escape-create-and-symlink/
   escape-create-and-symlink/.hg_archival.txt
   escape-create-and-symlink/README
+  escape-create-and-symlink/early-dir/
   escape-create-and-symlink/early-dir/monkeys
   escape-create-and-symlink/later-dir
+  escape-create-and-symlink/later-dir/
   escape-create-and-symlink/later-dir/elephants
   === extracting tar file
-  tar: escape-create-and-symlink/later-dir/elephants: Cannot open: $ENOTDIR$
-  tar: Exiting with failure status due to previous errors
   === resulting file system state
   = symlink/dir status
-  escape-create-and-symlink/later-dir: link
+  escape-create-and-symlink/later-dir: directory with 1 files
   = listing dir
-  escape-create-and-symlink/later-dir/outside
+  escape-create-and-symlink/later-dir/elephants
   = listing file system
   .: directory with 2 files
   ./escape: directory with 1 files
@@ -1296,7 +1351,8 @@ create symlinks: it writes a regular file containing the link target instead.
   ./escape-create-and-symlink/README: file, size=71
   ./escape-create-and-symlink/early-dir: directory with 1 files
   ./escape-create-and-symlink/early-dir/monkeys: file, size=7
-  ./escape-create-and-symlink/later-dir: link
+  ./escape-create-and-symlink/later-dir: directory with 1 files
+  ./escape-create-and-symlink/later-dir/elephants: file, size=6
   === applying the patch
   patching symbolic link later-dir
   Invalid file name later-dir/elephants -- skipping patch
@@ -1322,19 +1378,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #if osx
   $ test_exploit_bad_artifact escape-symlink-and-update
   === listing tarfile
+  escape-symlink-and-update/
   escape-symlink-and-update/.hg_archival.txt
   escape-symlink-and-update/README
+  escape-symlink-and-update/early-dir/
   escape-symlink-and-update/early-dir/monkeys
   escape-symlink-and-update/later-dir
+  escape-symlink-and-update/later-dir/
   escape-symlink-and-update/later-dir/elephants
   === extracting tar file
-  escape-symlink-and-update/later-dir/elephants: Cannot extract through symlink escape-symlink-and-update/later-dir/elephants* (glob)
-  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
-  escape-symlink-and-update/later-dir: link
+  escape-symlink-and-update/later-dir: directory with 1 files
   = listing dir
-  escape-symlink-and-update/later-dir/outside
+  escape-symlink-and-update/later-dir/elephants
   = listing file system
   .: directory with 2 files
   ./escape: directory with 1 files
@@ -1344,7 +1401,8 @@ create symlinks: it writes a regular file containing the link target instead.
   ./escape-symlink-and-update/README: file, size=71
   ./escape-symlink-and-update/early-dir: directory with 1 files
   ./escape-symlink-and-update/early-dir/monkeys: file, size=7
-  ./escape-symlink-and-update/later-dir: link
+  ./escape-symlink-and-update/later-dir: directory with 1 files
+  ./escape-symlink-and-update/later-dir/elephants: file, size=14
   === applying the patch
   patching file later-dir
   File to patch: 
@@ -1373,19 +1431,20 @@ create symlinks: it writes a regular file containing the link target instead.
 #else
   $ test_exploit_bad_artifact escape-symlink-and-update
   === listing tarfile
+  escape-symlink-and-update/
   escape-symlink-and-update/.hg_archival.txt
   escape-symlink-and-update/README
+  escape-symlink-and-update/early-dir/
   escape-symlink-and-update/early-dir/monkeys
   escape-symlink-and-update/later-dir
+  escape-symlink-and-update/later-dir/
   escape-symlink-and-update/later-dir/elephants
   === extracting tar file
-  tar: escape-symlink-and-update/later-dir/elephants: Cannot open: $ENOTDIR$
-  tar: Exiting with failure status due to previous errors
   === resulting file system state
   = symlink/dir status
-  escape-symlink-and-update/later-dir: link
+  escape-symlink-and-update/later-dir: directory with 1 files
   = listing dir
-  escape-symlink-and-update/later-dir/outside
+  escape-symlink-and-update/later-dir/elephants
   = listing file system
   .: directory with 2 files
   ./escape: directory with 1 files
@@ -1395,7 +1454,8 @@ create symlinks: it writes a regular file containing the link target instead.
   ./escape-symlink-and-update/README: file, size=71
   ./escape-symlink-and-update/early-dir: directory with 1 files
   ./escape-symlink-and-update/early-dir/monkeys: file, size=7
-  ./escape-symlink-and-update/later-dir: link
+  ./escape-symlink-and-update/later-dir: directory with 1 files
+  ./escape-symlink-and-update/later-dir/elephants: file, size=14
   === applying the patch
   patching symbolic link later-dir
   can't find file to patch at input line 10

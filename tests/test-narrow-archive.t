@@ -28,5 +28,6 @@ The tar should only contain f1 and f2
   $ cd narrowclone1
   $ hg archive -t tgz repo.tgz
   $ tar tfz repo.tgz
+  repo/
   repo/f1
   repo/f2
