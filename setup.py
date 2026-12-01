@@ -495,6 +495,10 @@ class hgbuildpy(build_py):
             ]
         )
 
+        build_py.run(self)
+
+        # `build_py` copies the modules of the source tree, which may hold a
+        # `__modulepolicy__.py` left by another build: write ours afterwards
         if self.editable_mode:
             here = os.path.dirname(__file__)
             basepath = os.path.join(here, 'mercurial')
@@ -503,8 +507,6 @@ class hgbuildpy(build_py):
             self.mkpath(basepath)
 
         write_if_changed(os.path.join(basepath, '__modulepolicy__.py'), content)
-
-        build_py.run(self)
 
 
 class buildhgextindex(Command):
