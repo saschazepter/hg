@@ -344,13 +344,12 @@ def archive(
         return archiver
 
     def write(name, mode, islink, getdata):
-        if archiver is None:
-            opencallback()
-        assert archiver is not None, "archive should be opened by now"
-
         data = getdata()
         if decode:
             data = repo.wwritedata(name, data)
+        if archiver is None:
+            opencallback()
+        assert archiver is not None, "archive should be opened by now"
         archiver.addfile(prefix + name, mode, islink, data)
 
     if not match:
