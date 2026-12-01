@@ -297,7 +297,11 @@ def _walkstreamfiles(
     phase: bool = False,
     obsolescence: bool = False,
 ):
-    return repo.store.walk(matcher, phase=phase, obsolescence=obsolescence)
+    entries = repo.store.walk(matcher, phase=phase, obsolescence=obsolescence)
+    for e in entries:
+        if e.is_filelog:
+            repo.svfs.audit(e.target_id)
+        yield e
 
 
 def _report_transferred(
