@@ -839,9 +839,11 @@ Exclude normal files from main and sub-sub repo
   .hgsubstate
   large.bin
   main
+  sub1/
   sub1/.hgsub
   sub1/.hgsubstate
   sub1/sub1
+  sub1/sub2/
   sub1/sub2/large.bin
   sub1/sub2/sub2
 

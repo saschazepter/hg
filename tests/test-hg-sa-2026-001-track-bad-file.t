@@ -152,11 +152,12 @@ and exploit might come from any angle.
   abort: path contains illegal component: .hg/hgrc
   [10]
   $ f --recurse ../evil-cat/.hg/
-  ../evil-cat/.hg/: directory with 1 files (known-bad-output !)
-  ../evil-cat/.hg/hgrc: (known-bad-output !)
-  $ cat ../evil-cat/.hg/hgrc
+  ../evil-cat/.hg/: file not found
+  $ test -f ../evil-cat/.hg/hgrc
+  [1]
   $ hg -R ../evil-cat identify
-  000000000000 tip
+  abort: repository ../evil-cat not found
+  [255]
 
 Using cat to access the content. Script relying on `hg status` and `hg cat` to
 write file, might export harmful content.

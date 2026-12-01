@@ -378,6 +378,7 @@ archive subrepos
   .hgsub
   .hgsubstate
   a
+  s/
   s/g
 
   $ hg -R ../tc archive -S ../lf_archive.tgz --prefix '.' \
@@ -387,6 +388,7 @@ archive subrepos
   .hgsub
   .hgsubstate
   a
+  s/
   s/g
 
 create nested repo

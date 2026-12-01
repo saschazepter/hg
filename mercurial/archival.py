@@ -39,6 +39,7 @@ if typing.TYPE_CHECKING:
 stringio = util.stringio
 
 # from unzip source code:
+_UNX_IFDIR = 0x4000
 _UNX_IFREG = 0x8000
 _UNX_IFLNK = 0xA000
 
@@ -145,6 +146,7 @@ class tarit:
     def __init__(self, dest, mtime, kind: str = ''):
         self.mtime = mtime
         self.fileobj = None
+        self._seen_dirs = set()
 
         def taropen(
             mode: str, name: bytes = b'', fileobj=None
@@ -173,7 +175,29 @@ class tarit:
         else:
             self.z = taropen('w|', fileobj=dest)
 
+    def _ensure_dir(self, dir_name):
+        """make sure a directory is explicitly created for this path
+
+        Explicitly creating directory prevent the use of "write-through
+        symlink" attack with the generated archive as the creation of the
+        directory will clash with the creation of the symlink.
+        """
+        assert not dir_name.endswith(b'/')
+        if not dir_name:
+            return  # no need to create the root directory
+        if dir_name not in self._seen_dirs:
+            parent_dir = os.path.dirname(dir_name)
+            self._ensure_dir(parent_dir)
+            name = pycompat.fsdecode(dir_name + b'/')
+            i = tarfile.TarInfo(name)
+            i.type = tarfile.DIRTYPE
+            i.mode = 0o755
+            self.z.addfile(i)
+            self._seen_dirs.add(dir_name)
+
     def addfile(self, name, mode, islink, data):
+        parent_dir = os.path.dirname(name)
+        self._ensure_dir(parent_dir)
         name = pycompat.fsdecode(name)
         i = tarfile.TarInfo(name)
         i.mtime = self.mtime
@@ -214,8 +238,49 @@ class zipit:
 
         self.mtime = mtime
         self.date_time = time.gmtime(mtime)[:6]
+        self._seen_dirs = set()
+
+    def _ensure_dir(self, dir_name):
+        """make sure a directory is explicitly created for this path
+
+        Explicitly creating directory prevent the use of "write-through
+        symlink" attack with the generated archive as the creation of the
+        directory will clash with the creation of the symlink.
+        """
+        assert not dir_name.endswith(b'/')
+        if not dir_name:
+            return  # no need to create the root directory
+        if dir_name not in self._seen_dirs:
+            parent_dir = os.path.dirname(dir_name)
+            self._ensure_dir(parent_dir)
+            name = pycompat.fsdecode(dir_name + b'/')
+            i = zipfile.ZipInfo(name, self.date_time)
+            assert i.is_dir()
+            i.compress_type = (
+                self.z.compression
+            )  # pytype: disable=attribute-error
+            # unzip will not honor unix file modes unless file creator is
+            # set to unix (id 3).
+            i.create_system = 3
+            ftype = _UNX_IFDIR
+            mode = 0o755
+            i.external_attr = (mode | ftype) << 16
+            # add "extended-timestamp" extra block, because zip archives
+            # without this will be extracted with unexpected timestamp,
+            # if TZ is not configured as GMT
+            i.extra += struct.pack(
+                b'<hhBl',
+                0x5455,  # block type: "extended-timestamp"
+                1 + 4,  # size of this block
+                1,  # "modification time is present"
+                int(self.mtime),
+            )  # last modification (UTC)
+            self.z.writestr(i, b"")
+            self._seen_dirs.add(dir_name)
 
     def addfile(self, name, mode, islink, data):
+        parent_dir = os.path.dirname(name)
+        self._ensure_dir(parent_dir)
         i = zipfile.ZipInfo(pycompat.fsdecode(name), self.date_time)
         i.compress_type = self.z.compression  # pytype: disable=attribute-error
         # unzip will not honor unix file modes unless file creator is
@@ -357,8 +422,12 @@ def archive(
 
     files = list(ctx.manifest().walk(match))
     total = len(files)
+    # gather symlinks for later
+    symlinks = []
     if total:
         files.sort()
+        for f in files:
+            repo.svfs.audit(f)
         scmutil.prefetchfiles(
             repo, [(ctx.rev(), scmutil.matchfiles(repo, files))]
         )
@@ -368,8 +437,26 @@ def archive(
         progress.update(0)
         for f in files:
             ff = ctx.flags(f)
-            write(f, 0o755 if b'x' in ff else 0o644, b'l' in ff, ctx[f].data)
+            perm = 0o755 if b'x' in ff else 0o644
+            if b'l' in ff:
+                symlinks.append((f, perm))
+            else:
+                write(f, perm, False, ctx[f].data)
+                progress.increment(item=f)
+
+        # We create symlink last to prevent symlink to be abused by
+        # write-through.
+        #
+        # We create the deepest symlinks first to prevent write-through at this
+        # stage too.
+        symlinks.sort(
+            key=lambda x: (x[0].count(b"/"), len(x[0]), x[0]),
+            reverse=True,
+        )
+        for f, perm in symlinks:
+            write(f, perm, True, ctx[f].data)
             progress.increment(item=f)
+
         progress.complete()
 
     if subrepos:
