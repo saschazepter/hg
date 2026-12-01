@@ -524,4 +524,96 @@ mod delta_folding {
 
         bench_plain(bencher, generators);
     }
+
+    /// Many deltas with one random edit each, scattered over a large file.
+    ///
+    /// Each delta holds one random edit (which can change the size of the
+    /// sequence), at a random position in a 100 MB file. Its length
+    /// (replaced and data) is randomly taken between 0 and 10 KB.
+    ///
+    /// With at most 1000 edits of at most 10 KB over 100 MB, overlaps are
+    /// rare and the result has about one edit per delta.
+    ///
+    /// Goal: testing folding of edits at random positions, with length shifting
+    /// due to offsets of size-changing edits. This is similar to folding a
+    /// large chain of unrelated changes in one file.
+    #[divan::bench(
+        args = itertools::iproduct!(
+            // delta count
+            [10, 100, 1000],
+            // seed
+            [4, 7]
+        ).collect::<Vec<(usize, u64)>>()
+    )]
+    fn bench_random_single_edits_large_file(
+        bencher: divan::Bencher,
+        params: (usize, u64),
+    ) {
+        let (delta_count, seed) = params;
+        let end = 100000000;
+
+        let mut seeds_rng = StdRng::seed_from_u64(seed);
+        let seeds_range = Uniform::new_inclusive(0, u64::MAX).unwrap();
+
+        let seeds: Vec<u64> = (0..delta_count)
+            .map(|_| seeds_range.sample(&mut seeds_rng))
+            .collect();
+
+        let generators: Vec<DeltaGenerator> = (0..delta_count)
+            .map(|idx| DeltaGenerator::SingleRandomEdit {
+                seed: seeds[idx],
+                min_start_pos: 0,
+                max_start_pos: end - 10000,
+                min_length: 0,
+                max_length: 10000,
+                min_data_length: 0,
+                max_data_length: 10000,
+            })
+            .collect();
+
+        bench_plain(bencher, generators);
+    }
+
+    /// This is similar to [`bench_random_single_edits_large_file`], but over
+    /// a much shorter range: all edits start in the [0; 10 KB] range, are
+    /// 0 to 1 KB in length (with potential resize).
+    ///
+    /// Goal: testing folding of overlapping edits in random order, with offset
+    /// management because of size changes.
+    #[divan::bench(
+        args = itertools::iproduct!(
+            // delta count
+            [10, 100, 1000],
+            // seed
+            [4, 7]
+        ).collect::<Vec<(usize, u64)>>()
+    )]
+    fn bench_random_single_edits_over_short_range(
+        bencher: divan::Bencher,
+        params: (usize, u64),
+    ) {
+        let (delta_count, seed) = params;
+        let end = 10000;
+
+        let mut seeds_rng = StdRng::seed_from_u64(seed);
+        let seeds_range = Uniform::new_inclusive(0, u64::MAX).unwrap();
+
+        let seeds: Vec<u64> = (0..delta_count)
+            .map(|_| seeds_range.sample(&mut seeds_rng))
+            .collect();
+
+        let generators: Vec<DeltaGenerator> = (0..delta_count)
+            .map(|idx| DeltaGenerator::SingleRandomEdit {
+                seed: seeds[idx],
+                min_start_pos: 0,
+                max_start_pos: end,
+                min_length: 0,
+                max_length: 1000,
+                min_data_length: 0,
+                max_data_length: 1000,
+            })
+            .collect();
+
+        bench_plain(bencher, generators);
+    }
 }
