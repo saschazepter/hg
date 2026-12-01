@@ -200,6 +200,53 @@ Applying the patch with another tool
   $ hg purge --all --no-confirm
   $ mv .hg/hgrc-bck .hg/hgrc
 
+Exposing the path with `hg cat`
+----------------------------------
+
+Using `hg cat` to produce a working copy
+
+This is a fairly niche usecase, and it does not seems to be able to create
+executable file. However executable file are not a requirement to exploit this,
+and exploit might come from any angle.
+
+  $ hg up null
+  0 files updated, 0 files merged, 1 files removed, 0 files unresolved
+  $ hg cat -o '../evil-cat/%p' --rev 1 . "glob:"".*/**"
+  $ f --recurse ../evil-cat/.hg/
+  ../evil-cat/.hg/: directory with 1 files (known-bad-output !)
+  ../evil-cat/.hg/hgrc: (known-bad-output !)
+  $ cat ../evil-cat/.hg/hgrc
+  [hooks] (known-bad-output !)
+  pre-identify = ./hook.sh (known-bad-output !)
+  $ hg -R ../evil-cat identify
+  /bin/sh: 1: ./hook.sh: $EACCES$ (known-bad-output !)
+  abort: pre-identify hook exited with status 126 (known-bad-output !)
+  [40]
+
+Using cat to access the content. Script relying on `hg status` and `hg cat` to
+write file, might export harmful content.
+
+#if rhg no-storeless
+  $ hg cat --rev 1 .hg/hgrc
+  [hooks] (known-bad-output rhg !)
+  pre-identify = ./hook.sh (known-bad-output rhg !)
+#else
+  $ hg cat --rev 1 .hg/hgrc
+  abort: path contains illegal component: .hg/hgrc
+  [10]
+#endif
+
+  $ hg cat --rev 1 -I .hg/ .
+  abort: path contains illegal component: .hg
+  [10]
+
+  $ hg cat --rev 1 "glob:**/hgrc"
+  [hooks] (known-bad-output !)
+  pre-identify = ./hook.sh (known-bad-output !)
+  $ hg cat --rev 1 "glob:?hg/hgrc"
+  [hooks] (known-bad-output !)
+  pre-identify = ./hook.sh (known-bad-output !)
+
 
 Try attack within the working copy with update
 ----------------------------------------------
