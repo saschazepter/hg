@@ -1109,6 +1109,11 @@ class localrepository(_localrepo_base_classes):
         self.origroot = origroot
         # vfs rooted at working directory.
         self.wvfs = wdirvfs
+        # devel-only synchronisation windows used by tests to reproduce
+        # working-copy write races; only the working-copy vfs needs them.
+        audit_write_windows = vfsmod.parse_audit_write_windows(self.ui)
+        if audit_write_windows is not None:
+            self.wvfs._audit_write_windows = audit_write_windows
         self.root = wdirvfs.base
         # vfs rooted at .hg/. Used to access most non-store paths.
         self.vfs = hgvfs

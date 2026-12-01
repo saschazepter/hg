@@ -740,6 +740,70 @@ name = 'sync.fileindex.pre-read-data-files-timeout'
 default = 20
 
 [[items]]
+section = 'devel'
+name = 'sync.vfs.audit-write-window\.[^:]*'
+generic = true
+documentation = """
+Insert synchronisation points into the vfs write code-path so tests can
+deterministically reproduce TOCTOU races between the path audit and the file
+open/write (or the lack of such race).
+
+Each window is identified by an arbitrary ID and applies to the operations on
+the file or symlink that exactly matches the path set as value for that ID:
+the "watched" file. For example::
+
+  sync.vfs.audit-write-window.foo = ba/bar
+  sync.vfs.audit-write-window.foo:post-audit-touch = $TESTTMP/babar-created
+
+will create the `$TESTTMP/babar-created` file right after the vfs has audited
+the write path to a `ba/bar` file. The "watched" file is `ba/bar`."""
+
+[[items]]
+section = 'devel'
+name = 'sync.vfs.audit-write-window\.[^:]*:post-audit-touch'
+generic = true
+documentation = """
+Path of a file to create after the path auditing of the "watched" file.
+
+See `devel.sync.vfs.audit-write-window.<ID>`."""
+
+[[items]]
+section = 'devel'
+name = 'sync.vfs.audit-write-window\.[^:]*:post-audit-wait'
+generic = true
+documentation = """
+Path of a file to wait for after the path auditing of the "watched" file, and
+before anything is done on disk for it. The wait starts once the
+`post-audit-touch` file is created and times out after 10 seconds.
+
+See `devel.sync.vfs.audit-write-window.<ID>`."""
+
+[[items]]
+section = 'devel'
+name = 'sync.vfs.audit-write-window\.[^:]*:post-audit-wait\.non-fatal'
+default = false
+generic = true
+documentation = """
+When set to true, a timeout waiting for `post-audit-wait` doesn't abort the
+operation. It just prints a message on stderr. The wait is also shortened from
+10 seconds to 1 second, as the timeout is then the expected outcome.
+
+Use this when you want to confirm it is impossible to hit the audit/open race
+window.
+
+See `devel.sync.vfs.audit-write-window.<ID>:post-audit-wait`."""
+
+[[items]]
+section = 'devel'
+name = 'sync.vfs.audit-write-window\.[^:]*:post-write-touch'
+generic = true
+documentation = """
+Path of a file to create after the data are written in the "watched" file, or
+after its creation when it is a symlink.
+
+See `devel.sync.vfs.audit-write-window.<ID>`."""
+
+[[items]]
 section = "devel"
 name = "user.obsmarker"
 

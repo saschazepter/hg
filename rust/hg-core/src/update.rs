@@ -1,5 +1,6 @@
 //! Tools for moving the repository to a given revision
 
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fs::Metadata;
 use std::fs::Permissions;
@@ -46,6 +47,7 @@ use crate::revlog::path_encode::PathEncoding;
 use crate::revlog::RevlogType;
 use crate::sparse;
 use crate::utils::cap_default_rayon_threads;
+use crate::utils::debug::wait_for_file;
 use crate::utils::files::filesystem_now;
 use crate::utils::files::find_dirs_recursive_no_root;
 use crate::utils::files::get_bytes_from_path;
@@ -77,6 +79,94 @@ enum UpdateKind {
     FromNull,
 }
 
+/// Devel-only synchronisation window used by tests to reproduce write races,
+/// mirroring the Python `devel.sync.vfs.audit-write-window.*` options. Each
+/// window is keyed by the written path and names rendezvous files to create or
+/// wait for around the write.
+#[derive(Debug, Default, Clone)]
+pub struct AuditWriteWindow {
+    /// file to create right after the path is audited
+    pub post_audit_touch: Option<Vec<u8>>,
+    /// file to wait for right after the path is audited, once
+    /// `post_audit_touch` is created and before anything is done on disk
+    pub post_audit_wait: Option<Vec<u8>>,
+    /// when true, a `post_audit_wait` that times out is reported instead of
+    /// aborting the command
+    pub post_audit_wait_non_fatal: bool,
+    /// file to create once the data has been written
+    pub post_write_touch: Option<Vec<u8>>,
+}
+
+/// The phases around a working-copy write at which a synchronisation window can
+/// act.
+enum SyncWritePhase {
+    PostAudit,
+    PostWrite,
+}
+
+fn sync_touch(path: &[u8]) {
+    // best effort: this is a test-only rendezvous file
+    let _ = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(get_path_from_bytes(path));
+}
+
+fn sync_wait(path: &[u8], non_fatal: bool) -> Result<(), HgError> {
+    let on_disk = get_path_from_bytes(path);
+    let timeout_seconds = if non_fatal { 1 } else { 10 };
+    if wait_for_file(on_disk, timeout_seconds).is_ok() {
+        return Ok(());
+    }
+    if non_fatal {
+        // An expected timeout (e.g. a rendezvous that a fix made
+        // unreachable): report it and let the caller carry on.
+        let mut msg = b"devel.sync: timed out waiting for ".to_vec();
+        msg.extend_from_slice(path);
+        msg.extend_from_slice(b" (non-fatal, continuing)\n");
+        let _ = std::io::stderr().write_all(&msg);
+        let _ = std::io::stderr().flush();
+        return Ok(());
+    }
+    let msg = format!(
+        "timed out waiting for file: {}",
+        String::from_utf8_lossy(path)
+    );
+    Err(HgError::abort_simple(msg))
+}
+
+/// Run the devel synchronisation hook for `path` at `phase`. No-op unless a
+/// window is configured for that path.
+fn run_sync_write_window(
+    windows: &HashMap<Vec<u8>, AuditWriteWindow>,
+    path: &HgPath,
+    phase: SyncWritePhase,
+) -> Result<(), HgError> {
+    if windows.is_empty() {
+        return Ok(());
+    }
+    let window = match windows.get(path.as_bytes()) {
+        Some(window) => window,
+        None => return Ok(()),
+    };
+    match phase {
+        SyncWritePhase::PostAudit => {
+            if let Some(target) = &window.post_audit_touch {
+                sync_touch(target);
+            }
+            if let Some(target) = &window.post_audit_wait {
+                sync_wait(target, window.post_audit_wait_non_fatal)?;
+            }
+        }
+        SyncWritePhase::PostWrite => {
+            if let Some(target) = &window.post_write_touch {
+                sync_touch(target);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A clutch to be used to pass down relevant config items from Python that
 /// may have been set through the CLI and thus be inaccessible from Rust.
 ///
@@ -88,6 +178,9 @@ pub struct UpdateConfig {
     /// `devel.update.force-worker`: use the parallel worker even for a small
     /// number of files, bypassing the usual cost heuristic (test only).
     pub force_workers: bool,
+    /// `devel.sync.vfs.audit-write-window.*`: test-only rendezvous points
+    /// keyed by written path (empty unless configured).
+    pub audit_write_windows: HashMap<Vec<u8>, AuditWriteWindow>,
     /// `experimental.removeemptydirs`
     pub remove_empty_dirs: bool,
     /// `devel.update.abort-on-dirstate-change`
@@ -1321,6 +1414,11 @@ fn working_copy_worker<'a: 'b, 'b>(
             }
         }
         auditor.audit_path(file)?;
+        run_sync_write_window(
+            &update_config.audit_write_windows,
+            file,
+            SyncWritePhase::PostAudit,
+        )?;
         let relative_path = hg_path_to_path_buf(file)?;
         let path = working_copy_vfs.join(&relative_path);
         // This handles the edge case of a previous unknown directory
@@ -1402,6 +1500,11 @@ fn working_copy_worker<'a: 'b, 'b>(
             f.write_all(file_data).when_writing_file(&path)?;
         }
 
+        run_sync_write_window(
+            &update_config.audit_write_windows,
+            file,
+            SyncWritePhase::PostWrite,
+        )?;
         if !flags.is_link() && (flags_differ || flags.is_exec()) {
             // Respect umask since this is an after-creation update
             let mode =

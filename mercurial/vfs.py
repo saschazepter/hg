@@ -33,6 +33,7 @@ from . import (
     error,
     pathutil,
     pycompat,
+    testing,
     util,
 )
 
@@ -73,8 +74,54 @@ def _avoidambig(path: bytes, oldstat: util.filestat) -> None:
         checkandavoid()
 
 
+def parse_audit_write_windows(ui):
+    """parse the ``devel.sync.vfs.audit-write-window.*`` options.
+
+    Returns a mapping of the written path to its ``{phase: rendezvous path}``
+    sub-options, or ``None`` when nothing is configured so the write path can
+    cheaply test for ``None`` and skip the whole machinery.
+
+    Each window is declared as::
+
+        [devel]
+        sync.vfs.audit-write-window.<ID> = <written path>
+        sync.vfs.audit-write-window.<ID>:post-audit-touch = <path to touch>
+        sync.vfs.audit-write-window.<ID>:post-audit-wait = <path to wait for>
+        sync.vfs.audit-write-window.<ID>:post-audit-wait.non-fatal = <bool>
+        sync.vfs.audit-write-window.<ID>:post-write-touch = <path to touch>
+
+    The touch and the wait of ``post-audit`` happen at the same point, right
+    after the audit of the written path and before anything is done on disk for
+    it. The touch comes first.
+
+    When ``post-audit-wait.non-fatal`` is set, a ``post-audit-wait`` that times
+    out is reported instead of aborting the command. This is useful to assert
+    that a synchronisation point can no longer be reached (for instance once a
+    fix reorders the writes so two workers no longer rendezvous).
+    """
+    prefix = b'sync.vfs.audit-write-window.'
+    windows = {}
+    for name, value in ui.configitems(b'devel'):
+        if not name.startswith(prefix) or b':' in name:
+            continue
+        if not value:
+            continue
+        __, suboptions = ui.configsuboptions(b'devel', name)
+        non_fatal_config = b'%s:post-audit-wait.non-fatal' % name
+        non_fatal = ui.configbool(b'devel', non_fatal_config)
+        suboptions[b'post-audit-wait.non-fatal'] = non_fatal
+        windows[value] = suboptions
+    return windows or None
+
+
 class abstractvfs(abc.ABC):
     """Abstract base class; cannot be instantiated"""
+
+    # Devel-only synchronisation windows injected into the write path so that
+    # tests can deterministically reproduce TOCTOU races. ``None`` in the
+    # normal flow (see parse_audit_write_windows); populated by the repository
+    # on the working-copy vfs when the matching devel options are set.
+    _audit_write_windows = None
 
     # default directory separator for vfs
     #
@@ -156,11 +203,38 @@ class abstractvfs(abc.ABC):
         with self(path, mode=mode) as fp:
             return fp.readlines()
 
+    def _audit_write_window(self, path: bytes, phase: bytes) -> None:
+        """run the devel synchronisation hook for ``path`` at ``phase``.
+
+        This is a no-op unless ``self._audit_write_windows`` has been
+        populated, so the normal flow only pays for a ``None`` test.
+        """
+        windows = self._audit_write_windows
+        if windows is None:
+            return
+        suboptions = windows.get(path)
+        if suboptions is None:
+            return
+        target = suboptions.get(phase)
+        if not target:
+            return
+        if phase == b'post-audit-wait':
+            non_fatal = bool(suboptions.get(b'post-audit-wait.non-fatal'))
+            testing.wait_file(
+                target,
+                timeout=(1 if non_fatal else 10),
+                non_fatal=non_fatal,
+            )
+        else:
+            testing.write_file(target)
+
     def write(
         self, path: bytes, data: bytes, backgroundclose: bool = False, **kwargs
     ) -> int:
         with self(path, b'wb', backgroundclose=backgroundclose, **kwargs) as fp:
-            return fp.write(data)
+            ret = fp.write(data)
+        self._audit_write_window(path, b'post-write-touch')
+        return ret
 
     def writelines(
         self,
@@ -644,6 +718,8 @@ class vfs(abstractvfs):
 
         nlink = -1
         if mode not in (b'r', b'rb'):
+            self._audit_write_window(path, b'post-audit-touch')
+            self._audit_write_window(path, b'post-audit-wait')
             dirname, basename = util.split(f)
             # If basename is empty, then the path is malformed because it points
             # to a directory. Let the posixfile() call below raise IOError.
@@ -712,6 +788,8 @@ class vfs(abstractvfs):
 
     def symlink(self, src: bytes, dst: bytes) -> None:
         self.audit(dst)
+        self._audit_write_window(dst, b'post-audit-touch')
+        self._audit_write_window(dst, b'post-audit-wait')
         linkname = self.join(dst)
         util.tryunlink(linkname)
 
@@ -735,6 +813,7 @@ class vfs(abstractvfs):
                 raise OSError(err.errno, msg, linkname)
         else:
             self.write(dst, src)
+        self._audit_write_window(dst, b'post-write-touch')
 
     def join(self, path: bytes | None, *insidef: bytes) -> bytes:
         if path:

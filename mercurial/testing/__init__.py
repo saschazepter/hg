@@ -31,13 +31,33 @@ def _timeout_factor():
     return int(environ.get('HGTEST_TIMEOUT_PERCENTAGE', 100)) / 100
 
 
-def wait_file(path, timeout=10):
+def wait_file(path, timeout=10, non_fatal=False):
+    """wait until ``path`` exists, or the timeout elapses
+
+    By default a timeout raises. When ``non_fatal`` is true, the timeout is
+    expected (e.g. a synchronisation point that a fix made unreachable): it is
+    reported on stderr and ``False`` is returned so the caller can carry on.
+    Returns ``True`` when the file appeared.
+    """
     timeout *= _timeout_factor()
     start = time.time()
     while not os.path.exists(path):
         if timeout and time.time() - start > timeout:
+            if non_fatal:
+                _report_non_fatal_timeout(path)
+                return False
             raise RuntimeError(b"timed out waiting for file: %s" % path)
         time.sleep(0.01)
+    return True
+
+
+def _report_non_fatal_timeout(path):
+    # Use a raw write to the stderr file descriptor: this often runs inside a
+    # forked worker, where that is the most reliable way to emit a line.
+    msg = (
+        b"devel.sync: timed out waiting for %s (non-fatal, continuing)\n" % path
+    )
+    os.write(2, msg)
 
 
 def write_file(path, content=b''):

@@ -51,6 +51,28 @@ No configuration has been planted yet:
 
   $ echo "# everything is fine" > symlink-write/.hg/hgrc
 
+Set up the synchronisation
+--------------------------
+
+The updates below use synchronisation points to reliably hit the race window
+when it exists:
+
+- the write of `dir_or_link/hgrc` signals when its path is audited, then waits
+for the creation of the `dir_or_link` symlink,
+- the creation of the `dir_or_link` symlink waits for that audit first. This
+wait may time out, as the audit cannot always come first.
+
+  $ cat > "$TESTTMP/sync-symlink-write.rc" <<EOF
+  > [devel]
+  > sync.vfs.audit-write-window.file = dir_or_link/hgrc
+  > sync.vfs.audit-write-window.file:post-audit-touch = $TESTTMP/sync/audited
+  > sync.vfs.audit-write-window.file:post-audit-wait = $TESTTMP/sync/linked
+  > sync.vfs.audit-write-window.link = dir_or_link
+  > sync.vfs.audit-write-window.link:post-audit-wait = $TESTTMP/sync/audited
+  > sync.vfs.audit-write-window.link:post-audit-wait.non-fatal = yes
+  > sync.vfs.audit-write-window.link:post-write-touch = $TESTTMP/sync/linked
+  > EOF
+
 Single threaded update
 ----------------------
 
@@ -61,16 +83,25 @@ issue. The sequential run was not affected by the issue that prompted this
 test. However it seems useful to test it regarless to make sure all variants
 behave the same and to catch potential regression in the future.
 
+We use the synchronisation here too, to show that the race window cannot be
+hit: the symlink is created before the audit of the file "below" it, so its
+wait for that audit times out.
+
   $ cp -R symlink-write symlink-write-sequential
   $ cd symlink-write-sequential
+  $ mkdir "$TESTTMP/sync"
 
 (rust use a different return code so we need this if. to divergence should eventually be fixed.
 #if rust
-  $ hg update 0 --config worker.enabled=no
+  $ hg update 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
   [10]
 #else
-  $ hg update 0 --config worker.enabled=no
+  $ hg update 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
   [255]
 #endif
@@ -87,31 +118,44 @@ Parallel update
 
 The update can spread the writes over parallel workers (sometime in different
 process). We force the use of two worker (the update is too small to be
-parallelized otherwise).
+parallelized otherwise) and synchronise them to reliably hit the race window
+when it exists.
 
 The update should still detect and refuse to "write through symlink".
 
   $ cp -R symlink-write symlink-write-parallel
   $ cd symlink-write-parallel
 
+(drop the synchronisation files left by the previous update)
+
+  $ rm -r "$TESTTMP/sync"
+  $ mkdir "$TESTTMP/sync"
+
 #if rust
   $ hg update 0 \
   >     --config worker.numcpus=2 \
-  >     --config devel.update.force-worker=yes
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
   [10]
 #else
   $ hg update 0 \
   >     --config worker.numcpus=2 \
-  >     --config devel.update.force-worker=yes
-  abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
-  [255]
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link' (missing-correct-output !)
+  2 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
+  [255] (missing-correct-output !)
 #endif
 
 The repository configuration should not be overwritten:
 
   $ cat .hg/hgrc
-  # everything is fine
+  # everything is fine (rust !)
+  # everything is fine (no-rust missing-correct-output !)
+  [hooks] (no-rust known-bad-output !)
+  pre-status = echo "Babar is King" (no-rust known-bad-output !)
 
   $ cd ..
 
