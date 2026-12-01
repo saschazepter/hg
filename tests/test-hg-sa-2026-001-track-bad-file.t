@@ -307,20 +307,23 @@ Stream cloning from a corrupted repository
 
   $ hg clone --stream ssh://user@dummy/evil-repo/ streamed-repo --noupdate
   streaming all changes
-  * files to transfer, * of data (glob)
-  stream-cloned * files / * in * seconds (*/sec) (glob) (known-bad-output !)
+  remote: abort: path contains illegal component: .hg/hgrc
+  abort: pull failed on remote
+  [100]
 
 Generating a corrupted stream bundle from a corrupted repository (v1 format)
 ----------------------------------------------------------------------------
 
   $ hg --repository evil-repo debugcreatestreamclonebundle evil-stream-v1.hg
-  writing * for * files (glob)
-  bundle requirements: * (glob)
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 Generating a corrupted stream bundle from a corrupted repository (v2 format)
 ----------------------------------------------------------------------------
 
   $ hg --repository evil-repo bundle --type none-streamv2 --all evil-stream-v2.hg
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 Applying a corrupted stream bundle v1 format
 --------------------------------------------
@@ -331,7 +334,8 @@ Applying a corrupted stream bundle v1 format
   >     debugapplystreamclonebundle \
   >     $TESTDIR/bundles/evil-stream-v1-$FORMAT.hg
   * files to transfer, * of data (glob)
-  stream-cloned * files / * in * seconds (*/sec) (glob) (known-bad-output !)
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 Applying a corrupted stream bundle v2 format
 --------------------------------------------
@@ -340,9 +344,8 @@ Applying a corrupted stream bundle v2 format
   $ cp $TESTDIR/bundles/rc-variants/$FORMAT.rc stream-v2-target-repo/.hg/hgrc
   $ hg -R stream-v2-target-repo/ unbundle $TESTDIR/bundles/evil-stream-v2-$FORMAT.hg
   * files to transfer, * of data (glob)
-  stream-cloned * files / * in * seconds (*/sec) (glob) (known-bad-output !)
-  new changesets 344da1568240:ed1cbacddbb0 (known-bad-output !)
-  (run 'hg update' to get a working copy) (known-bad-output !)
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 Local clone
 ===========
@@ -350,7 +353,11 @@ Local clone
 with the same config
 
   $ hg clone --config-file $TESTDIR/bundles/rc-variants/$FORMAT.rc evil-repo same-local-clone --noupdate
+  abort: path contains illegal component: .hg/hgrc
+  [10]
 
 with a modern config
 
   $ hg clone evil-repo modern-local-clone --noupdate
+  abort: path contains illegal component: .hg/hgrc
+  [10]
