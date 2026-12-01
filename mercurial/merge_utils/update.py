@@ -116,6 +116,12 @@ def apply_updates(
     # per-item cost at 0 in that case.
     cost = 0 if wctx.isinmemory() else 0.001
 
+    # Tests need a worker to run even for a handful of files to exercise the
+    # parallel code path. In-memory updates cannot use workers.
+    force_worker = not wctx.isinmemory() and repo.ui.configbool(
+        b'devel', b'update.force-worker'
+    )
+
     # remove in parallel (must come before resolving path conflicts and getting)
     prog = worker.worker(
         repo.ui,
@@ -123,6 +129,7 @@ def apply_updates(
         batchremove,
         (repo, wctx),
         list(mresult.getactions([merge_utils.ACTION_REMOVE], sort=True)),
+        force=force_worker,
     )
     for i, item in prog:
         progress.increment(step=i, item=item)
@@ -153,6 +160,7 @@ def apply_updates(
         list(mresult.getactions([merge_utils.ACTION_GET], sort=True)),
         threadsafe=threadsafe,
         hasretval=True,
+        force=force_worker,
     )
     getfiledata = {}
     for final, res in prog:

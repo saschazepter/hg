@@ -37,6 +37,7 @@ use crate::utils::PyBytesDeref;
     to,
     dirstate,
     num_cpus,
+    force_workers,
     on_warnings,
     devel_abort_dirstate,
     ignored_conflict,
@@ -48,6 +49,7 @@ pub fn update_from_null(
     to: BaseRevision,
     dirstate: &Bound<'_, DirstateMap>,
     num_cpus: Option<usize>,
+    force_workers: bool,
     on_warnings: Py<PyAny>,
     devel_abort_dirstate: bool,
     ignored_conflict: &Bound<'_, PyBytes>,
@@ -70,6 +72,7 @@ pub fn update_from_null(
     .into_pyerr(py)?;
     let update_config = UpdateConfig {
         workers: num_cpus,
+        force_workers,
         remove_empty_dirs: false,
         devel_abort_dirstate,
         orig_backup_path: None,
@@ -114,6 +117,7 @@ pub fn update_from_null(
     target_rev,
     target_manifest,
     num_cpus,
+    force_workers,
     remove_empty_dirs,
     devel_abort_dirstate,
     orig_backup_path,
@@ -129,6 +133,7 @@ pub fn update_from_clean(
     target_rev: BaseRevision,
     target_manifest: &Bound<'_, PyAny>,
     num_cpus: Option<usize>,
+    force_workers: bool,
     remove_empty_dirs: bool,
     devel_abort_dirstate: bool,
     orig_backup_path: Option<&[u8]>,
@@ -153,6 +158,7 @@ pub fn update_from_clean(
     .into_pyerr(py)?;
     let update_config = UpdateConfig {
         workers: num_cpus,
+        force_workers,
         remove_empty_dirs,
         devel_abort_dirstate,
         orig_backup_path: orig_backup_path.map(ToOwned::to_owned),

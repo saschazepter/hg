@@ -1702,6 +1702,7 @@ def _update_rust_fast_path(
             if repo.ui.configbool(b"worker", b"enabled")
             else 1
         )
+        force_workers = repo.ui.configbool(b"devel", b"update.force-worker")
         ignored_conflict = repo.ui.config(b"merge", b"checkignored")
         unknown_conflict = repo.ui.config(b"merge", b"checkunknown")
 
@@ -1716,6 +1717,7 @@ def _update_rust_fast_path(
                     to=p2.rev(),
                     dirstate=dirstate._map._map,
                     num_cpus=num_cpus,
+                    force_workers=force_workers,
                     on_warnings=on_rust_warnings,
                     devel_abort_dirstate=devel_abort_dirstate,
                     ignored_conflict=ignored_conflict,
@@ -1773,6 +1775,7 @@ def _update_rust_fast_path(
                 if repo.ui.configbool(b"worker", b"enabled")
                 else 1
             )
+            force_workers = repo.ui.configbool(b"devel", b"update.force-worker")
             remove_empty_dirs = repo.ui.configbool(
                 b"experimental", b"removeemptydirs"
             )
@@ -1799,6 +1802,7 @@ def _update_rust_fast_path(
                             target_rev=p2.rev(),
                             target_manifest=p2_manifest,
                             num_cpus=num_cpus,
+                            force_workers=force_workers,
                             remove_empty_dirs=remove_empty_dirs,
                             devel_abort_dirstate=devel_abort_dirstate,
                             orig_backup_path=orig_backup_path,

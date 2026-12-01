@@ -537,6 +537,14 @@ documentation = """If true, then the dirstate state changes during an update \
 
 [[items]]
 section = "devel"
+name = "update.force-worker"
+default = false
+documentation = """If true, the update worker is used regardless of the \
+number of files to process. This lets tests exercise the parallel worker \
+code path with only a couple of files."""
+
+[[items]]
+section = "devel"
 name = "debug.copies"
 default = false
 

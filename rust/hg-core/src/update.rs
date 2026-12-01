@@ -85,6 +85,9 @@ enum UpdateKind {
 pub struct UpdateConfig {
     /// `worker.numcpus` if `worker.enabled`
     pub workers: Option<usize>,
+    /// `devel.update.force-worker`: use the parallel worker even for a small
+    /// number of files, bypassing the usual cost heuristic (test only).
+    pub force_workers: bool,
     /// `experimental.removeemptydirs`
     pub remove_empty_dirs: bool,
     /// `devel.update.abort-on-dirstate-change`
@@ -554,6 +557,7 @@ fn apply_actions<'a: 'b, 'b>(
         chunk_tracked_files(actions.remove, false).1,
         work_closure,
         update_config.workers,
+        update_config.force_workers,
     )?;
     removing_span.exit();
 
@@ -1077,8 +1081,9 @@ pub fn maybe_parallel<T: Send>(
     work_arg: Vec<T>,
     work_closure: impl Fn(T) -> Result<(), HgError> + Sync + Send,
     mut workers: Option<usize>,
+    force: bool,
 ) -> Result<(), HgError> {
-    if work_arg.len() < 10 {
+    if !force && work_arg.len() < 10 {
         workers = Some(1);
     }
     if let Some(workers) = workers {
@@ -1108,7 +1113,11 @@ pub fn maybe_parallel<T: Send>(
     } else {
         // Work in parallel by default in the global threadpool
         let _ = cap_default_rayon_threads();
-        work_arg.into_par_iter().with_min_len(10).try_for_each(work_closure)
+        let min_len = if force { 1 } else { 10 };
+        work_arg
+            .into_par_iter()
+            .with_min_len(min_len)
+            .try_for_each(work_closure)
     }
 }
 
@@ -1172,14 +1181,25 @@ fn create_working_copy<'a: 'b, 'b>(
 
     let symlinks_span =
         tracing::span!(tracing::Level::TRACE, "adding symlinks").entered();
-    maybe_parallel("update", symlinks, work_closure, update_config.workers)?;
+    maybe_parallel(
+        "update",
+        symlinks,
+        work_closure,
+        update_config.workers,
+        update_config.force_workers,
+    )?;
     symlinks_span.exit();
 
     let files_span =
         tracing::span!(tracing::Level::TRACE, "adding files").entered();
     // Then take care of the normal files
-    let res =
-        maybe_parallel("update", chunks, work_closure, update_config.workers);
+    let res = maybe_parallel(
+        "update",
+        chunks,
+        work_closure,
+        update_config.workers,
+        update_config.force_workers,
+    );
     files_span.exit();
     res
 }
