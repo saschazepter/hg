@@ -82,6 +82,39 @@ The repository configuration should not be overwritten:
 
   $ cd ..
 
+Parallel update
+---------------
+
+The update can spread the writes over parallel workers (sometime in different
+process). We force the use of two worker (the update is too small to be
+parallelized otherwise).
+
+The update should still detect and refuse to "write through symlink".
+
+  $ cp -R symlink-write symlink-write-parallel
+  $ cd symlink-write-parallel
+
+#if rust
+  $ hg update 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes
+  abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
+  [10]
+#else
+  $ hg update 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes
+  abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
+  [255]
+#endif
+
+The repository configuration should not be overwritten:
+
+  $ cat .hg/hgrc
+  # everything is fine
+
+  $ cd ..
+
 
 Write symlink through symlink, (no file overwrite)
 ==================================================
