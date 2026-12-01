@@ -32,6 +32,24 @@ mod delta_folding {
             end: usize,
             size_change: isize,
         },
+        /// Burst of edits (from min_edit_count to max_edit_count), of random
+        /// length, data length (if fixed_length_mode is set to false, otherwise
+        /// all the edits are in-place replacements, no insertions or deletions)
+        /// and random spacing between edits
+        RandomlySpaced {
+            seed: u64,
+            min_spacing: u32,
+            max_spacing: u32,
+            min_length: u32,
+            max_length: u32,
+            min_data_length: u32,
+            max_data_length: u32,
+            min_start_pos: u32,
+            max_start_pos: u32,
+            min_edit_count: usize,
+            max_edit_count: usize,
+            fixed_length_mode: bool,
+        },
         /// A single Edit, randomly generated in the [min_pos,
         /// max_pos+max_length] range, with replaced length between
         /// min_length and max_length, and data length between
@@ -90,6 +108,68 @@ mod delta_folding {
 
                     let mut delta = Delta::empty();
                     delta.chunks.append(&mut edits);
+
+                    delta
+                }
+                DeltaGenerator::RandomlySpaced {
+                    seed,
+                    min_spacing,
+                    max_spacing,
+                    min_length,
+                    max_length,
+                    min_data_length,
+                    max_data_length,
+                    min_start_pos,
+                    max_start_pos,
+                    min_edit_count,
+                    max_edit_count,
+                    fixed_length_mode,
+                } => {
+                    let mut rng = StdRng::seed_from_u64(seed);
+
+                    let start_range =
+                        Uniform::new_inclusive(min_start_pos, max_start_pos)
+                            .unwrap();
+                    let length_range =
+                        Uniform::new_inclusive(min_length, max_length).unwrap();
+                    let data_range = Uniform::new_inclusive(
+                        min_data_length,
+                        max_data_length,
+                    )
+                    .unwrap();
+                    let spacing_range =
+                        Uniform::new_inclusive(min_spacing, max_spacing)
+                            .unwrap();
+                    let edit_count_range =
+                        Uniform::new_inclusive(min_edit_count, max_edit_count)
+                            .unwrap();
+
+                    let start = start_range.sample(&mut rng);
+                    let edit_count = edit_count_range.sample(&mut rng);
+
+                    let mut delta = Delta::empty();
+
+                    let mut current_pos = start;
+                    for _ in 0..edit_count {
+                        let replaced_length = length_range.sample(&mut rng);
+                        let data_length = if fixed_length_mode {
+                            replaced_length
+                        } else {
+                            data_range.sample(&mut rng)
+                        } as usize;
+                        let spacing = spacing_range.sample(&mut rng);
+
+                        let edit = P::new_rich(
+                            0,
+                            current_pos,
+                            current_pos + replaced_length,
+                            0,
+                            &data_pool[0..data_length],
+                        );
+                        delta.chunks.push(edit);
+
+                        current_pos += replaced_length + spacing;
+                    }
 
                     delta
                 }
@@ -154,6 +234,10 @@ mod delta_folding {
                 } => length.checked_sub_signed(size_change).expect(
                     "Negative size change cannot be larger than edit length",
                 ),
+                DeltaGenerator::RandomlySpaced {
+                    max_data_length,
+                    ..
+                } => max_data_length as usize,
                 DeltaGenerator::SingleRandomEdit {
                     max_data_length,
                     ..
