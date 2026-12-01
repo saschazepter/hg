@@ -147,3 +147,69 @@ No repository configuration should be created:
   [1]
 
   $ cd ..
+
+
+Write symlink through symlink, (file overwrite)
+===============================================
+
+Case similar as the previous one:
+
+- `bad`        a regular file containing configuration
+- `first`      a symlink pointing to `.hg`
+- `first/hgrc` a symlink pointing `../bad` (i.e. `bad`)
+
+However the repository already contains a `.hg/hgrc` that the symlink would
+overwrite.
+
+The write should be rejected all the same.
+
+Set up the malicious repository
+-------------------------------
+
+  $ tar xf "$TESTDIR/bundles/symlink-write-nested.tar"
+  $ mv symlink-write-nested nested-existing
+
+  $ hg -R nested-existing log -T '{rev}:{node|short} {desc}\n'
+  0:e9a41e2bf723 write a hgrc symlink through a symlink
+
+  $ hg -R nested-new manifest -v -r 0
+  644   bad
+  644 @ first
+  644 @ first/hgrc
+
+  $ hg --cwd nested-new cat -r 0 -T '{path} -> {data}\n' first first/hgrc
+  first -> .hg
+  first/hgrc -> ../bad
+
+  $ hg --cwd nested-new cat -r 0 bad
+  [hooks]
+  pre-status = echo "Babar is King"
+
+No configuration has been planted yet:
+
+  $ echo "# everything is fine" > nested-existing/.hg/hgrc
+
+Single threaded update
+----------------------
+
+  $ cp -R nested-existing nested-existing-sequential
+  $ cd nested-existing-sequential
+
+#if rust
+  $ hg update 0 --config worker.enabled=no
+  abort: path 'first/hgrc' traverses symbolic link 'first'
+  [10]
+#else
+  $ hg update 0 --config worker.enabled=no
+  abort: path 'first/hgrc' traverses symbolic link 'first'
+  [255]
+#endif
+
+The repository configuration should not be replaced:
+
+  $ f --type .hg/hgrc
+  .hg/hgrc: file
+  $ cat .hg/hgrc
+  # everything is fine
+
+  $ cd ..
