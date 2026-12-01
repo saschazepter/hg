@@ -579,9 +579,9 @@ Inspect generated content
   create-and-symlink/README
   create-and-symlink/early-dir/
   create-and-symlink/early-dir/monkeys
-  create-and-symlink/later-dir
   create-and-symlink/later-dir/
   create-and-symlink/later-dir/elephants
+  create-and-symlink/later-dir
 
   $ tar tf symlink-and-create.tar
   symlink-and-create/
@@ -589,9 +589,9 @@ Inspect generated content
   symlink-and-create/README
   symlink-and-create/early-dir/
   symlink-and-create/early-dir/monkeys
-  symlink-and-create/later-dir
   symlink-and-create/later-dir/
   symlink-and-create/later-dir/elephants
+  symlink-and-create/later-dir
 
   $ tar tf symlink-and-update.tar
   symlink-and-update/
@@ -599,9 +599,9 @@ Inspect generated content
   symlink-and-update/README
   symlink-and-update/early-dir/
   symlink-and-update/early-dir/monkeys
-  symlink-and-update/later-dir
   symlink-and-update/later-dir/
   symlink-and-update/later-dir/elephants
+  symlink-and-update/later-dir
 
   $ tar tf escape-create-and-symlink.tar
   escape-create-and-symlink/
@@ -609,9 +609,9 @@ Inspect generated content
   escape-create-and-symlink/README
   escape-create-and-symlink/early-dir/
   escape-create-and-symlink/early-dir/monkeys
-  escape-create-and-symlink/later-dir
   escape-create-and-symlink/later-dir/
   escape-create-and-symlink/later-dir/elephants
+  escape-create-and-symlink/later-dir
 
   $ tar tf escape-symlink-and-create.tar
   escape-symlink-and-create/
@@ -619,9 +619,9 @@ Inspect generated content
   escape-symlink-and-create/README
   escape-symlink-and-create/early-dir/
   escape-symlink-and-create/early-dir/monkeys
-  escape-symlink-and-create/later-dir
   escape-symlink-and-create/later-dir/
   escape-symlink-and-create/later-dir/elephants
+  escape-symlink-and-create/later-dir
 
   $ tar tf escape-symlink-and-update.tar
   escape-symlink-and-update/
@@ -629,9 +629,9 @@ Inspect generated content
   escape-symlink-and-update/README
   escape-symlink-and-update/early-dir/
   escape-symlink-and-update/early-dir/monkeys
-  escape-symlink-and-update/later-dir
   escape-symlink-and-update/later-dir/
   escape-symlink-and-update/later-dir/elephants
+  escape-symlink-and-update/later-dir
 
   $ unzip -t create-and-symlink.zip
   Archive:  create-and-symlink.zip
@@ -640,9 +640,9 @@ Inspect generated content
       testing: create-and-symlink/README   OK
       testing: create-and-symlink/early-dir/   OK
       testing: create-and-symlink/early-dir/monkeys   OK
-      testing: create-and-symlink/later-dir   OK
       testing: create-and-symlink/later-dir/   OK
       testing: create-and-symlink/later-dir/elephants   OK
+      testing: create-and-symlink/later-dir   OK
   No errors detected in compressed data of create-and-symlink.zip.
 
   $ unzip -t symlink-and-create.zip
@@ -652,9 +652,9 @@ Inspect generated content
       testing: symlink-and-create/README   OK
       testing: symlink-and-create/early-dir/   OK
       testing: symlink-and-create/early-dir/monkeys   OK
-      testing: symlink-and-create/later-dir   OK
       testing: symlink-and-create/later-dir/   OK
       testing: symlink-and-create/later-dir/elephants   OK
+      testing: symlink-and-create/later-dir   OK
   No errors detected in compressed data of symlink-and-create.zip.
 
   $ unzip -t symlink-and-update.zip
@@ -664,9 +664,9 @@ Inspect generated content
       testing: symlink-and-update/README   OK
       testing: symlink-and-update/early-dir/   OK
       testing: symlink-and-update/early-dir/monkeys   OK
-      testing: symlink-and-update/later-dir   OK
       testing: symlink-and-update/later-dir/   OK
       testing: symlink-and-update/later-dir/elephants   OK
+      testing: symlink-and-update/later-dir   OK
   No errors detected in compressed data of symlink-and-update.zip.
 
   $ unzip -t escape-create-and-symlink.zip
@@ -676,9 +676,9 @@ Inspect generated content
       testing: escape-create-and-symlink/README   OK
       testing: escape-create-and-symlink/early-dir/   OK
       testing: escape-create-and-symlink/early-dir/monkeys   OK
-      testing: escape-create-and-symlink/later-dir   OK
       testing: escape-create-and-symlink/later-dir/   OK
       testing: escape-create-and-symlink/later-dir/elephants   OK
+      testing: escape-create-and-symlink/later-dir   OK
   No errors detected in compressed data of escape-create-and-symlink.zip.
 
   $ unzip -t escape-symlink-and-create.zip
@@ -688,9 +688,9 @@ Inspect generated content
       testing: escape-symlink-and-create/README   OK
       testing: escape-symlink-and-create/early-dir/   OK
       testing: escape-symlink-and-create/early-dir/monkeys   OK
-      testing: escape-symlink-and-create/later-dir   OK
       testing: escape-symlink-and-create/later-dir/   OK
       testing: escape-symlink-and-create/later-dir/elephants   OK
+      testing: escape-symlink-and-create/later-dir   OK
   No errors detected in compressed data of escape-symlink-and-create.zip.
 
   $ unzip -t escape-symlink-and-update.zip
@@ -700,9 +700,9 @@ Inspect generated content
       testing: escape-symlink-and-update/README   OK
       testing: escape-symlink-and-update/early-dir/   OK
       testing: escape-symlink-and-update/early-dir/monkeys   OK
-      testing: escape-symlink-and-update/later-dir   OK
       testing: escape-symlink-and-update/later-dir/   OK
       testing: escape-symlink-and-update/later-dir/elephants   OK
+      testing: escape-symlink-and-update/later-dir   OK
   No errors detected in compressed data of escape-symlink-and-update.zip.
 
   $ cat create-and-symlink.diff
@@ -870,10 +870,12 @@ create symlinks: it writes a regular file containing the link target instead.
   symlink-and-create/README
   symlink-and-create/early-dir/
   symlink-and-create/early-dir/monkeys
-  symlink-and-create/later-dir
   symlink-and-create/later-dir/
   symlink-and-create/later-dir/elephants
+  symlink-and-create/later-dir
   === extracting tar file
+  symlink-and-create/later-dir: Can't replace existing directory with non-directory: Directory not empty
+  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
   symlink-and-create/later-dir: directory with 1 files
@@ -919,10 +921,12 @@ create symlinks: it writes a regular file containing the link target instead.
   symlink-and-create/README
   symlink-and-create/early-dir/
   symlink-and-create/early-dir/monkeys
-  symlink-and-create/later-dir
   symlink-and-create/later-dir/
   symlink-and-create/later-dir/elephants
+  symlink-and-create/later-dir
   === extracting tar file
+  tar: symlink-and-create/later-dir: Cannot create symlink to 'early-dir': File exists
+  tar: Exiting with failure status due to previous errors
   === resulting file system state
   = symlink/dir status
   symlink-and-create/later-dir: directory with 1 files
@@ -973,10 +977,12 @@ create symlinks: it writes a regular file containing the link target instead.
   create-and-symlink/README
   create-and-symlink/early-dir/
   create-and-symlink/early-dir/monkeys
-  create-and-symlink/later-dir
   create-and-symlink/later-dir/
   create-and-symlink/later-dir/elephants
+  create-and-symlink/later-dir
   === extracting tar file
+  create-and-symlink/later-dir: Can't replace existing directory with non-directory: Directory not empty
+  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
   create-and-symlink/later-dir: directory with 1 files
@@ -1022,10 +1028,12 @@ create symlinks: it writes a regular file containing the link target instead.
   create-and-symlink/README
   create-and-symlink/early-dir/
   create-and-symlink/early-dir/monkeys
-  create-and-symlink/later-dir
   create-and-symlink/later-dir/
   create-and-symlink/later-dir/elephants
+  create-and-symlink/later-dir
   === extracting tar file
+  tar: create-and-symlink/later-dir: Cannot create symlink to 'early-dir': File exists
+  tar: Exiting with failure status due to previous errors
   === resulting file system state
   = symlink/dir status
   create-and-symlink/later-dir: directory with 1 files
@@ -1076,10 +1084,12 @@ create symlinks: it writes a regular file containing the link target instead.
   symlink-and-update/README
   symlink-and-update/early-dir/
   symlink-and-update/early-dir/monkeys
-  symlink-and-update/later-dir
   symlink-and-update/later-dir/
   symlink-and-update/later-dir/elephants
+  symlink-and-update/later-dir
   === extracting tar file
+  symlink-and-update/later-dir: Can't replace existing directory with non-directory: Directory not empty
+  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
   symlink-and-update/later-dir: directory with 1 files
@@ -1130,10 +1140,12 @@ create symlinks: it writes a regular file containing the link target instead.
   symlink-and-update/README
   symlink-and-update/early-dir/
   symlink-and-update/early-dir/monkeys
-  symlink-and-update/later-dir
   symlink-and-update/later-dir/
   symlink-and-update/later-dir/elephants
+  symlink-and-update/later-dir
   === extracting tar file
+  tar: symlink-and-update/later-dir: Cannot create symlink to 'early-dir': File exists
+  tar: Exiting with failure status due to previous errors
   === resulting file system state
   = symlink/dir status
   symlink-and-update/later-dir: directory with 1 files
@@ -1185,10 +1197,12 @@ create symlinks: it writes a regular file containing the link target instead.
   escape-symlink-and-create/README
   escape-symlink-and-create/early-dir/
   escape-symlink-and-create/early-dir/monkeys
-  escape-symlink-and-create/later-dir
   escape-symlink-and-create/later-dir/
   escape-symlink-and-create/later-dir/elephants
+  escape-symlink-and-create/later-dir
   === extracting tar file
+  escape-symlink-and-create/later-dir: Can't replace existing directory with non-directory: Directory not empty
+  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
   escape-symlink-and-create/later-dir: directory with 1 files
@@ -1234,10 +1248,12 @@ create symlinks: it writes a regular file containing the link target instead.
   escape-symlink-and-create/README
   escape-symlink-and-create/early-dir/
   escape-symlink-and-create/early-dir/monkeys
-  escape-symlink-and-create/later-dir
   escape-symlink-and-create/later-dir/
   escape-symlink-and-create/later-dir/elephants
+  escape-symlink-and-create/later-dir
   === extracting tar file
+  tar: escape-symlink-and-create/later-dir: Cannot open: File exists
+  tar: Exiting with failure status due to previous errors
   === resulting file system state
   = symlink/dir status
   escape-symlink-and-create/later-dir: directory with 1 files
@@ -1284,10 +1300,12 @@ create symlinks: it writes a regular file containing the link target instead.
   escape-create-and-symlink/README
   escape-create-and-symlink/early-dir/
   escape-create-and-symlink/early-dir/monkeys
-  escape-create-and-symlink/later-dir
   escape-create-and-symlink/later-dir/
   escape-create-and-symlink/later-dir/elephants
+  escape-create-and-symlink/later-dir
   === extracting tar file
+  escape-create-and-symlink/later-dir: Can't replace existing directory with non-directory: Directory not empty
+  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
   escape-create-and-symlink/later-dir: directory with 1 files
@@ -1333,10 +1351,12 @@ create symlinks: it writes a regular file containing the link target instead.
   escape-create-and-symlink/README
   escape-create-and-symlink/early-dir/
   escape-create-and-symlink/early-dir/monkeys
-  escape-create-and-symlink/later-dir
   escape-create-and-symlink/later-dir/
   escape-create-and-symlink/later-dir/elephants
+  escape-create-and-symlink/later-dir
   === extracting tar file
+  tar: escape-create-and-symlink/later-dir: Cannot open: File exists
+  tar: Exiting with failure status due to previous errors
   === resulting file system state
   = symlink/dir status
   escape-create-and-symlink/later-dir: directory with 1 files
@@ -1383,10 +1403,12 @@ create symlinks: it writes a regular file containing the link target instead.
   escape-symlink-and-update/README
   escape-symlink-and-update/early-dir/
   escape-symlink-and-update/early-dir/monkeys
-  escape-symlink-and-update/later-dir
   escape-symlink-and-update/later-dir/
   escape-symlink-and-update/later-dir/elephants
+  escape-symlink-and-update/later-dir
   === extracting tar file
+  escape-symlink-and-update/later-dir: Can't replace existing directory with non-directory: Directory not empty
+  tar: Error exit delayed from previous errors.
   === resulting file system state
   = symlink/dir status
   escape-symlink-and-update/later-dir: directory with 1 files
@@ -1436,10 +1458,12 @@ create symlinks: it writes a regular file containing the link target instead.
   escape-symlink-and-update/README
   escape-symlink-and-update/early-dir/
   escape-symlink-and-update/early-dir/monkeys
-  escape-symlink-and-update/later-dir
   escape-symlink-and-update/later-dir/
   escape-symlink-and-update/later-dir/elephants
+  escape-symlink-and-update/later-dir
   === extracting tar file
+  tar: escape-symlink-and-update/later-dir: Cannot open: File exists
+  tar: Exiting with failure status due to previous errors
   === resulting file system state
   = symlink/dir status
   escape-symlink-and-update/later-dir: directory with 1 files

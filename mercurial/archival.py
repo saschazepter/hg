@@ -422,6 +422,8 @@ def archive(
 
     files = list(ctx.manifest().walk(match))
     total = len(files)
+    # gather symlinks for later
+    symlinks = []
     if total:
         files.sort()
         scmutil.prefetchfiles(
@@ -433,8 +435,26 @@ def archive(
         progress.update(0)
         for f in files:
             ff = ctx.flags(f)
-            write(f, 0o755 if b'x' in ff else 0o644, b'l' in ff, ctx[f].data)
+            perm = 0o755 if b'x' in ff else 0o644
+            if b'l' in ff:
+                symlinks.append((f, perm))
+            else:
+                write(f, perm, False, ctx[f].data)
+                progress.increment(item=f)
+
+        # We create symlink last to prevent symlink to be abused by
+        # write-through.
+        #
+        # We create the deepest symlinks first to prevent write-through at this
+        # stage too.
+        symlinks.sort(
+            key=lambda x: (x[0].count(b"/"), len(x[0]), x[0]),
+            reverse=True,
+        )
+        for f, perm in symlinks:
+            write(f, perm, True, ctx[f].data)
             progress.increment(item=f)
+
         progress.complete()
 
     if subrepos:
