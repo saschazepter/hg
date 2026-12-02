@@ -1460,6 +1460,13 @@ fn working_copy_worker<'a: 'b, 'b>(
     auditor: &PathAuditor,
     update_config: &UpdateConfig,
 ) -> Result<(), HgError> {
+    let Some(first_update) = chunk.first() else {
+        return Ok(());
+    };
+    // Audit before creating the directory: if one of its components is a
+    // symlink, `create_dir_all` would follow it and create directories
+    // outside of the working copy (HG-SA-2026-003).
+    auditor.audit_path(first_update.entry.0)?;
     let dir_path =
         hg_path_to_path_buf(dir_path).expect("invalid path in manifest");
     let dir_path = working_copy_vfs.join(dir_path);

@@ -119,7 +119,6 @@ nothing should be created in the working copy
 
   $ ls -A
   .hg
-  foo (rust known-bad-output !)
 
 attack back/test where back symlinks to ..
 
@@ -127,12 +126,17 @@ attack back/test where back symlinks to ..
   back
   back/test
 
-#if symlink
+#if symlink rust
   $ hg update -Cr2
   abort: path 'back/test' traverses symbolic link 'back'
-  [10] (rust missing-correct-output !)
+  [10]
+#endif
+#if symlink no-rust
+  $ hg update -Cr2
+  abort: path 'back/test' traverses symbolic link 'back'
   [255]
-#else
+#endif
+#if no-symlink
 ('back' will be a file and cause some other system specific error)
   $ hg update -Cr2
   abort: $TESTTMP/repo/target/back/test: $ENOTDIR$
@@ -311,7 +315,6 @@ try linear update where symlink already exists:
   [255]
 #endif
   $ ls ../update-symlink-out
-  celeste (rust known-bad-output !)
 
 try update from null:
 
@@ -326,8 +329,6 @@ try update from null:
   [255]
 #endif
   $ ls ../update-symlink-out
-  celeste (rust known-bad-output !)
-  pom (rust known-bad-output !)
 
   $ cd ..
 
