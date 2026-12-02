@@ -1,6 +1,7 @@
 #require symlink
 
 #testcases from-null from-clean from-dirty
+#testcases direct-write atomic-write
 
 ===============================================================
 Test updating to a malicious manifest writing through a symlink
@@ -74,6 +75,33 @@ them free of any side effect it could have:
   $ MERGE_FLAG="--merge"
 #else
   $ MERGE_FLAG=""
+#endif
+
+
+Configuration variants
+======================
+
+A few configuration options alter the way an update writes, replaces or removes
+things in the working copy. Each of them is a dimension of this test, so every
+case below runs with every combination of them. None of them should open a way
+to write through a symlink.
+
+
+Atomic file write
+-----------------
+
+Regular files are written in place, or through a temporary file:
+
+#if atomic-write
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > update.atomic-file = yes
+  > EOF
+#else
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > update.atomic-file = no
+  > EOF
 #endif
 
 
