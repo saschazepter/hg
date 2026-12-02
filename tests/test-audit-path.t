@@ -115,6 +115,12 @@ attack foo/.hg/test
   abort: path 'foo/.hg/test' is inside nested repo 'foo'
   [10]
 
+nothing should be created in the working copy
+
+  $ ls -A
+  .hg
+  foo (rust known-bad-output !)
+
 attack back/test where back symlinks to ..
 
   $ hg manifest -r2
@@ -124,6 +130,7 @@ attack back/test where back symlinks to ..
 #if symlink
   $ hg update -Cr2
   abort: path 'back/test' traverses symbolic link 'back'
+  [10] (rust missing-correct-output !)
   [255]
 #else
 ('back' will be a file and cause some other system specific error)
@@ -268,6 +275,59 @@ a symlink.
   [255]
 #endif
   $ ls ../update-symlink-out
+
+Test symlink traversal on update, with a sub directory below the symlink:
+--------------------------------------------------------------------------
+
+Writing a file in a sub directory of the symlink requires to create that sub
+directory first. It must not be created through the symlink, outside of the
+repository.
+
+The `zephir` file keeps `a/pom` from being the last directory to update, which
+the Rust code handles on its own.
+
+  $ hg up -qC 0
+  $ hg rm a
+  $ mkdir -p a/celeste && touch a/celeste/babar
+  $ hg ci -qAm 'file a/celeste/babar' a/celeste/babar
+  $ hg up -qC 0
+  $ hg rm a
+  $ mkdir -p a/pom && touch a/pom/flore zephir
+  $ hg ci -qAm 'files a/pom/flore and zephir' a/pom/flore zephir
+  $ hg log -T '{rev}: {desc}\n' -r '3:'
+  3: file a/celeste/babar
+  4: files a/pom/flore and zephir
+
+try linear update where symlink already exists:
+
+  $ hg up -qC 0
+#if rust
+  $ hg up 3
+  abort: path 'a/celeste/babar' traverses symbolic link 'a'
+  [10]
+#else
+  $ hg up 3
+  abort: path 'a/celeste/babar' traverses symbolic link 'a'
+  [255]
+#endif
+  $ ls ../update-symlink-out
+  celeste (rust known-bad-output !)
+
+try update from null:
+
+  $ hg up -qC null
+#if rust
+  $ hg up 4
+  abort: path 'a/pom/flore' traverses symbolic link 'a'
+  [10]
+#else
+  $ hg up 4
+  abort: path 'a/pom/flore' traverses symbolic link 'a'
+  [255]
+#endif
+  $ ls ../update-symlink-out
+  celeste (rust known-bad-output !)
+  pom (rust known-bad-output !)
 
   $ cd ..
 
