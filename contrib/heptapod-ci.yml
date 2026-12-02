@@ -1257,6 +1257,10 @@ release-artifacts:
     - mkdir -p dist
     - mv wheels/*/*/*/*.whl dist/
     - mv wheels/*/*.whl dist/
+    # checksum all the artifacts, to check them with `sha256sum -c SHA256SUMS`
+    # from `dist/`
+    - (cd dist && find * -type f | sort | xargs sha256sum) > SHA256SUMS
+    - mv SHA256SUMS dist/
   artifacts:
       paths:
         - dist/
