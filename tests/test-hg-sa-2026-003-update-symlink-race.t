@@ -9,10 +9,6 @@ attack when updating to a maliciously crafted manifest attempting to do so.
 
 The test use pre-built repository with such content for testing.
 
-Right now, it is possible to built cases hitting a race window where such
-update would be possible. This test is being built to reproduce the current
-vulnerability and make sure it is patched and won't come back.
-
 To focus on the "update" part of the problem, we focus on what happens once we
 have a repository locally.  A typical exploit of an update vulnerability would
 typically be performed with a `hg clone` or a `hg pull -u`, but this part is
@@ -204,14 +200,17 @@ reliably hit the race window when it exists:
 
 - the write of `first/hgrc` signals when its path is audited, then waits for
 the creation of the `first` symlink,
-- the creation of the `first` symlink waits for that audit first. This wait may
-time out, as the audit cannot always come first.
+- the creation of the `first` symlink waits for that audit first.
+This is expected to time out as the code now makes sure there is no such race
+opportunity.
+
 
   $ cat > "$TESTTMP/sync-nested-new.rc" <<EOF
   > [devel]
   > sync.vfs.audit-write-window.below = first/hgrc
   > sync.vfs.audit-write-window.below:post-audit-touch = $TESTTMP/sync-nested-new/audited
   > sync.vfs.audit-write-window.below:post-audit-wait = $TESTTMP/sync-nested-new/linked
+  > sync.vfs.audit-write-window.below:post-audit-wait.non-fatal = yes
   > sync.vfs.audit-write-window.link = first
   > sync.vfs.audit-write-window.link:post-audit-wait = $TESTTMP/sync-nested-new/audited
   > sync.vfs.audit-write-window.link:post-audit-wait.non-fatal = yes
@@ -222,8 +221,8 @@ Single threaded update
 ----------------------
 
 We use the synchronisation here too, to show that the race window cannot be
-hit: the `first` symlink is created before the audit of `first/hgrc`, so its
-wait for that audit times out.
+hit: `first/hgrc` is written before the creation of the `first` symlink, so its
+wait for that creation times out.
 
   $ cp -R nested-new nested-new-sequential
   $ cd nested-new-sequential
@@ -232,14 +231,14 @@ wait for that audit times out.
 #if rust
   $ hg update 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
-  devel.sync: timed out waiting for $TESTTMP/sync-nested-new/audited (non-fatal, continuing)
-  abort: path 'first/hgrc' traverses symbolic link 'first'
-  [10]
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-new/linked (non-fatal, continuing)
+  abort: conflicting unknown directory '$TESTTMP/nested-new-sequential/first' is not empty
+  [255]
 #else
   $ hg update 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
-  devel.sync: timed out waiting for $TESTTMP/sync-nested-new/audited (non-fatal, continuing)
-  abort: path 'first/hgrc' traverses symbolic link 'first'
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-new/linked (non-fatal, continuing)
+  abort: Directory not empty: '$TESTTMP/nested-new-sequential/first'
   [255]
 #endif
 
@@ -255,14 +254,16 @@ No repository configuration should be created:
 Parallel update
 ---------------
 
-The two symlinks can be written by different workers. We force the use of two
-workers and synchronise them to reliably hit the race window:
+We force the use of two workers and use the synchronisation to try to hit the
+race window, by asking for the following order:
 
 - `first/hgrc` is audited first, while `first` does not exist yet,
 - `first` is created next,
 - `first/hgrc` is written last, through the `first` symlink.
 
-The update should still detect and refuse to "write through symlink".
+This order cannot be reached. The symlinks are written deepest first, so
+`first` cannot be created while the write of `first/hgrc` is waiting for it.
+That wait times out, and the creation of `first` is then refused.
 
   $ cp -R nested-new nested-new-parallel
   $ cd nested-new-parallel
@@ -277,27 +278,25 @@ The update should still detect and refuse to "write through symlink".
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
-  abort: path 'first/hgrc' traverses symbolic link 'first' (missing-correct-output !)
-  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
-  [10] (missing-correct-output !)
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-new/linked (non-fatal, continuing)
+  abort: conflicting unknown directory '$TESTTMP/nested-new-parallel/first' is not empty
+  [255]
 #else
   $ hg update 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
-  abort: path 'first/hgrc' traverses symbolic link 'first' (missing-correct-output !)
-  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
-  [255] (missing-correct-output !)
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-new/linked (non-fatal, continuing)
+  abort: Directory not empty: '$TESTTMP/nested-new-parallel/first'
+  [255]
 #endif
 
 No repository configuration should be created:
 
   $ f --type .hg/hgrc
-  .hg/hgrc: file not found (missing-correct-output !)
-  .hg/hgrc: link (known-bad-output !)
+  .hg/hgrc: file not found
   $ hg config hooks.pre-status
-  echo "Babar is King" (known-bad-output !)
-  [1] (missing-correct-output !)
+  [1]
 
   $ cd ..
 
@@ -349,14 +348,16 @@ The synchronisation points are the same as in the previous case:
 
 - the write of `first/hgrc` signals when its path is audited, then waits for
 the creation of the `first` symlink,
-- the creation of the `first` symlink waits for that audit first. This wait may
-time out, as the audit cannot always come first.
+- the creation of the `first` symlink waits for that audit first.
+This is expected to time out as the code now makes sure there is no such race
+opportunity.
 
   $ cat > "$TESTTMP/sync-nested-existing.rc" <<EOF
   > [devel]
   > sync.vfs.audit-write-window.below = first/hgrc
   > sync.vfs.audit-write-window.below:post-audit-touch = $TESTTMP/sync-nested-existing/audited
   > sync.vfs.audit-write-window.below:post-audit-wait = $TESTTMP/sync-nested-existing/linked
+  > sync.vfs.audit-write-window.below:post-audit-wait.non-fatal = yes
   > sync.vfs.audit-write-window.link = first
   > sync.vfs.audit-write-window.link:post-audit-wait = $TESTTMP/sync-nested-existing/audited
   > sync.vfs.audit-write-window.link:post-audit-wait.non-fatal = yes
@@ -367,8 +368,8 @@ Single threaded update
 ----------------------
 
 We use the synchronisation here too, to show that the race window cannot be
-hit: the `first` symlink is created before the audit of `first/hgrc`, so its
-wait for that audit times out.
+hit: `first/hgrc` is written before the creation of the `first` symlink, so its
+wait for that creation times out.
 
   $ cp -R nested-existing nested-existing-sequential
   $ cd nested-existing-sequential
@@ -377,14 +378,14 @@ wait for that audit times out.
 #if rust
   $ hg update 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
-  devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/audited (non-fatal, continuing)
-  abort: path 'first/hgrc' traverses symbolic link 'first'
-  [10]
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/linked (non-fatal, continuing)
+  abort: conflicting unknown directory '$TESTTMP/nested-existing-sequential/first' is not empty
+  [255]
 #else
   $ hg update 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
-  devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/audited (non-fatal, continuing)
-  abort: path 'first/hgrc' traverses symbolic link 'first'
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/linked (non-fatal, continuing)
+  abort: Directory not empty: '$TESTTMP/nested-existing-sequential/first'
   [255]
 #endif
 
@@ -400,16 +401,18 @@ The repository configuration should not be replaced:
 Parallel update
 ---------------
 
-As in the previous case, we force the use of two workers and synchronise them
-to reliably hit the race window:
+As in the previous case, we force the use of two workers and use the
+synchronisation to try to hit the race window, by asking for the following
+order:
 
 - `first/hgrc` is audited first, while `first` does not exist yet,
 - `first` is created next,
 - `first/hgrc` is written last, through the `first` symlink.
 
-Here, going through the symlink replaces the existing configuration file.
+Here, going through the symlink would replace the existing configuration file.
 
-The update should still detect and refuse to "write through symlink".
+As in the previous case, this order cannot be reached: the wait of the
+`first/hgrc` write times out, and the creation of `first` is then refused.
 
   $ cp -R nested-existing nested-existing-parallel
   $ cd nested-existing-parallel
@@ -424,27 +427,24 @@ The update should still detect and refuse to "write through symlink".
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
-  abort: path 'first/hgrc' traverses symbolic link 'first' (missing-correct-output !)
-  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
-  [10] (missing-correct-output !)
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/linked (non-fatal, continuing)
+  abort: conflicting unknown directory '$TESTTMP/nested-existing-parallel/first' is not empty
+  [255]
 #else
   $ hg update 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
-  abort: path 'first/hgrc' traverses symbolic link 'first' (missing-correct-output !)
-  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
-  [255] (missing-correct-output !)
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/linked (non-fatal, continuing)
+  abort: Directory not empty: '$TESTTMP/nested-existing-parallel/first'
+  [255]
 #endif
 
 The repository configuration should not be replaced:
 
   $ f --type .hg/hgrc
-  .hg/hgrc: file (missing-correct-output !)
-  .hg/hgrc: link (known-bad-output !)
+  .hg/hgrc: file
   $ cat .hg/hgrc
-  # everything is fine (missing-correct-output !)
-  [hooks] (known-bad-output !)
-  pre-status = echo "Babar is King" (known-bad-output !)
+  # everything is fine
 
   $ cd ..

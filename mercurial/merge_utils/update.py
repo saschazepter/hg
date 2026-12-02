@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import collections
 import typing
 from typing import Optional
 
@@ -168,7 +169,13 @@ def apply_updates(
 
     # handle the symlink first (if any)
     if symlink_actions:
-        action_batches.append(symlink_actions)
+        # we create symlink in multiple batch, deepest first. to prevent
+        # symlink to racing themselves.
+        depth_bucket = collections.defaultdict(list)
+        for a in symlink_actions:
+            depth_bucket[a[0].count(b"/")].append(a)
+        for _depth, actions in sorted(depth_bucket.items(), reverse=True):
+            action_batches.append(actions)
 
     # then the regular file (if any)
     if file_actions:

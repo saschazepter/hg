@@ -1,5 +1,6 @@
 //! Tools for moving the repository to a given revision
 
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fs::Metadata;
@@ -1217,6 +1218,30 @@ pub fn maybe_parallel<T: Send>(
 /// Contains the information for all files or all symlinks, chunked by directory
 type ChunkedFileInfo<'a> = Vec<DirectoryChunk<'a, WorkingCopyFileUpdate<'a>>>;
 
+/// Split the symlinks by directory depth, in descending order.
+///
+/// Each batch holds the symlinks living at the same depth in the working
+/// copy, paired with that depth, and the deepest batch comes first.
+///
+/// This is used by [`create_working_copy`] to prevent symlink creation to race
+/// each other
+fn batch_symlinks_by_depth<'a>(
+    symlinks: ChunkedFileInfo<'a>,
+) -> Vec<(usize, ChunkedFileInfo<'a>)> {
+    let mut batches: BTreeMap<usize, ChunkedFileInfo<'a>> = BTreeMap::new();
+    for (directory, chunk) in symlinks {
+        // All the symlinks of a chunk are direct children of `directory`, so
+        // they all have the same depth.
+        let depth = if directory.is_empty() {
+            0
+        } else {
+            directory.components().count()
+        };
+        batches.entry(depth).or_default().push((directory, chunk));
+    }
+    batches.into_iter().rev().collect()
+}
+
 /// Take both chunked file information and update the working copy, possibly
 /// in parallel.
 #[tracing::instrument(level = "debug", skip_all)]
@@ -1249,13 +1274,24 @@ fn create_working_copy<'a: 'b, 'b>(
         Ok(())
     };
 
-    // First, create all the symlinks sequentially.
+    // First, create all the symlinks, in batch of descending depth
+    //
     // We need to make sure that no two threads will race:
     //     - A: successfully audit file a/b
-    //     - B: correctly delete empty `a` folder
+    //     - B: correctly delete empty `a` folder (note: we should stop blindly
+    //       doing this)
     //     - B: correctly create `a` symlink
     //     - A: incorrectly create `a/b`, traversing the symlink `a`
-    // This can only happen because Mercurial can store an invalid commit:
+    //
+    // This race can happen between symlink themselves too. So we create all
+    // symlinks at the same directory depth (i.e a `foo/bar/baz` symlink is
+    // in a batch prior to a `foo/bar` symlink). Writing by depth makes sure
+    // the race above cannot happen within a batch.
+    //
+    // This kind of "write through symlink" situation would only happen when
+    // Mercurial checkout an "invalid" commit that was manually crafted
+    // with malicious intent or the result of a buggy code path. See
+    // HG-SA-2026-003 for details
     //
     // $ mkdir update-symlink-out
     // $ hg init update-symlink
@@ -1271,16 +1307,33 @@ fn create_working_copy<'a: 'b, 'b>(
     //
     // This needs to be fixed in `commit`, but regardless will always exist in
     // the wild, so catch it here.
+    //
+    // The same race exists when `a/b` is itself a symlink. So we create the
+    // symlinks one depth at a time, deepest first: no thread can create the
+    // symlink `a` while another one is between the audit and the creation of
+    // something "below" it.
 
     let symlinks_span =
         tracing::span!(tracing::Level::TRACE, "adding symlinks").entered();
-    maybe_parallel(
-        "update",
-        symlinks,
-        work_closure,
-        update_config.workers,
-        update_config.force_workers,
-    )?;
+    let mut previous_depth = None;
+    for (depth, same_depth_symlinks) in batch_symlinks_by_depth(symlinks) {
+        // This assert double check that we create symlink in descending depth,
+        // to prevent the kind of race fixed for HG-SA-2026-003
+        if let Some(previous_depth) = previous_depth {
+            assert!(
+                depth < previous_depth,
+                "symlinks must be created deepest first"
+            );
+        }
+        previous_depth = Some(depth);
+        maybe_parallel(
+            "update",
+            same_depth_symlinks,
+            work_closure,
+            update_config.workers,
+            update_config.force_workers,
+        )?;
+    }
     symlinks_span.exit();
 
     let files_span =
