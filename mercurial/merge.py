@@ -1671,6 +1671,9 @@ def _update_rust_fast_path(
         # a simple update from null, then it doesn't matter yet.
         and repo.currenttransaction() is None
         and matcher is None
+        # The Rust code does not look for path conflicts, not even the ones
+        # within the destination manifest itself.
+        and not repo.ui.configbool(b'experimental', b'merge.checkpathconflicts')
         and not wc.mergestate().active()
         and never_had_subrepos
     ):
