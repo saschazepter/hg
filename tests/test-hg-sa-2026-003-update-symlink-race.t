@@ -57,8 +57,9 @@ when it exists:
 
 - the write of `dir_or_link/hgrc` signals when its path is audited, then waits
 for the creation of the `dir_or_link` symlink,
-- the creation of the `dir_or_link` symlink waits for that audit first. This
-wait may time out, as the audit cannot always come first.
+- the creation of the `dir_or_link` symlink waits for that audit first.
+This is expected to time out as the code now makes sure there is no such race
+opportunity.
 
   $ cat > "$TESTTMP/sync-symlink-write.rc" <<EOF
   > [devel]
@@ -142,18 +143,15 @@ The update should still detect and refuse to "write through symlink".
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
-  abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link' (missing-correct-output !)
-  2 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
-  [255] (missing-correct-output !)
+  devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
+  abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
+  [255]
 #endif
 
 The repository configuration should not be overwritten:
 
   $ cat .hg/hgrc
-  # everything is fine (rust !)
-  # everything is fine (no-rust missing-correct-output !)
-  [hooks] (no-rust known-bad-output !)
-  pre-status = echo "Babar is King" (no-rust known-bad-output !)
+  # everything is fine
 
   $ cd ..
 

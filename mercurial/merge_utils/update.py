@@ -153,9 +153,26 @@ def apply_updates(
         b'experimental', b'worker.wdir-get-thread-safe'
     )
     getfiledata = {}
-    action_batches = [
-        list(mresult.getactions([merge_utils.ACTION_GET], sort=True)),
-    ]
+    action_batches = []
+    file_actions = []
+    symlink_actions = []
+
+    # We need to materialize symlinks before any regular file to
+    # prevent a potential race condition between auditing the path we write to
+    # and the symlink update. So we split the two kinds apart.
+    for a in mresult.getactions([merge_utils.ACTION_GET], sort=True):
+        if b'l' in a[1][0]:
+            symlink_actions.append(a)
+        else:
+            file_actions.append(a)
+
+    # handle the symlink first (if any)
+    if symlink_actions:
+        action_batches.append(symlink_actions)
+
+    # then the regular file (if any)
+    if file_actions:
+        action_batches.append(file_actions)
 
     for actions in action_batches:
         prog = worker.worker(
