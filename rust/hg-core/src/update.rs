@@ -212,6 +212,10 @@ pub fn update_from_null(
     let narrow_matcher = narrow::matcher(repo, warnings)?;
 
     let files_for_rev = list_rev_tracked_files(repo, to, narrow_matcher)?;
+    for entry in files_for_rev.iter() {
+        let (path, _, _) = entry?;
+        check_canonical_path(path)?;
+    }
     repo.manually_set_parents(DirstateParents {
         p1: repo.node(to).expect("update target should exist"),
         p2: NULL_NODE,
@@ -406,6 +410,23 @@ pub struct WorkingCopyFileUpdate<'a> {
     flags_differ: bool,
 }
 
+/// Return an error if `path` is not a canonical repository path.
+///
+/// The paths we apply to the working copy come from manifests, and a crafted
+/// manifest can hold a path with an empty, `.` or `..` component (e.g.
+/// `d/./s`). The file system would resolve it to another path than the one we
+/// see. So any logic based on the path itself (write ordering, conflict
+/// detection, …) would be working on the wrong information.
+///
+/// This must be called before anything is written.
+fn check_canonical_path(path: &HgPath) -> Result<(), HgError> {
+    if path.is_canonical() {
+        return Ok(());
+    }
+    let error = HgPathErrorKind::ContainsIllegalComponent(path.to_owned());
+    Err(HgError::Path(error.into()))
+}
+
 /// Represents the actions to take on the working copy for an update
 #[derive(Debug)]
 pub struct MergeActions<'a> {
@@ -434,6 +455,19 @@ impl<'paths> MergeActions<'paths> {
             + self.get.len()
             + self.create.len()
             + self.remove.len()
+    }
+
+    /// Return an error if an action targets a path that is not canonical,
+    /// see [`check_canonical_path`].
+    fn check_canonical_paths(&self) -> Result<(), HgError> {
+        let flags = self.flags.iter().map(|(path, _)| *path);
+        let get = self.get.iter().map(|update| update.entry.0);
+        let create = self.create.iter().map(|entry| entry.0);
+        let remove = self.remove.iter().copied();
+        for path in flags.chain(get).chain(create).chain(remove) {
+            check_canonical_path(path)?;
+        }
+        Ok(())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -752,6 +786,7 @@ pub fn compute_actions<
 ) -> Result<MergeActions<'manifests>, HgError> {
     let mut actions =
         manifest_actions(wc_manifest, target_manifest, narrow_matcher)?;
+    actions.check_canonical_paths()?;
     if !actions.create.is_empty() {
         let mut old_gets = std::mem::take(&mut actions.get);
         let file_conflicts = check_unknown_files(

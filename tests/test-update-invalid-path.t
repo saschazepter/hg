@@ -39,20 +39,9 @@ A "." component
   $ cp -R invalid-paths case-01
   $ cd case-01
 
-#if rust
-
-(The Rust code ends with a traceback, we only look at its last line.)
-
-  $ hg update 'desc("invalid-path: 01")' 2>&1 | grep -E '^(abort|[A-Za-z]+Error)'
-  OSError: abort: when writing $TESTTMP/case-01/celeste/.: $ENOENT$
-
-#else
-
   $ hg update 'desc("invalid-path: 01")'
-  abort: $ENOENT$: '$TESTTMP/case-01/celeste/.'
-  [255]
-
-#endif
+  abort: path contains illegal component: celeste/./pom
+  [10]
 
 Nothing was written and the working copy did not move:
 
@@ -69,27 +58,16 @@ An empty component
   $ cp -R invalid-paths case-02
   $ cd case-02
 
-#if rust
-
   $ hg update 'desc("invalid-path: 02")'
-  abort: Invalid HgPath '[99, 101, 108, 101, 115, 116, 101, 47, 47, 112, 111, 109]': consecutive slashes at pos 8.
+  abort: path contains illegal component: celeste//pom
   [10]
-
-#else
-
-  $ hg update 'desc("invalid-path: 02")'
-  1 files updated, 0 files merged, 0 files removed, 0 files unresolved
-
-#endif
 
 Nothing was written and the working copy did not move:
 
   $ hg log -r . -T '{rev}\n'
-  1 (no-rust !)
-  -1 (rust !)
+  -1
   $ ls -A
   .hg
-  celeste
 
   $ cd ..
 
@@ -100,8 +78,7 @@ A ".." component
   $ cd case-03
 
   $ hg update 'desc("invalid-path: 03")'
-  abort: path contains illegal component: celeste/../pom (no-rust !)
-  abort: path 'celeste/../pom' is inside the '.hg' folder (rust !)
+  abort: path contains illegal component: celeste/../pom
   [10]
 
 Nothing was written and the working copy did not move:
@@ -110,7 +87,6 @@ Nothing was written and the working copy did not move:
   -1
   $ ls -A
   .hg
-  celeste (rust !)
 
   $ cd ..
 
@@ -124,21 +100,9 @@ A leading "./"
   $ cp -R invalid-paths case-04
   $ cd case-04
 
-(The message is the same, but Rust uses a different exit code.)
-
-#if rust
-
   $ hg update 'desc("invalid-path: 04")'
-  abort: path './pom' is inside nested repo '.'
+  abort: path contains illegal component: ./pom
   [10]
-
-#else
-
-  $ hg update 'desc("invalid-path: 04")'
-  abort: path './pom' is inside nested repo '.'
-  [255]
-
-#endif
 
 Nothing was written and the working copy did not move:
 
@@ -156,8 +120,7 @@ An absolute path
   $ cd case-05
 
   $ hg update 'desc("invalid-path: 05")'
-  abort: path contains illegal component: /pom (no-rust !)
-  abort: path '/pom' is inside the '.hg' folder (rust !)
+  abort: path contains illegal component: /pom
   [10]
 
 Nothing was written and the working copy did not move:
@@ -180,8 +143,7 @@ A trailing directory separator
   $ cd case-06
 
   $ hg update 'desc("invalid-path: 06")'
-  abort: path ends in directory separator: celeste/ (no-rust !)
-  abort: path 'celeste/': ends with a slash (rust !)
+  abort: path contains illegal component: celeste/
   [10]
 
 Nothing was written and the working copy did not move:
@@ -190,7 +152,6 @@ Nothing was written and the working copy did not move:
   -1
   $ ls -A
   .hg
-  celeste (rust !)
 
   $ cd ..
 
@@ -201,8 +162,7 @@ A trailing ".." component
   $ cd case-07
 
   $ hg update 'desc("invalid-path: 07")'
-  abort: path contains illegal component: celeste/.. (no-rust !)
-  abort: path 'celeste/..' is inside the '.hg' folder (rust !)
+  abort: path contains illegal component: celeste/..
   [10]
 
 Nothing was written and the working copy did not move:
@@ -211,7 +171,6 @@ Nothing was written and the working copy did not move:
   -1
   $ ls -A
   .hg
-  celeste (rust !)
 
   $ cd ..
 
@@ -234,17 +193,7 @@ last line.
   $ hg update 'desc("invalid-path: 08")' 2>&1 | grep -E '^(abort|[A-Za-z]+Error)'
   ValueError: Manifest had an entry with a zero-length filename. (known-bad-output !)
 
-#endif
-
-#if rust
-
-  $ hg update 'desc("invalid-path: 08")'
-  abort: conflicting unknown directory '$TESTTMP/case-08/' is not empty
-  [255]
-
-#endif
-
-#if pure
+#else
 
   $ hg update 'desc("invalid-path: 08")'
   abort: path contains illegal component:\x20 (esc)

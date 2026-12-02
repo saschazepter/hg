@@ -5,6 +5,7 @@ import contextlib
 import errno
 import os
 import posixpath
+import re
 import stat
 
 from typing import Any, Callable, Iterator, Protocol
@@ -199,6 +200,42 @@ class pathauditor(PathAuditT):
         intended for debug and performance benchmark purposes"""
         self.audited.clear()
         self.auditeddir.clear()
+
+
+# match an empty, `.` or `..` component in a `/` separated path
+_non_canonical_component_re = re.compile(br'(?:^|/)\.{0,2}(?:/|$)')
+
+
+def is_canonical_repo_path(path: bytes) -> bool:
+    """True if `path` is the canonical name of a file in a repository
+
+    A repository path (as found in a manifest) is relative and uses `/` as
+    separator. Its canonical form has no empty, `.` or `..` component. The file
+    system folds the first two away and uses the last one to leave the
+    directory, so a path containing them does not designate what it looks like.
+
+    >>> is_canonical_repo_path(b'celeste/pom')
+    True
+    >>> is_canonical_repo_path(b'.celeste/pom..')
+    True
+    >>> is_canonical_repo_path(b'celeste/./pom')
+    False
+    >>> is_canonical_repo_path(b'celeste//pom')
+    False
+    >>> is_canonical_repo_path(b'celeste/../pom')
+    False
+    >>> is_canonical_repo_path(b'./pom')
+    False
+    >>> is_canonical_repo_path(b'/pom')
+    False
+    >>> is_canonical_repo_path(b'celeste/')
+    False
+    >>> is_canonical_repo_path(b'celeste/..')
+    False
+    >>> is_canonical_repo_path(b'')
+    False
+    """
+    return _non_canonical_component_re.search(path) is None
 
 
 def canonpath(

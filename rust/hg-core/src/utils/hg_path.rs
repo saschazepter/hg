@@ -247,6 +247,18 @@ impl HgPath {
         self.inner.split(|&byte| byte == b'/').map(HgPath::new)
     }
 
+    /// Returns `true` if this is the canonical name of a file in a
+    /// repository: a path without empty, `.` or `..` component.
+    ///
+    /// The file system folds the first two away and uses the last one to
+    /// leave the directory, so a path containing them does not designate
+    /// what it looks like.
+    pub fn is_canonical(&self) -> bool {
+        self.components().all(|component| {
+            !matches!(component.as_bytes(), b"" | b"." | b"..")
+        })
+    }
+
     /// Returns the first (that is "root-most") slash-separated component of
     /// the path, and the rest after the first slash if there is one.
     pub fn split_first_component(&self) -> (&HgPath, Option<&HgPath>) {
@@ -815,5 +827,26 @@ mod tests {
 
         let path = HgPath::new(b"a/other/b");
         assert_eq!(path.parent(), HgPath::new(b"a/other"));
+    }
+
+    #[test]
+    fn test_is_canonical() {
+        let canonical: [&[u8]; 2] = [b"celeste/pom", b".celeste/pom.."];
+        for path in canonical {
+            assert!(HgPath::new(path).is_canonical(), "{:?}", path);
+        }
+        let not_canonical: [&[u8]; 8] = [
+            b"celeste/./pom",
+            b"celeste//pom",
+            b"celeste/../pom",
+            b"./pom",
+            b"/pom",
+            b"celeste/",
+            b"celeste/..",
+            b"",
+        ];
+        for path in not_canonical {
+            assert!(!HgPath::new(path).is_canonical(), "{:?}", path);
+        }
     }
 }

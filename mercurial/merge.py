@@ -317,6 +317,23 @@ def _forgetremoved(
                 )
 
 
+def _check_canonical_paths(mresult: merge_utils.MergeResult) -> None:
+    """abort if the update is about to touch a path that is not canonical
+
+    The paths we apply to the working copy come from manifests, and a crafted
+    manifest can hold a path with an empty, `.` or `..` component (e.g.
+    `d/./s`). The file system would resolve it to another path than the one we
+    see. So any logic based on the path itself (write ordering, conflict
+    detection, …) would be working on the wrong information.
+
+    We refuse them here, before anything is written.
+    """
+    for f in mresult.files():
+        if not pathutil.is_canonical_repo_path(f):
+            msg = _(b"path contains illegal component: %s") % f
+            raise error.InputError(msg)
+
+
 def _checkcollision(
     repo,
     wmf,
@@ -1529,6 +1546,8 @@ def _update(
                     )
                 else:
                     mresult.removefile(f)
+
+        _check_canonical_paths(mresult)
 
         if not util.fscasesensitive(repo.path):
             # check collision between files only in p2 for clean update
