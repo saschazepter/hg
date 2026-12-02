@@ -1177,6 +1177,13 @@ test-result-windows:
     - windows
     - windows-msi
 
+test-result-rpm:
+  extends: .sink
+  needs:
+    - test-run-rpm-rocky8
+    - test-run-rpm-rocky9
+    - test-run-rpm-rocky10
+
 wheel-result-linux:
   extends: .sink
   tags:
@@ -1222,6 +1229,7 @@ release-artifacts:
     - wheel-result-windows
     - build-c-wheel-macos
     - build-installer-windows
+    - build-rpm-rockylinux
   script:
     - mkdir -p dist
     - mv wheels/*/*/*/*.whl dist/
@@ -1254,6 +1262,7 @@ upload-wheel-nightly:
     - test-result-linux-py-d
     - test-result-macos
     - test-result-windows
+    - test-result-rpm
   # It would be nice to be able to restrict that a bit to protected branch only
   variables:
     TWINE_USERNAME: gitlab-ci-token
