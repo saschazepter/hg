@@ -1203,6 +1203,32 @@ wheel-result-windows:
         - wheels
       expire_in: 1 week
 
+# Gather the artifacts meant for users in a single `dist/` directory: release
+# managers download them from this job, so they are kept longer than the
+# artifacts of the other jobs. It does not wait for the tests, which the upload
+# job does: a release tag only adds a changeset on top of one whose pipeline
+# already passed.
+#
+# On protected refs it runs on the dedicated Linux wheel runners, like
+# `wheel-result-linux`.
+release-artifacts:
+  extends: .sink
+  tags:
+    - $WHEEL_LINUX_TAG
+  needs:
+    - wheel-result-linux
+    - wheel-result-windows
+    - build-c-wheel-macos
+    - build-installer-windows
+  script:
+    - mkdir -p dist
+    - mv wheels/*/*/*/*.whl dist/
+    - mv wheels/*/*.whl dist/
+  artifacts:
+      paths:
+        - dist/
+      expire_in: 1 month
+
 # Upload nightly build wheel on the heptapod registry on test success
 #
 # At the time this task is added, since the mac wheels are built on shell
@@ -1218,10 +1244,7 @@ upload-wheel-nightly:
   # because we don't want to upload only half of a wheel
   interruptible: false
   needs:
-    - wheel-result-linux
-    - wheel-result-windows
-    - build-c-wheel-macos
-    - build-installer-windows
+    - release-artifacts
     - test-result-linux-main
     - test-result-linux-py-a
     - test-result-linux-py-b
@@ -1239,13 +1262,4 @@ upload-wheel-nightly:
       --verbose
       --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi
       --skip-existing
-      wheels/*/*/*/*.whl
-      wheels/*/*.whl
-  # make all wheels available in one place, with the Windows installers, which
-  # are not uploaded anywhere yet
-  artifacts:
-      paths:
-        - wheels
-        - dist/*.exe
-        - dist/*.msi
-      expire_in: 1 week
+      dist/*.whl
