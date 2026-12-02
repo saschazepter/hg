@@ -43,17 +43,18 @@ A "." component
   $ cd case-01
 
   $ hg -R ../invalid-paths archive -r 'desc("invalid-path: 01")' -t tar archive.tar
+  abort: path contains illegal component: celeste/./pom (glob)
+  [10]
   $ hg -R ../invalid-paths archive -r 'desc("invalid-path: 01")' -t zip archive.zip
+  abort: path contains illegal component: celeste/./pom (glob)
+  [10]
   $ hg -R ../invalid-paths archive -r 'desc("invalid-path: 01")' -t files directory
-  abort: $ENOENT$: 'directory/celeste/.'
-  [255]
+  abort: path contains illegal component: celeste/./pom (glob)
+  [10]
 
 Nothing should have been written:
 
   $ ls -A
-  archive.tar
-  archive.zip
-  directory
 
   $ cd ..
 
@@ -64,15 +65,18 @@ An empty component
   $ cd case-02
 
   $ hg -R ../invalid-paths archive -r 'desc("invalid-path: 02")' -t tar archive.tar
+  abort: path contains illegal component: celeste//pom (glob)
+  [10]
   $ hg -R ../invalid-paths archive -r 'desc("invalid-path: 02")' -t zip archive.zip
+  abort: path contains illegal component: celeste//pom (glob)
+  [10]
   $ hg -R ../invalid-paths archive -r 'desc("invalid-path: 02")' -t files directory
+  abort: path contains illegal component: celeste//pom (glob)
+  [10]
 
 Nothing should have been written:
 
   $ ls -A
-  archive.tar
-  archive.zip
-  directory
 
   $ cd ..
 
@@ -109,15 +113,18 @@ A leading "./"
   $ cd case-04
 
   $ hg -R ../invalid-paths archive -r 'desc("invalid-path: 04")' -t tar archive.tar
+  abort: path contains illegal component: ./pom (glob)
+  [10]
   $ hg -R ../invalid-paths archive -r 'desc("invalid-path: 04")' -t zip archive.zip
+  abort: path contains illegal component: ./pom (glob)
+  [10]
   $ hg -R ../invalid-paths archive -r 'desc("invalid-path: 04")' -t files directory
+  abort: path contains illegal component: ./pom (glob)
+  [10]
 
 Nothing should have been written:
 
   $ ls -A
-  archive.tar
-  archive.zip
-  directory
 
   $ cd ..
 

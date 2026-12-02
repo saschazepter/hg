@@ -157,8 +157,8 @@ on commit:
   $ hg init sub
   $ echo '. = sub' >> .hgsub
   $ hg ci -qAm 'add subrepo "."'
-  abort: subrepo path contains illegal component: .
-  [255]
+  abort: path contains illegal component: .
+  [10]
 
 prepare tampered repo (including the commit above):
 
@@ -181,8 +181,8 @@ prepare tampered repo (including the commit above):
 on clone (and update):
 
   $ hg clone -q currentpath currentpath2
-  abort: subrepo path contains illegal component: .
-  [255]
+  abort: path contains illegal component: .
+  [10]
 
 Test outer path
 ---------------

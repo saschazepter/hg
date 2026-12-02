@@ -67,6 +67,17 @@ impl PathAuditor {
             return Err(HgPathErrorKind::InsideDotHg(path.to_owned()).into());
         }
 
+        // The file system folds "." and empty components away, so a path
+        // containing them is an alias of a shorter one. Rejecting them
+        // ensures that comparing audited paths (prefix, depth, …) matches
+        // what happens on disk.
+        if parts.iter().any(|c| c == b"." || c.is_empty()) {
+            return Err(HgPathErrorKind::ContainsIllegalComponent(
+                path.to_owned(),
+            )
+            .into());
+        }
+
         // Windows shortname aliases
         for part in parts.iter() {
             if part.contains(&b'~') {
@@ -224,6 +235,17 @@ mod tests {
         let base_dir = tempdir().unwrap();
         let base_dir_path = base_dir.path();
         let auditor = PathAuditor::new(base_dir_path);
+
+        let folded_by_the_fs: [&[u8]; 4] =
+            [b"celeste/./pom", b"celeste//pom", b"./pom", b"."];
+        for path in folded_by_the_fs {
+            let path = HgPath::new(path);
+            assert_eq!(
+                auditor.audit_path(path),
+                Err(HgPathErrorKind::ContainsIllegalComponent(path.to_owned())
+                    .into())
+            );
+        }
 
         let path = HgPath::new(b".hg/00changelog.i");
         assert_eq!(

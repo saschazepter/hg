@@ -50,6 +50,35 @@ class pathauditor(PathAuditT):
     - under top-level .hg
     - starts at the root of a windows drive
     - contains ".."
+    - contains "." or an empty component (e.g. a/./b or a//b)
+
+    The file system folds "." and empty components away, so a path containing
+    them is an alias of a shorter one. Rejecting them ensures that comparing
+    audited paths (prefix, depth, …) matches what happens on disk.
+
+    (the message uses the platform separator, `pconvert` keeps it stable)
+
+    >>> auditor = pathauditor(b'/celesteville', realfs=False)
+    >>> def audit(path):
+    ...     try:
+    ...         auditor(path)
+    ...     except error.InputError as inst:
+    ...         return pycompat.sysstr(util.pconvert(inst.message))
+    ...     return 'ok'
+    >>> audit(b'celeste/pom')
+    'ok'
+    >>> audit(b'celeste/../pom')
+    'path contains illegal component: celeste/../pom'
+    >>> audit(b'celeste/./pom')
+    'path contains illegal component: celeste/./pom'
+    >>> audit(b'celeste//pom')
+    'path contains illegal component: celeste//pom'
+    >>> audit(b'./pom')
+    'path contains illegal component: ./pom'
+    >>> audit(b'/pom')
+    'path contains illegal component: /pom'
+    >>> audit(b'.')
+    'path contains illegal component: .'
 
     More check are also done about the file system states:
     - traverses a symlink (e.g. a/symlink_here/b)
@@ -94,6 +123,10 @@ class pathauditor(PathAuditT):
             os.path.splitdrive(path)[0]
             or _lowerclean(parts[0]) in (b'.hg', b'.hg.', b'')
             or pycompat.ospardir in parts
+            # these would be folded away by the file system, see the class
+            # documentation.
+            or pycompat.oscurdir in parts
+            or b'' in parts
         ):
             raise error.InputError(
                 _(b"path contains illegal component: %s") % path
