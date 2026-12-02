@@ -371,6 +371,7 @@ build-rpm-rockylinux:
       - trigger-rpm-rockylinux
   script:
     - mkdir -p $RPMBUILDDIR
+    - !reference [.pull-stable-bash, script]
     - hg log -r . -T '{node}\n{tag}\n{date|shortdate}'
     - contrib/packaging/buildrpm --rpmbuilddir $RPMBUILDDIR --python $PYTHONVERSION
   artifacts:
