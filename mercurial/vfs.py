@@ -721,11 +721,17 @@ class vfs(abstractvfs):
             try:
                 os.symlink(src, linkname)
             except OSError as err:
-                msg = _(b'could not symlink to %r: %s')
-                msg %= (
-                    src,
-                    encoding.strtolocal(err.strerror),
-                )
+                msg = _(b'could not symlink to %r: %%s')
+                # `src` could be anything, so we need to %r it before
+                # converting to the local encoding in case it contains some
+                # invalid bytes.
+                #
+                # bytestr prevent %r to include the `b` prefix
+                msg %= pycompat.bytestr(src)
+                # the `strerror` of an OSError must be a `str`, code
+                # reporting the error rely on it.
+                msg = encoding.strfromlocal(msg)
+                msg %= err.strerror
                 raise OSError(err.errno, msg, linkname)
         else:
             self.write(dst, src)
