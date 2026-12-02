@@ -1,5 +1,11 @@
 #require symlink
 
+#testcases from-null from-clean from-dirty
+#testcases direct-write atomic-write
+#testcases pathconflict-unchecked pathconflict-checked
+#testcases emptydirs-removed emptydirs-kept
+#testcases unknown-abort unknown-ignore
+
 ===============================================================
 Test updating to a malicious manifest writing through a symlink
 ===============================================================
@@ -18,6 +24,146 @@ the repository has been cloned already.
 Each main case below has its own section, with its own repository. Each update
 variant then runs in its own copy of that repository, so that no variant has to
 deal with the working copy left by another one.
+
+
+Starting point variants
+=======================
+
+The update code does not take the same path depending on what is checked out
+when it starts. So every case below runs from three starting points:
+
+- from-null:  nothing is checked out,
+- from-clean: an unrelated changeset is checked out,
+- from-dirty: the same unrelated changeset is checked out, with an unrelated
+file added in the working copy. The update has to carry that file along.
+
+The unrelated changeset is another root. Its only file lives in a directory, so
+the update has a directory to empty when moving away from it.
+
+These three variant may use different code path as some optimization exists for
+some of these case.
+
+#if from-null
+  $ STARTING_POINT=null
+#endif
+#if from-clean
+  $ STARTING_POINT=clean
+#endif
+#if from-dirty
+  $ STARTING_POINT=dirty
+#endif
+
+  $ setup_starting_point() {
+  >     if [ "$STARTING_POINT" != null ]; then
+  >         mkdir "$1/kingdom"
+  >         echo "Celeste is Queen" > "$1/kingdom/celeste"
+  >         hg --cwd "$1" add kingdom/celeste
+  >         hg --cwd "$1" commit --quiet --message "unrelated root"
+  >     fi
+  >     if [ "$STARTING_POINT" = dirty ]; then
+  >         echo "Zephir is a monkey" > "$1/zephir"
+  >         hg --cwd "$1" add zephir
+  >     fi
+  > }
+
+The two roots are unrelated, so the update only carries the added file along if
+we pass it `--merge`. The other starting points do not get that flag, to keep
+them free of any side effect it could have:
+
+#if from-dirty
+  $ MERGE_FLAG="--merge"
+#else
+  $ MERGE_FLAG=""
+#endif
+
+
+Configuration variants
+======================
+
+A few configuration options alter the way an update writes, replaces or removes
+things in the working copy. Each of them is a dimension of this test, so every
+case below runs with every combination of them. None of them should open a way
+to write through a symlink.
+
+
+Atomic file write
+-----------------
+
+Regular files are written in place, or through a temporary file:
+
+#if atomic-write
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > update.atomic-file = yes
+  > EOF
+#else
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > update.atomic-file = no
+  > EOF
+#endif
+
+
+Path conflict checking
+----------------------
+
+#if pathconflict-checked
+
+The `experimental.merge.checkpathconflicts` option makes the update search for,
+and resolve, conflicts between a file and a directory.
+
+When the option is enabled (`pathconflict-checked`), the update should notice
+that our manifests hold a path that is both a file and a directory, and refuse
+them before writing anything.
+
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > merge.checkpathconflicts = yes
+  > EOF
+#else
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > merge.checkpathconflicts = no
+  > EOF
+#endif
+
+
+Empty directory removal
+-----------------------
+
+Directories emptied by the removal of a file are removed too, or kept:
+
+#if emptydirs-kept
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > removeemptydirs = no
+  > EOF
+#else
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > removeemptydirs = yes
+  > EOF
+#endif
+
+
+Untracked file conflicts
+------------------------
+
+Untracked or ignored files in the way abort the update, or get overwritten:
+
+#if unknown-ignore
+  $ cat >> $HGRCPATH << EOF
+  > [merge]
+  > checkunknown = ignore
+  > checkignored = ignore
+  > EOF
+#else
+  $ cat >> $HGRCPATH << EOF
+  > [merge]
+  > checkunknown = abort
+  > checkignored = abort
+  > EOF
+#endif
 
 
 Write file through symlink
@@ -44,6 +190,14 @@ The crafted manifest pairs the symlink with a file below it:
 No configuration has been planted yet:
 
   $ echo "# everything is fine" > symlink-write/.hg/hgrc
+
+Check out the starting point of the update:
+
+  $ setup_starting_point symlink-write
+
+  $ hg -R symlink-write status --all
+  A zephir (from-dirty !)
+  C kingdom/celeste (no-from-null !)
 
 Set up the synchronisation
 --------------------------
@@ -87,14 +241,33 @@ wait for that audit times out.
   $ mkdir "$TESTTMP/sync"
 
 (rust use a different return code so we need this if. to divergence should eventually be fixed.
-#if rust
-  $ hg update 0 --config worker.enabled=no \
+
+(A Rust build updating from a dirty working copy runs the Python code, hence
+the last block, identical to the one before it.)
+
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  dir_or_link: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
   devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
   [10]
-#else
-  $ hg update 0 --config worker.enabled=no \
+#endif
+#if pathconflict-unchecked no-rust
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
+  abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
+  [255]
+#endif
+#if pathconflict-unchecked rust from-dirty
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
   devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
@@ -126,16 +299,35 @@ The update should still detect and refuse to "write through symlink".
   $ rm -r "$TESTTMP/sync"
   $ mkdir "$TESTTMP/sync"
 
-#if rust
-  $ hg update 0 \
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  dir_or_link: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
   devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
   [10]
-#else
-  $ hg update 0 \
+#endif
+#if pathconflict-unchecked no-rust
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
+  abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
+  [255]
+#endif
+#if pathconflict-unchecked rust from-dirty
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
@@ -192,6 +384,14 @@ The crafted manifest chains two symlinks:
   [hooks]
   pre-status = echo "Babar is King"
 
+Check out the starting point of the update:
+
+  $ setup_starting_point nested-new
+
+  $ hg -R nested-new status --all
+  A zephir (from-dirty !)
+  C kingdom/celeste (no-from-null !)
+
 Set up the synchronisation
 --------------------------
 
@@ -228,14 +428,29 @@ wait for that creation times out.
   $ cd nested-new-sequential
   $ mkdir "$TESTTMP/sync-nested-new"
 
-#if rust
-  $ hg update 0 --config worker.enabled=no \
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-nested-new.rc"
+  first: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-new/linked (non-fatal, continuing)
   abort: conflicting unknown directory '$TESTTMP/nested-new-sequential/first' is not empty
   [255]
-#else
-  $ hg update 0 --config worker.enabled=no \
+#endif
+#if pathconflict-unchecked no-rust
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-nested-new.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-new/linked (non-fatal, continuing)
+  abort: Directory not empty: '$TESTTMP/nested-new-sequential/first'
+  [255]
+#endif
+#if pathconflict-unchecked rust from-dirty
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-new/linked (non-fatal, continuing)
   abort: Directory not empty: '$TESTTMP/nested-new-sequential/first'
@@ -273,16 +488,35 @@ That wait times out, and the creation of `first` is then refused.
   $ rm -r "$TESTTMP/sync-nested-new"
   $ mkdir "$TESTTMP/sync-nested-new"
 
-#if rust
-  $ hg update 0 \
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-nested-new.rc"
+  first: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-new/linked (non-fatal, continuing)
   abort: conflicting unknown directory '$TESTTMP/nested-new-parallel/first' is not empty
   [255]
-#else
-  $ hg update 0 \
+#endif
+#if pathconflict-unchecked no-rust
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-nested-new.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-new/linked (non-fatal, continuing)
+  abort: Directory not empty: '$TESTTMP/nested-new-parallel/first'
+  [255]
+#endif
+#if pathconflict-unchecked rust from-dirty
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
@@ -341,6 +575,14 @@ No configuration has been planted yet:
 
   $ echo "# everything is fine" > nested-existing/.hg/hgrc
 
+Check out the starting point of the update:
+
+  $ setup_starting_point nested-existing
+
+  $ hg -R nested-existing status --all
+  A zephir (from-dirty !)
+  C kingdom/celeste (no-from-null !)
+
 Set up the synchronisation
 --------------------------
 
@@ -375,14 +617,29 @@ wait for that creation times out.
   $ cd nested-existing-sequential
   $ mkdir "$TESTTMP/sync-nested-existing"
 
-#if rust
-  $ hg update 0 --config worker.enabled=no \
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-nested-existing.rc"
+  first: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/linked (non-fatal, continuing)
   abort: conflicting unknown directory '$TESTTMP/nested-existing-sequential/first' is not empty
   [255]
-#else
-  $ hg update 0 --config worker.enabled=no \
+#endif
+#if pathconflict-unchecked no-rust
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-nested-existing.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/linked (non-fatal, continuing)
+  abort: Directory not empty: '$TESTTMP/nested-existing-sequential/first'
+  [255]
+#endif
+#if pathconflict-unchecked rust from-dirty
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/linked (non-fatal, continuing)
   abort: Directory not empty: '$TESTTMP/nested-existing-sequential/first'
@@ -422,16 +679,35 @@ As in the previous case, this order cannot be reached: the wait of the
   $ rm -r "$TESTTMP/sync-nested-existing"
   $ mkdir "$TESTTMP/sync-nested-existing"
 
-#if rust
-  $ hg update 0 \
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-nested-existing.rc"
+  first: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/linked (non-fatal, continuing)
   abort: conflicting unknown directory '$TESTTMP/nested-existing-parallel/first' is not empty
   [255]
-#else
-  $ hg update 0 \
+#endif
+#if pathconflict-unchecked no-rust
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-nested-existing.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/linked (non-fatal, continuing)
+  abort: Directory not empty: '$TESTTMP/nested-existing-parallel/first'
+  [255]
+#endif
+#if pathconflict-unchecked rust from-dirty
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
