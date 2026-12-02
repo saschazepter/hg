@@ -612,6 +612,7 @@ configured as GMT.
 
   $ hg -R repo archive --prefix tar-extracted archive.tar
   $ (TZ=UTC-3; export TZ; tar xf archive.tar)
+  tar: tar-extracted: implausibly old time stamp * (glob) (?)
   $ "$PYTHON" show_mtime.py tar-extracted/a
   456789012
 
