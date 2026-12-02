@@ -152,23 +152,28 @@ def apply_updates(
     threadsafe = repo.ui.configbool(
         b'experimental', b'worker.wdir-get-thread-safe'
     )
-    prog = worker.worker(
-        repo.ui,
-        cost,
-        batchget,
-        (repo, mctx, wctx, wantfiledata),
-        list(mresult.getactions([merge_utils.ACTION_GET], sort=True)),
-        threadsafe=threadsafe,
-        hasretval=True,
-        force=force_worker,
-    )
     getfiledata = {}
-    for final, res in prog:
-        if final:
-            getfiledata = res
-        else:
-            i, item = res
-            progress.increment(step=i, item=item)
+    action_batches = [
+        list(mresult.getactions([merge_utils.ACTION_GET], sort=True)),
+    ]
+
+    for actions in action_batches:
+        prog = worker.worker(
+            repo.ui,
+            cost,
+            batchget,
+            (repo, mctx, wctx, wantfiledata),
+            actions,
+            threadsafe=threadsafe,
+            hasretval=True,
+            force=force_worker,
+        )
+        for final, res in prog:
+            if final:
+                getfiledata.update(res)
+            else:
+                i, item = res
+                progress.increment(step=i, item=item)
 
     if b'.hgsubstate' in mresult._actionmapping[merge_utils.ACTION_GET]:
         subrepoutil.submerge(repo, wctx, mctx, wctx, overwrite, labels)
