@@ -88,8 +88,9 @@ variables:
     RE_TOPIC: '/^topic/.+/.+$/'
     WHEEL_MACOS_TAG: "macos-vm"
     WHEEL_WINDOWS_TAG: "windows-docker"
-    # The x86 Linux wheels (x86_64 and i686) run on untagged runners outside of
-    # protected branches, an empty tag keeps them untagged.
+    # The x86 Linux jobs building release artifacts, like the x86_64 and i686
+    # wheels, run on untagged runners outside of protected branches, an empty
+    # tag keeps them untagged.
     WHEEL_LINUX_TAG: ""
     WHEEL_LINUX_ARM64_TAG: "arm64"
     PYTHON: python
@@ -353,6 +354,8 @@ trigger-rpm-rockylinux:
 build-rpm-rockylinux:
   image: registry.heptapod.net:443/mercurial/ci-images/hg-rocky${RHELVERSION}-rpm-build:v3.3
   stage: build
+  tags:
+    - $WHEEL_LINUX_TAG
   variables:
     FF_DISABLE_UMASK_FOR_DOCKER_EXECUTOR: true
     RPMBUILDDIR: $CI_PROJECT_DIR/rpm/$RHELVERSION
