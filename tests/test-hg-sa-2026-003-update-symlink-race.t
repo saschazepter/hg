@@ -3,6 +3,7 @@
 #testcases from-null from-clean from-dirty
 #testcases direct-write atomic-write
 #testcases pathconflict-unchecked pathconflict-checked
+#testcases emptydirs-removed emptydirs-kept
 
 ===============================================================
 Test updating to a malicious manifest writing through a symlink
@@ -126,6 +127,24 @@ them before writing anything.
   $ cat >> $HGRCPATH << EOF
   > [experimental]
   > merge.checkpathconflicts = no
+  > EOF
+#endif
+
+
+Empty directory removal
+-----------------------
+
+Directories emptied by the removal of a file are removed too, or kept:
+
+#if emptydirs-kept
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > removeemptydirs = no
+  > EOF
+#else
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > removeemptydirs = yes
   > EOF
 #endif
 
