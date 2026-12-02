@@ -4,6 +4,7 @@
 #testcases direct-write atomic-write
 #testcases pathconflict-unchecked pathconflict-checked
 #testcases emptydirs-removed emptydirs-kept
+#testcases unknown-abort unknown-ignore
 
 ===============================================================
 Test updating to a malicious manifest writing through a symlink
@@ -145,6 +146,26 @@ Directories emptied by the removal of a file are removed too, or kept:
   $ cat >> $HGRCPATH << EOF
   > [experimental]
   > removeemptydirs = yes
+  > EOF
+#endif
+
+
+Untracked file conflicts
+------------------------
+
+Untracked or ignored files in the way abort the update, or get overwritten:
+
+#if unknown-ignore
+  $ cat >> $HGRCPATH << EOF
+  > [merge]
+  > checkunknown = ignore
+  > checkignored = ignore
+  > EOF
+#else
+  $ cat >> $HGRCPATH << EOF
+  > [merge]
+  > checkunknown = abort
+  > checkignored = abort
   > EOF
 #endif
 
