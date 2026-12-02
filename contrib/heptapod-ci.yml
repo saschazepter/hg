@@ -339,6 +339,28 @@ build-c-wheel-arm64-musl:
   tags:
     - $WHEEL_LINUX_ARM64_TAG
 
+# build the source tarball, with its documentation, as `make-release` from
+# `hg-release-tools` does
+#
+# It runs when the extra wheels do, in the image of the C wheels.
+build-sdist:
+  extends: .all
+  image: "$HG_CI_REG/core-wheel-x86_64-c:$HG_CI_IMAGE_TAG"
+  stage: build
+  tags:
+    - $WHEEL_LINUX_TAG
+  variables:
+    PYTHON: /opt/python/cp313-cp313/bin/python
+    CI_CLEVER_CLOUD_FLAVOR: "XS"
+  rules: !reference [.extra-wheel, rules]
+  script:
+    - !reference [.pull-stable-bash, script]
+    - make dist-notests PYTHON=$PYTHON
+  artifacts:
+    paths:
+      - dist/*.tar.gz
+    expire_in: 1 week
+
 trigger-rpm-rockylinux:
   extends: .trigger
   stage: build
@@ -1230,6 +1252,7 @@ release-artifacts:
     - build-c-wheel-macos
     - build-installer-windows
     - build-rpm-rockylinux
+    - build-sdist
   script:
     - mkdir -p dist
     - mv wheels/*/*/*/*.whl dist/
