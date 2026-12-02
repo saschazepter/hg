@@ -1,5 +1,7 @@
 #require symlink
 
+#testcases from-null from-clean from-dirty
+
 ===============================================================
 Test updating to a malicious manifest writing through a symlink
 ===============================================================
@@ -22,6 +24,57 @@ the repository has been cloned already.
 Each main case below has its own section, with its own repository. Each update
 variant then runs in its own copy of that repository, so that no variant has to
 deal with the working copy left by another one.
+
+
+Starting point variants
+=======================
+
+The update code does not take the same path depending on what is checked out
+when it starts. So every case below runs from three starting points:
+
+- from-null:  nothing is checked out,
+- from-clean: an unrelated changeset is checked out,
+- from-dirty: the same unrelated changeset is checked out, with an unrelated
+file added in the working copy. The update has to carry that file along.
+
+The unrelated changeset is another root. Its only file lives in a directory, so
+the update has a directory to empty when moving away from it.
+
+These three variant may use different code path as some optimization exists for
+some of these case.
+
+#if from-null
+  $ STARTING_POINT=null
+#endif
+#if from-clean
+  $ STARTING_POINT=clean
+#endif
+#if from-dirty
+  $ STARTING_POINT=dirty
+#endif
+
+  $ setup_starting_point() {
+  >     if [ "$STARTING_POINT" != null ]; then
+  >         mkdir "$1/kingdom"
+  >         echo "Celeste is Queen" > "$1/kingdom/celeste"
+  >         hg --cwd "$1" add kingdom/celeste
+  >         hg --cwd "$1" commit --quiet --message "unrelated root"
+  >     fi
+  >     if [ "$STARTING_POINT" = dirty ]; then
+  >         echo "Zephir is a monkey" > "$1/zephir"
+  >         hg --cwd "$1" add zephir
+  >     fi
+  > }
+
+The two roots are unrelated, so the update only carries the added file along if
+we pass it `--merge`. The other starting points do not get that flag, to keep
+them free of any side effect it could have:
+
+#if from-dirty
+  $ MERGE_FLAG="--merge"
+#else
+  $ MERGE_FLAG=""
+#endif
 
 
 Write file through symlink
@@ -48,6 +101,14 @@ The crafted manifest pairs the symlink with a file below it:
 No configuration has been planted yet:
 
   $ echo "# everything is fine" > symlink-write/.hg/hgrc
+
+Check out the starting point of the update:
+
+  $ setup_starting_point symlink-write
+
+  $ hg -R symlink-write status --all
+  A zephir (from-dirty !)
+  C kingdom/celeste (no-from-null !)
 
 Set up the synchronisation
 --------------------------
@@ -90,14 +151,14 @@ wait for that audit times out.
   $ mkdir "$TESTTMP/sync"
 
 (rust use a different return code so we need this if. to divergence should eventually be fixed.
-#if rust
-  $ hg update 0 --config worker.enabled=no \
+#if rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
   devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
   [10]
 #else
-  $ hg update 0 --config worker.enabled=no \
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
   devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
@@ -129,8 +190,8 @@ The update should still detect and refuse to "write through symlink".
   $ rm -r "$TESTTMP/sync"
   $ mkdir "$TESTTMP/sync"
 
-#if rust
-  $ hg update 0 \
+#if rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
@@ -138,22 +199,27 @@ The update should still detect and refuse to "write through symlink".
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
   [10]
 #else
-  $ hg update 0 \
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link' (missing-correct-output !)
-  2 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
+  2 files updated, 0 files merged, 0 files removed, 0 files unresolved (from-null known-bad-output !)
+  2 files updated, 0 files merged, 1 files removed, 0 files unresolved (no-from-null known-bad-output !)
   [255] (missing-correct-output !)
 #endif
 
 The repository configuration should not be overwritten:
 
+#if rust no-from-dirty
   $ cat .hg/hgrc
-  # everything is fine (rust !)
-  # everything is fine (no-rust missing-correct-output !)
-  [hooks] (no-rust known-bad-output !)
-  pre-status = echo "Babar is King" (no-rust known-bad-output !)
+  # everything is fine
+#else
+  $ cat .hg/hgrc
+  # everything is fine (missing-correct-output !)
+  [hooks] (known-bad-output !)
+  pre-status = echo "Babar is King" (known-bad-output !)
+#endif
 
   $ cd ..
 
@@ -198,6 +264,14 @@ The crafted manifest chains two symlinks:
   [hooks]
   pre-status = echo "Babar is King"
 
+Check out the starting point of the update:
+
+  $ setup_starting_point nested-new
+
+  $ hg -R nested-new status --all
+  A zephir (from-dirty !)
+  C kingdom/celeste (no-from-null !)
+
 Set up the synchronisation
 --------------------------
 
@@ -231,14 +305,14 @@ wait for that audit times out.
   $ cd nested-new-sequential
   $ mkdir "$TESTTMP/sync-nested-new"
 
-#if rust
-  $ hg update 0 --config worker.enabled=no \
+#if rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-new/audited (non-fatal, continuing)
   abort: path 'first/hgrc' traverses symbolic link 'first'
   [10]
 #else
-  $ hg update 0 --config worker.enabled=no \
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-new/audited (non-fatal, continuing)
   abort: path 'first/hgrc' traverses symbolic link 'first'
@@ -274,21 +348,23 @@ The update should still detect and refuse to "write through symlink".
   $ rm -r "$TESTTMP/sync-nested-new"
   $ mkdir "$TESTTMP/sync-nested-new"
 
-#if rust
-  $ hg update 0 \
+#if rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
   abort: path 'first/hgrc' traverses symbolic link 'first' (missing-correct-output !)
-  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
+  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (from-null known-bad-output !)
+  3 files updated, 0 files merged, 1 files removed, 0 files unresolved (no-from-null known-bad-output !)
   [10] (missing-correct-output !)
 #else
-  $ hg update 0 \
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
   abort: path 'first/hgrc' traverses symbolic link 'first' (missing-correct-output !)
-  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
+  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (from-null known-bad-output !)
+  3 files updated, 0 files merged, 1 files removed, 0 files unresolved (no-from-null known-bad-output !)
   [255] (missing-correct-output !)
 #endif
 
@@ -344,6 +420,14 @@ No configuration has been planted yet:
 
   $ echo "# everything is fine" > nested-existing/.hg/hgrc
 
+Check out the starting point of the update:
+
+  $ setup_starting_point nested-existing
+
+  $ hg -R nested-existing status --all
+  A zephir (from-dirty !)
+  C kingdom/celeste (no-from-null !)
+
 Set up the synchronisation
 --------------------------
 
@@ -376,14 +460,14 @@ wait for that audit times out.
   $ cd nested-existing-sequential
   $ mkdir "$TESTTMP/sync-nested-existing"
 
-#if rust
-  $ hg update 0 --config worker.enabled=no \
+#if rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/audited (non-fatal, continuing)
   abort: path 'first/hgrc' traverses symbolic link 'first'
   [10]
 #else
-  $ hg update 0 --config worker.enabled=no \
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/audited (non-fatal, continuing)
   abort: path 'first/hgrc' traverses symbolic link 'first'
@@ -421,21 +505,23 @@ The update should still detect and refuse to "write through symlink".
   $ rm -r "$TESTTMP/sync-nested-existing"
   $ mkdir "$TESTTMP/sync-nested-existing"
 
-#if rust
-  $ hg update 0 \
+#if rust no-from-dirty
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
   abort: path 'first/hgrc' traverses symbolic link 'first' (missing-correct-output !)
-  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
+  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (from-null known-bad-output !)
+  3 files updated, 0 files merged, 1 files removed, 0 files unresolved (no-from-null known-bad-output !)
   [10] (missing-correct-output !)
 #else
-  $ hg update 0 \
+  $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
   abort: path 'first/hgrc' traverses symbolic link 'first' (missing-correct-output !)
-  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (known-bad-output !)
+  3 files updated, 0 files merged, 0 files removed, 0 files unresolved (from-null known-bad-output !)
+  3 files updated, 0 files merged, 1 files removed, 0 files unresolved (no-from-null known-bad-output !)
   [255] (missing-correct-output !)
 #endif
 
