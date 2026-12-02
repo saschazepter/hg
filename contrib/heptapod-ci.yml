@@ -377,9 +377,13 @@ build-rpm-rockylinux:
     - !reference [.pull-stable-bash, script]
     - hg log -r . -T '{node}\n{tag}\n{date|shortdate}'
     - contrib/packaging/buildrpm --rpmbuilddir $RPMBUILDDIR --python $PYTHONVERSION
+    # The RPMs of the different RHEL versions have the same file names: each
+    # version gets its own directory.
+    - mkdir -p dist/rpm/el$RHELVERSION
+    - cp $RPMBUILDDIR/RPMS/x86_64/mercurial-[0-9]*.rpm dist/rpm/el$RHELVERSION/
   artifacts:
     paths:
-      - "$RPMBUILDDIR/RPMS/x86_64/mercurial-[0-9]*.rpm"
+      - dist/rpm/
     expire_in: 1 week
 
 .runtests:
@@ -728,7 +732,6 @@ test-install-rpm-rockylinux:
   stage: tests
   variables:
     GIT_STRATEGY: none
-    RPMBUILDDIR: $CI_PROJECT_DIR/rpm/$RHELVERSION
   parallel:
     matrix:
       - RHELVERSION: ["8", "9", "10"]
@@ -738,7 +741,7 @@ test-install-rpm-rockylinux:
         matrix:
           - RHELVERSION: ['$[[ matrix.RHELVERSION ]]']
   script:
-    - rpm=$(ls -1 $RPMBUILDDIR/RPMS/x86_64/mercurial-*.rpm)
+    - rpm=$(ls -1 $CI_PROJECT_DIR/dist/rpm/el$RHELVERSION/mercurial-*.rpm)
     - yum install -y $rpm
     - hg version
     - hg debuginstall
@@ -750,10 +753,9 @@ test-install-rpm-rockylinux:
   variables:
     PYTHON: python3.12
     RUNTEST_ARGS: "--with-hg /usr/bin/hg --rust"
-    RPMBUILDDIR: $CI_PROJECT_DIR/rpm/$RHELVERSION
     FILTER: "--exclude glob:test-check-*.t --exclude glob:test-contrib-check-*.t --exclude test-install.t --exclude test-run-tests.t"
   before_script:
-    - rpm=$(ls -1 $RPMBUILDDIR/RPMS/x86_64/mercurial-*.rpm)
+    - rpm=$(ls -1 $CI_PROJECT_DIR/dist/rpm/el$RHELVERSION/mercurial-*.rpm)
     - sudo yum install -y -q $rpm
     - echo "python used, $PYTHON"
     - for tool in $SHOW_VERSION_OF ; do echo '#' version of $tool; $tool --version; done
