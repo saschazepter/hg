@@ -10,6 +10,8 @@
 - [ ] Inform mercurial-packaging@mercurial-scm.org that a new key will be used
       for signing
 - [ ] Get a clone of `hg-release-tools` (ask a previous maintainer)
+- [ ] Set `HG_RELEASE_GPG_EMAIL` to the email of your key in your environment
+- [ ] Install docker and rsync: `post-release` signs the RPMs in a container
 
 # Release Checklist
 
@@ -29,20 +31,16 @@ Things to check:
 - [ ] Run `hg-release-tools/make-release` which does the following:
     - Create a tag
     - Sign it (will prompt for GPG key)
-    - Build release tarballs
-    - Build all linux wheels (will prompt for `sudo`)
     - Make the tag public
 - [ ] Pull from `release-build-X.Y(rcZ)`, update to and publish the `stable`
       branch
 - [ ] Push a merge from `stable` into `default` to the CI (hence pushing the
       release changesets)
-- [ ] Create the wheels for MacOS and Windows:
+- [ ] Build the release artifacts in the CI:
       - Start a pipeline on **the tag** itself (and not on `stable`)
-      - Trigger the nightly build to enable Windows and MacOS wheel jobs
-      - Download and extract the artifacts from the wheels job for both Windows
-        and MacOS
-      - Move the wheels to `release-build-X.Y.Z/dist/` so they'll be uploaded
-        along with the Linux ones you just built
+      - Trigger the nightly build to enable all the release jobs
+      - Wait for the `release-artifacts` job, which gathers the wheels, the
+        source tarball, the Windows installers and the RPMs
 - [ ] Copy the new release notes to the appropriate page on
       [the website](https://foss.heptapod.net/mercurial/hg-website)
 - [ ] For non-rc versions, write a blog entry as well
@@ -50,12 +48,17 @@ Things to check:
     - [ ] Create ReleaseX.Y page
     - [ ] Add warning about it being an rc
     - [ ] Replace rc notes when final release is cut
-- [ ] Once you have all the wheels, run `hg-release-tools/post-release`
-      which does the following:
-    - Upload signed release tarball to mercurial-scm.org
+- [ ] Once the `release-artifacts` job passed, run
+      `hg-release-tools/post-release X.Y(rcZ)` which does the following:
+    - Download the artifacts of the `release-artifacts` job of the tag
+    - Sign the release tarball, the RPMs and their repositories (will prompt
+      for GPG key)
     - Upload release wheels to Pypi with `twine`
     - Upload release tarball to Pypi with `twine`
-    - Update mercurial-scm.org's latest.dat file
+    - Upload signed release tarball to mercurial-scm.org
+    - Upload the Windows installers and the RPM repositories to
+      mercurial-scm.org
+    - Update mercurial-scm.org's latest.dat files
     - Removes the build dir
 - [ ] Deploy the website (ping Alphare until we automate it)
 - [ ] Tag and push `PythonHglib` if there are new changesets (TODO define this)
