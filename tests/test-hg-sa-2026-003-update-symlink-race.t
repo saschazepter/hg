@@ -2,6 +2,7 @@
 
 #testcases from-null from-clean from-dirty
 #testcases direct-write atomic-write
+#testcases pathconflict-unchecked pathconflict-checked
 
 ===============================================================
 Test updating to a malicious manifest writing through a symlink
@@ -105,6 +106,30 @@ Regular files are written in place, or through a temporary file:
 #endif
 
 
+Path conflict checking
+----------------------
+
+#if pathconflict-checked
+
+The `experimental.merge.checkpathconflicts` option makes the update search for,
+and resolve, conflicts between a file and a directory.
+
+When the option is enabled (`pathconflict-checked`), the update should notice
+that our manifests hold a path that is both a file and a directory, and refuse
+them before writing anything.
+
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > merge.checkpathconflicts = yes
+  > EOF
+#else
+  $ cat >> $HGRCPATH << EOF
+  > [experimental]
+  > merge.checkpathconflicts = no
+  > EOF
+#endif
+
+
 Write file through symlink
 ==========================
 
@@ -179,13 +204,32 @@ wait for that audit times out.
   $ mkdir "$TESTTMP/sync"
 
 (rust use a different return code so we need this if. to divergence should eventually be fixed.
-#if rust no-from-dirty
+
+(A Rust build updating from a dirty working copy runs the Python code, hence
+the last block, identical to the one before it.)
+
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  dir_or_link: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
   $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
   devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
   [10]
-#else
+#endif
+#if pathconflict-unchecked no-rust
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
+  abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
+  [255]
+#endif
+#if pathconflict-unchecked rust from-dirty
   $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-symlink-write.rc"
   devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
@@ -218,7 +262,16 @@ The update should still detect and refuse to "write through symlink".
   $ rm -r "$TESTTMP/sync"
   $ mkdir "$TESTTMP/sync"
 
-#if rust no-from-dirty
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  dir_or_link: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
   $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
@@ -226,7 +279,8 @@ The update should still detect and refuse to "write through symlink".
   devel.sync: timed out waiting for $TESTTMP/sync/audited (non-fatal, continuing)
   abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link'
   [10]
-#else
+#endif
+#if pathconflict-unchecked no-rust
   $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
@@ -236,13 +290,33 @@ The update should still detect and refuse to "write through symlink".
   2 files updated, 0 files merged, 1 files removed, 0 files unresolved (no-from-null known-bad-output !)
   [255] (missing-correct-output !)
 #endif
+#if pathconflict-unchecked rust from-dirty
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-symlink-write.rc"
+  abort: path 'dir_or_link/hgrc' traverses symbolic link 'dir_or_link' (missing-correct-output !)
+  2 files updated, 0 files merged, 1 files removed, 0 files unresolved (known-bad-output !)
+  [255] (missing-correct-output !)
+#endif
 
 The repository configuration should not be overwritten:
 
-#if rust no-from-dirty
+#if pathconflict-checked
   $ cat .hg/hgrc
   # everything is fine
-#else
+#endif
+#if pathconflict-unchecked rust no-from-dirty
+  $ cat .hg/hgrc
+  # everything is fine
+#endif
+#if pathconflict-unchecked no-rust
+  $ cat .hg/hgrc
+  # everything is fine (missing-correct-output !)
+  [hooks] (known-bad-output !)
+  pre-status = echo "Babar is King" (known-bad-output !)
+#endif
+#if pathconflict-unchecked rust from-dirty
   $ cat .hg/hgrc
   # everything is fine (missing-correct-output !)
   [hooks] (known-bad-output !)
@@ -333,13 +407,28 @@ wait for that audit times out.
   $ cd nested-new-sequential
   $ mkdir "$TESTTMP/sync-nested-new"
 
-#if rust no-from-dirty
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-nested-new.rc"
+  first: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
   $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-new/audited (non-fatal, continuing)
   abort: path 'first/hgrc' traverses symbolic link 'first'
   [10]
-#else
+#endif
+#if pathconflict-unchecked no-rust
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-nested-new.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-new/audited (non-fatal, continuing)
+  abort: path 'first/hgrc' traverses symbolic link 'first'
+  [255]
+#endif
+#if pathconflict-unchecked rust from-dirty
   $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-new.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-new/audited (non-fatal, continuing)
@@ -376,7 +465,16 @@ The update should still detect and refuse to "write through symlink".
   $ rm -r "$TESTTMP/sync-nested-new"
   $ mkdir "$TESTTMP/sync-nested-new"
 
-#if rust no-from-dirty
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-nested-new.rc"
+  first: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
   $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
@@ -385,7 +483,8 @@ The update should still detect and refuse to "write through symlink".
   3 files updated, 0 files merged, 0 files removed, 0 files unresolved (from-null known-bad-output !)
   3 files updated, 0 files merged, 1 files removed, 0 files unresolved (no-from-null known-bad-output !)
   [10] (missing-correct-output !)
-#else
+#endif
+#if pathconflict-unchecked no-rust
   $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
@@ -395,15 +494,31 @@ The update should still detect and refuse to "write through symlink".
   3 files updated, 0 files merged, 1 files removed, 0 files unresolved (no-from-null known-bad-output !)
   [255] (missing-correct-output !)
 #endif
+#if pathconflict-unchecked rust from-dirty
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-nested-new.rc"
+  abort: path 'first/hgrc' traverses symbolic link 'first' (missing-correct-output !)
+  3 files updated, 0 files merged, 1 files removed, 0 files unresolved (known-bad-output !)
+  [255] (missing-correct-output !)
+#endif
 
 No repository configuration should be created:
 
+#if pathconflict-checked
+  $ f --type .hg/hgrc
+  .hg/hgrc: file not found
+  $ hg config hooks.pre-status
+  [1]
+#else
   $ f --type .hg/hgrc
   .hg/hgrc: file not found (missing-correct-output !)
   .hg/hgrc: link (known-bad-output !)
   $ hg config hooks.pre-status
   echo "Babar is King" (known-bad-output !)
   [1] (missing-correct-output !)
+#endif
 
   $ cd ..
 
@@ -488,13 +603,28 @@ wait for that audit times out.
   $ cd nested-existing-sequential
   $ mkdir "$TESTTMP/sync-nested-existing"
 
-#if rust no-from-dirty
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-nested-existing.rc"
+  first: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
   $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/audited (non-fatal, continuing)
   abort: path 'first/hgrc' traverses symbolic link 'first'
   [10]
-#else
+#endif
+#if pathconflict-unchecked no-rust
+  $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
+  >     --config-file "$TESTTMP/sync-nested-existing.rc"
+  devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/audited (non-fatal, continuing)
+  abort: path 'first/hgrc' traverses symbolic link 'first'
+  [255]
+#endif
+#if pathconflict-unchecked rust from-dirty
   $ hg update $MERGE_FLAG 0 --config worker.enabled=no \
   >     --config-file "$TESTTMP/sync-nested-existing.rc"
   devel.sync: timed out waiting for $TESTTMP/sync-nested-existing/audited (non-fatal, continuing)
@@ -533,7 +663,16 @@ The update should still detect and refuse to "write through symlink".
   $ rm -r "$TESTTMP/sync-nested-existing"
   $ mkdir "$TESTTMP/sync-nested-existing"
 
-#if rust no-from-dirty
+#if pathconflict-checked
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-nested-existing.rc"
+  first: is both a file and a directory
+  abort: destination manifest contains path conflicts
+  [20]
+#endif
+#if pathconflict-unchecked rust no-from-dirty
   $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
@@ -542,7 +681,8 @@ The update should still detect and refuse to "write through symlink".
   3 files updated, 0 files merged, 0 files removed, 0 files unresolved (from-null known-bad-output !)
   3 files updated, 0 files merged, 1 files removed, 0 files unresolved (no-from-null known-bad-output !)
   [10] (missing-correct-output !)
-#else
+#endif
+#if pathconflict-unchecked no-rust
   $ hg update $MERGE_FLAG 0 \
   >     --config worker.numcpus=2 \
   >     --config devel.update.force-worker=yes \
@@ -552,9 +692,24 @@ The update should still detect and refuse to "write through symlink".
   3 files updated, 0 files merged, 1 files removed, 0 files unresolved (no-from-null known-bad-output !)
   [255] (missing-correct-output !)
 #endif
+#if pathconflict-unchecked rust from-dirty
+  $ hg update $MERGE_FLAG 0 \
+  >     --config worker.numcpus=2 \
+  >     --config devel.update.force-worker=yes \
+  >     --config-file "$TESTTMP/sync-nested-existing.rc"
+  abort: path 'first/hgrc' traverses symbolic link 'first' (missing-correct-output !)
+  3 files updated, 0 files merged, 1 files removed, 0 files unresolved (known-bad-output !)
+  [255] (missing-correct-output !)
+#endif
 
 The repository configuration should not be replaced:
 
+#if pathconflict-checked
+  $ f --type .hg/hgrc
+  .hg/hgrc: file
+  $ cat .hg/hgrc
+  # everything is fine
+#else
   $ f --type .hg/hgrc
   .hg/hgrc: file (missing-correct-output !)
   .hg/hgrc: link (known-bad-output !)
@@ -562,5 +717,6 @@ The repository configuration should not be replaced:
   # everything is fine (missing-correct-output !)
   [hooks] (known-bad-output !)
   pre-status = echo "Babar is King" (known-bad-output !)
+#endif
 
   $ cd ..
