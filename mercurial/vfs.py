@@ -721,12 +721,12 @@ class vfs(abstractvfs):
             try:
                 os.symlink(src, linkname)
             except OSError as err:
-                raise OSError(
-                    err.errno,
-                    _(b'could not symlink to %r: %s')
-                    % (src, encoding.strtolocal(err.strerror)),
-                    linkname,
+                msg = _(b'could not symlink to %r: %s')
+                msg %= (
+                    src,
+                    encoding.strtolocal(err.strerror),
                 )
+                raise OSError(err.errno, msg, linkname)
         else:
             self.write(dst, src)
 
