@@ -41,7 +41,8 @@ no repo
 #if windows
   $ hg config --debug no.item
   read config from: resource:mercurial.defaultrc.mergetools.rc
-  read config from: *\python*\mercurial.ini (glob)
+  read config from: *\python*\mercurial.ini (glob) (no-pyoxidizer !)
+  read config from: *\mercurial.ini (glob) (pyoxidizer !)
   read config from: $TESTTMP\home\mercurial.ini
   read config from: $TESTTMP\home\.hgrc
   [1]
@@ -69,7 +70,8 @@ with repo
 #if windows
   $ hg -R repo config --debug no.item
   read config from: resource:mercurial.defaultrc.mergetools.rc
-  read config from: *\python*\mercurial.ini (glob)
+  read config from: *\python*\mercurial.ini (glob) (no-pyoxidizer !)
+  read config from: *\mercurial.ini (glob) (pyoxidizer !)
   read config from: $TESTTMP\home\mercurial.ini
   read config from: $TESTTMP\home\.hgrc
   read config from: $TESTTMP\repo\.hg\hgrc
@@ -95,7 +97,8 @@ with share
 #if windows
   $ hg -R share config --debug no.item
   read config from: resource:mercurial.defaultrc.mergetools.rc
-  read config from: *\python*\mercurial.ini (glob)
+  read config from: *\python*\mercurial.ini (glob) (no-pyoxidizer !)
+  read config from: *\mercurial.ini (glob) (pyoxidizer !)
   read config from: $TESTTMP\home\mercurial.ini
   read config from: $TESTTMP\home\.hgrc
   read config from: $TESTTMP\repo\.hg/hgrc
