@@ -223,16 +223,12 @@ def make_windows_install_layout(manifest):
 
     # We also install a handful of additional files.
     EXTRA_CONTRIB_FILES = [
-        "bash_completion",
         "hgweb.fcgi",
         "hgweb.wsgi",
         "logo-droplets.svg",
         "mercurial.el",
         "mq.el",
-        "tcsh_completion",
-        "tcsh_completion_build.sh",
         "xml.rnc",
-        "zsh_completion",
     ]
 
     for f in EXTRA_CONTRIB_FILES:
