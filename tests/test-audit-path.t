@@ -332,6 +332,29 @@ try update from null:
 
   $ cd ..
 
+Tracked names should not be audited against the file system
+-----------------------------------------------------------
+
+The store lock is a symlink named `lock` in `.hg/store`.
+A tracked directory with the same name is unrelated to it and should not be a
+problem.
+
+  $ hg init store-lock-name
+  $ cd store-lock-name
+  $ mkdir lock
+  $ echo babar > lock/elephant
+  $ hg add lock/elephant
+
+  $ hg commit -m 'add lock/elephant'
+  abort: path 'lock/elephant' traverses symbolic link 'lock' (known-bad-output !)
+  [255]
+
+  $ hg files -r tip
+  lock/elephant (missing-correct-output !)
+  [1]
+
+  $ cd ..
+
 #endif
 
   $ hg init utf8-hfs-ignore-clean
