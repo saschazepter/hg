@@ -16,6 +16,28 @@ each of them tracking a single file with an invalid path.
 absolute path for a remote host)
 
   $ tar -xf - < "$TESTDIR"/bundles/invalid-paths.tar
+  tar: invalid-paths/.hg/00changelog.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/requires: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/00changelog.d: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/00changelog.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/00manifest.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/pom.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2e: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2e..i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2e/pom.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2ei: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2e~2e/pom.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2e~2e: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/pom.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/~2e/pom.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/~2e: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/~2ei: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/fncache: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths: implausibly old time stamp * (glob) (?)
 
   $ hg -R invalid-paths log -r 'all()' -T '{desc}\n'
   invalid-path: 01 celeste/./pom ("." directory component)

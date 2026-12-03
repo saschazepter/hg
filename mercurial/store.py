@@ -55,6 +55,7 @@ from . import (
     error,
     filelog,
     manifest,
+    pathutil,
     policy,
     pycompat,
     repo as repomod,
@@ -956,6 +957,16 @@ class basicstore:
     def join(self, f: bytes) -> bytes:
         return self.path + b'/' + encodedir(f)
 
+    @util.propertycache
+    def _tracked_file_auditor(self) -> pathutil.pathauditor:
+        """audit tracked file names, without any file system access
+
+        These names are working copy paths, not paths in the store. Checking
+        them against the store directory is meaningless, and wrong when they
+        match a store file: e.g. `lock/x` "traverses" the `lock` symlink.
+        """
+        return pathutil.pathauditor(self.path, realfs=False, cached=True)
+
     def _walk(self, relpath, recurse, undecodable=None):
         '''yields (revlog_type, unencoded, size)'''
         path = self.path
@@ -1107,7 +1118,7 @@ class basicstore:
         This is the official way to add a filename to the store fileindex when
         it exists.
         """
-        self.rawvfs.audit(filename)
+        self._tracked_file_auditor(filename)
         if self.fileindex is not None:
             self.fileindex.add(filename, tr)
 
@@ -1127,7 +1138,7 @@ class basicstore:
 
     def filelog_radix_for_reading(self, filename: bytes):
         """Return the radix for reading an existing filelog."""
-        self.vfs.audit(filename)
+        self._tracked_file_auditor(filename)
         return b'/'.join((b'data', filename))
 
     def filelog_radix_for_writing(self, filename: bytes, tr: TransactionT):
@@ -1143,7 +1154,7 @@ class basicstore:
                 b'transaction: %s' % filename
             )
             raise error.ProgrammingError(msg)
-        self.vfs.audit(filename)
+        self._tracked_file_auditor(filename)
         return b'/'.join((b'data', filename))
 
 

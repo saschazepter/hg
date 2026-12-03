@@ -916,6 +916,11 @@ def _makematcher(repo, revs, wopts):
         else:
             for f in match.files():
                 if not f:
+                    # The empty name is the root of the repository (e.g.
+                    # `hg log .` there). It has no filelog, and opening one
+                    # is refused, but like any directory it needs the slow
+                    # path.
+                    slowpath = True
                     continue
                 filelog = repo.file(f)
                 if not filelog:

@@ -17,6 +17,29 @@ get a repo with some invalida manifest
 absolute path for a remote host)
 
   $ tar -xf - < "$TESTDIR"/bundles/invalid-paths.tar
+  tar: invalid-paths/.hg/00changelog.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/requires: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/00changelog.d: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/00changelog.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/00manifest.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/pom.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2e: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2e..i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2e/pom.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2ei: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2e~2e/pom.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste/~2e~2e: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/celeste: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/pom.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/~2e/pom.i: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/~2e: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data/~2ei: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/data: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store/fncache: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg/store: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths/.hg: implausibly old time stamp * (glob) (?)
+  tar: invalid-paths: implausibly old time stamp * (glob) (?)
+
   $ cd invalid-paths
 
   $ hg log -r 'all()' -T '{desc}\n'
@@ -53,13 +76,18 @@ verify
 
 (the path auditor reports paths with the platform separator, hence the globs)
 
+(the C manifest parser rejects the empty path, the pure Python one accepts it)
+
   $ hg verify
   checking changesets
   checking manifests
-   manifest@7: reading delta 63ff5ec3f32c: Manifest had an entry with a zero-length filename.
+   manifest@7: reading delta 63ff5ec3f32c: Manifest had an entry with a zero-length filename. (no-pure !)
+   7: entry without name in manifest (pure !)
   crosschecking files in changesets and manifests
+   ?: in manifest but not in changeset (pure !)
   checking files
-  abort: path contains illegal component: ./pom (glob)
+  abort: path contains illegal component: ./pom (glob) (no-pure !)
+  abort: path contains illegal component:\x20 (esc) (pure !)
   [10]
 
 
@@ -168,24 +196,32 @@ consistent.
   remote: ValueError: invalid literal for int() with base 10: b''
   abort: path contains illegal component: celeste/.. (glob)
 
+(the C manifest parser rejects the empty path, the pure Python one accepts it)
+
   $ hg push -f ssh://user@dummy/dest --rev 'desc("invalid-path: 08")' \
   >   2>&1 | "$PYTHON" "$TESTDIR/filtertraceback.py"
   pushing to ssh://user@dummy/dest
   searching for changes
-  remote: ** unknown exception encountered, please report by visiting
-  remote: ** https://foss.heptapod.net/mercurial/mercurial-devel/-/issues
-  remote: ** Python * (glob)
-  remote: ** Mercurial Distributed SCM (*) (glob)
-  remote: ** Extensions loaded:\x20 (esc)
-  remote: Traceback (most recent call last):
-  remote: ValueError: invalid literal for int() with base 10: b''
-  ** unknown exception encountered, please report by visiting
-  ** https://foss.heptapod.net/mercurial/mercurial-devel/-/issues
-  ** Python * (glob)
-  ** Mercurial Distributed SCM (*) (glob)
-  ** Extensions loaded:\x20 (esc)
-  Traceback (most recent call last):
-  ValueError: Manifest had an entry with a zero-length filename.
+  remote: ** unknown exception encountered, please report by visiting (no-pure !)
+  remote: ** https://foss.heptapod.net/mercurial/mercurial-devel/-/issues (no-pure !)
+  remote: ** Python * (glob) (no-pure !)
+  remote: ** Mercurial Distributed SCM (*) (glob) (no-pure !)
+  remote: ** Extensions loaded:\x20 (esc) (no-pure !)
+  remote: Traceback (most recent call last): (no-pure !)
+  remote: ValueError: invalid literal for int() with base 10: b'' (no-pure !)
+  ** unknown exception encountered, please report by visiting (no-pure !)
+  ** https://foss.heptapod.net/mercurial/mercurial-devel/-/issues (no-pure !)
+  ** Python * (glob) (no-pure !)
+  ** Mercurial Distributed SCM (*) (glob) (no-pure !)
+  ** Extensions loaded:\x20 (esc) (no-pure !)
+  Traceback (most recent call last): (no-pure !)
+  ValueError: Manifest had an entry with a zero-length filename. (no-pure !)
+  remote: adding changesets (pure !)
+  remote: adding manifests (pure !)
+  remote: transaction abort! (pure !)
+  remote: rollback completed (pure !)
+  remote: path contains illegal component:\x20 (esc) (pure !)
+  abort: push failed on remote (pure !)
 
 
 The corrupted commits should not be added to the server:
