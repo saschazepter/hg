@@ -67,8 +67,9 @@ verify
 server.validate
 ===============
 
-Pushing it to a server with server.validate=1 is *not* rejected: the
-changeset, manifest and file nodes are all internally consistent.
+Pushing it to a server with server.validate=1 is rejected: the illegal path is
+caught even though the changeset, manifest and file nodes are all internally
+consistent.
 
   $ hg init $TESTTMP/dest
   $ cat >> $TESTTMP/dest/.hg/hgrc <<EOF
@@ -135,8 +136,11 @@ changeset, manifest and file nodes are all internally consistent.
   searching for changes
   remote: adding changesets
   remote: adding manifests
-  remote: adding file changes
-  remote: added 1 changesets with 1 changes to 1 files
+  remote: transaction abort!
+  remote: rollback completed
+  remote: path contains illegal component: /pom
+  abort: push failed on remote
+  [100]
 
   $ hg push -f ssh://user@dummy/dest --rev 'desc("invalid-path: 06")' \
   >   2>&1 | "$PYTHON" "$TESTDIR/filtertraceback.py"
@@ -187,7 +191,6 @@ changeset, manifest and file nodes are all internally consistent.
 The corrupted commits should not be added to the server:
 
   $ hg -R $TESTTMP/dest log -T '{rev} {desc}\n'
-  0 invalid-path: 05 /pom (absolute path)
 
   $ hg verify -R $TESTTMP/dest
   checking changesets
@@ -195,4 +198,4 @@ The corrupted commits should not be added to the server:
   crosschecking files in changesets and manifests
   checking files
   checking dirstate
-  checked 1 changesets with 1 changes to 1 files
+  checked 0 changesets with 0 changes to 0 files

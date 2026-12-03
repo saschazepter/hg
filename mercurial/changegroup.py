@@ -43,6 +43,7 @@ from . import (
     error,
     match as matchmod,
     mdiff,
+    pathutil,
     phases,
     pycompat,
     requirements,
@@ -814,6 +815,9 @@ class cg1unpacker(i_cg.IChangeGroupUnpacker):
                     mfest = ml[mfnode].read_delta_new_entries()
                     # store file nodes we must see
                     for f, n in mfest.items():
+                        if not pathutil.is_canonical_repo_path(f):
+                            msg = _(b"path contains illegal component: %s")
+                            raise error.InputError(msg % f)
                         needfiles.setdefault(f, set()).add(n)
 
             on_filelog_rev = None
