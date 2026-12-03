@@ -5,6 +5,10 @@ Test the debug::python command
 These test live in their own files because they don't quite belong anywhere
 else.
 
+debug::python runs sys.executable as the Python interpreter, which is hg itself
+in a PyOxidizer build.
+
+#require no-pyoxidizer
 
   $ hg debug::python -- -c "print('babar')"
   babar
