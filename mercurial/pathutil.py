@@ -235,8 +235,9 @@ class pathauditor(PathAuditT):
         self.auditeddir.clear()
 
 
-# match an empty, `.` or `..` component in a `/` separated path
-_non_canonical_component_re = re.compile(br'(?:^|/)\.{0,2}(?:/|$)')
+# match an empty, `.` or `..` component in a `/` separated path, or a line
+# feed or NUL byte anywhere in it
+_non_canonical_component_re = re.compile(br'(?:^|/)\.{0,2}(?:/|$)|[\n\x00]')
 
 
 def is_canonical_repo_path(path: bytes) -> bool:
@@ -246,6 +247,9 @@ def is_canonical_repo_path(path: bytes) -> bool:
     separator. Its canonical form has no empty, `.` or `..` component. The file
     system folds the first two away and uses the last one to leave the
     directory, so a path containing them does not designate what it looks like.
+
+    It cannot contain a line feed or a NUL byte either: the changelog and
+    manifest formats use them as separators.
 
     >>> is_canonical_repo_path(b'celeste/pom')
     True
@@ -266,6 +270,10 @@ def is_canonical_repo_path(path: bytes) -> bool:
     >>> is_canonical_repo_path(b'celeste/..')
     False
     >>> is_canonical_repo_path(b'')
+    False
+    >>> is_canonical_repo_path(b'celeste\\npom')
+    False
+    >>> is_canonical_repo_path(b'celeste\\x00pom')
     False
     """
     return _non_canonical_component_re.search(path) is None

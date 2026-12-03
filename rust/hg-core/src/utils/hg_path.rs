@@ -248,15 +248,20 @@ impl HgPath {
     }
 
     /// Returns `true` if this is the canonical name of a file in a
-    /// repository: a path without empty, `.` or `..` component.
+    /// repository: a path without empty, `.` or `..` component, and without
+    /// line feed or NUL byte.
     ///
     /// The file system folds the first two away and uses the last one to
     /// leave the directory, so a path containing them does not designate
-    /// what it looks like.
+    /// what it looks like. The changelog and manifest formats use line feeds
+    /// and NUL bytes as separators.
     pub fn is_canonical(&self) -> bool {
-        self.components().all(|component| {
-            !matches!(component.as_bytes(), b"" | b"." | b"..")
-        })
+        let has_separator_byte =
+            self.inner.iter().any(|&byte| byte == b'\n' || byte == b'\0');
+        !has_separator_byte
+            && self.components().all(|component| {
+                !matches!(component.as_bytes(), b"" | b"." | b"..")
+            })
     }
 
     /// Returns the first (that is "root-most") slash-separated component of
@@ -835,7 +840,7 @@ mod tests {
         for path in canonical {
             assert!(HgPath::new(path).is_canonical(), "{:?}", path);
         }
-        let not_canonical: [&[u8]; 8] = [
+        let not_canonical: [&[u8]; 10] = [
             b"celeste/./pom",
             b"celeste//pom",
             b"celeste/../pom",
@@ -844,6 +849,8 @@ mod tests {
             b"celeste/",
             b"celeste/..",
             b"",
+            b"celeste\npom",
+            b"celeste\0pom",
         ];
         for path in not_canonical {
             assert!(!HgPath::new(path).is_canonical(), "{:?}", path);
