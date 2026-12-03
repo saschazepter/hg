@@ -1,0 +1,12 @@
+[format]
+usestore=yes
+usefncache=yes
+usegeneraldelta=yes
+sparse-revlog=yes
+revlog-compression=zstd
+use-share-safe=yes
+use-dirstate-tracked-hint=yes
+use-persistent-nodemap=yes
+use-dirstate-v2=yes
+use-delta-info-flags=yes
+use-fileindex-v1=no
