@@ -346,12 +346,9 @@ problem.
   $ hg add lock/elephant
 
   $ hg commit -m 'add lock/elephant'
-  abort: path 'lock/elephant' traverses symbolic link 'lock' (known-bad-output !)
-  [255]
 
   $ hg files -r tip
-  lock/elephant (missing-correct-output !)
-  [1]
+  lock/elephant
 
   $ cd ..
 
