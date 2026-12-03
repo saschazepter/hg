@@ -2977,3 +2977,20 @@ Log -f on B should reports current changesets
   </log>
 
   $ cd ..
+
+Make sure that using a combination of `.` *and* a filename works
+----------------------------------------------------------------
+
+  $ hg init log-dot
+  $ cd log-dot
+  $ echo a > a
+  $ echo b > b
+  $ hg ci -Aqm touch_a
+  $ echo b2 > b
+  $ hg ci -qm touch_b
+  $ hg log -T '{desc}\n' . a
+  touch_b (missing-correct-output !)
+  touch_a
+  $ hg log -T '{desc}\n' .
+  touch_b
+  touch_a
