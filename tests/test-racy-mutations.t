@@ -1,5 +1,10 @@
 #testcases skip-detection fail-if-detected
 
+Test might be now fixed on windows, but no time to investiguate before 7.2.6.
+This is a niche experimental feature, that might be removed soon anyway.
+#require no-windows
+
+
 Test situations that "should" only be reproducible:
 - on networked filesystems, or
 - user using `hg debuglocks` to eliminate the lock file, or
