@@ -110,6 +110,7 @@ def worker(
     hasretval=False,
     threadsafe=True,
     prefork=None,
+    force=False,
 ):
     """run a function, possibly in parallel in multiple worker
     processes.
@@ -137,6 +138,10 @@ def worker(
     prefork - a parameterless Callable that is invoked prior to forking the
     process.  fork() is only used on non-Windows platforms, but is also not
     called on POSIX platforms if the work amount doesn't warrant a worker.
+
+    force - when True, skip the cost/benefit heuristic and use a worker as
+    long as the worker machinery is enabled and usable. Intended for tests
+    that need a worker to run for a small number of items.
     """
     enabled = ui.configbool(b'worker', b'enabled')
     if enabled and _platformworker is _posixworker and not ismainthread():
@@ -144,7 +149,9 @@ def worker(
         # Python up to 3.9 only allows this in the main thread.
         enabled = False
 
-    if enabled and worthwhile(ui, costperarg, len(args), threadsafe=threadsafe):
+    if enabled and (
+        force or worthwhile(ui, costperarg, len(args), threadsafe=threadsafe)
+    ):
         return _platformworker(
             ui, func, staticargs, args, hasretval, prefork=prefork
         )

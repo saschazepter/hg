@@ -2012,7 +2012,7 @@ class revlog:
         if validate and validatehash:
             self.checkhash(text, node, rev=rev)
         if not validated:
-            self._inner.cache_revision_text(rev, rawtext, True)
+            self._inner.cache_revision_text(rev, rawtext, validate)
 
         return text
 
@@ -2536,13 +2536,12 @@ class revlog:
         nodemaputil.setup_persistent_nodemap(transaction, self)
 
         # the full text may have been built while searching for a delta
-        rawtext = revinfo.btext
-        if alwayscache and rawtext is None:
-            rawtext = deltacomputer.buildtext(revinfo)
+        if alwayscache and revinfo.btext is None:
+            deltacomputer.buildtext(revinfo)
 
-        if type(rawtext) is bytes:  # only accept immutable objects
+        if type(revinfo.btext) is bytes:  # only accept immutable objects
             validated = revinfo.btext_validated
-            self._inner.cache_revision_text(curr, rawtext, validated)
+            self._inner.cache_revision_text(curr, revinfo.btext, validated)
         self._chainbasecache[curr] = deltainfo.chainbase
         self._inner.seen_file_size(textlen)
         if deltainfo.u_data is not None:

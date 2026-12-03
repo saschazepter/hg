@@ -648,6 +648,9 @@ class hgsubrepo(abstractsubrepo):
 
             def addpathconfig(key: bytes, value: bytes | None):
                 if value:
+                    if b'\n' in value or b'\r' in value:
+                        msg = _(b"subrepository path contains a line break")
+                        raise error.Abort(msg)
                     values.append((b'paths', key, value))
                     self.ui.setconfig(b'paths', key, value, b'subrepo')
 

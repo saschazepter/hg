@@ -443,9 +443,11 @@ Test archiving to zip file (unzip output is unstable):
          10  [0-9:\- ]*  .hgsub (re)
          45  [0-9:\- ]*  .hgsubstate (re)
           3  [0-9:\- ]*  x.txt (re)
+          0  [0-9:\- ]*   foo/ (re)
          10  [0-9:\- ]*  foo/.hgsub (re)
          45  [0-9:\- ]*  foo/.hgsubstate (re)
           9  [0-9:\- ]*  foo/y.txt (re)
+          0  [0-9:\- ]*   foo/bar/ (re)
           9  [0-9:\- ]*  foo/bar/z.txt (re)
 
 Test archiving a revision that references a subrepo that is not yet
@@ -591,8 +593,10 @@ Archive + subrepos uses '/' for all component separators
   .hg_archival.txt
   .hgsub
   .hgsubstate
+  foo/
   foo/.hgsub
   foo/.hgsubstate
+  foo/bar/
   foo/bar/z.txt
   foo/y.txt
   x.txt

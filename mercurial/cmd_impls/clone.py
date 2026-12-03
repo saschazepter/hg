@@ -508,6 +508,7 @@ def clone(
             u = urlutil.url(abspath)
             u.passwd = None
             defaulturl = bytes(u)
+            urlutil.check_safe_for_config(defaulturl)
             # the commented guidance goes in the file the user edits…
             template = uimod.samplehgrcs[b'cloned']
             content = util.tonativeeol(template)
@@ -780,6 +781,7 @@ def post_share(sourcerepo, destrepo, defaultpath=None):
     """
     default = defaultpath or sourcerepo.ui.config(b'paths', b'default')
     if default:
+        urlutil.check_safe_for_config(default)
         # a path we pick ourselves, so a managed value, that the user can
         # change with `hg config --set` later on.
         values = [(b'paths', b'default', default)]

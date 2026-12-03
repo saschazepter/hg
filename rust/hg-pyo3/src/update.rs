@@ -9,10 +9,13 @@
 //! `hg-core` package.
 //!
 //! From Python, this will be seen as `mercurial.pyo3_rustext.update`
+use std::collections::HashMap;
+
 use hg::BaseRevision;
 use hg::Revision;
 use hg::progress::HgProgressBar;
 use hg::progress::Progress;
+use hg::update::AuditWriteWindow;
 use hg::update::FileConflictConfig;
 use hg::update::UpdateConfig;
 use hg::update::update_from_clean as core_update_from_clean;
@@ -20,6 +23,7 @@ use hg::update::update_from_null as core_update_from_null;
 use hg::warnings::HgWarningContext;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
+use pyo3::types::PyDict;
 
 use crate::dirstate::DirstateMap;
 use crate::exceptions::FallbackError;
@@ -30,6 +34,42 @@ use crate::utils::handle_warnings;
 use crate::utils::new_submodule;
 use crate::utils::with_sigint_wrapper;
 
+/// Convert the parsed Python ``devel.sync.vfs.audit-write-window.*`` mapping
+/// (``{written path: {sub-option: value}}``) into the core representation.
+fn extract_audit_write_windows(
+    windows: Option<Bound<'_, PyDict>>,
+) -> PyResult<HashMap<Vec<u8>, AuditWriteWindow>> {
+    let mut result = HashMap::new();
+    let Some(windows) = windows else {
+        return Ok(result);
+    };
+    for (path, sub) in windows.iter() {
+        let path: Vec<u8> = path.extract()?;
+        let sub = sub.cast_into::<PyDict>()?;
+        let mut window = AuditWriteWindow::default();
+        for (key, value) in sub.iter() {
+            let key: Vec<u8> = key.extract()?;
+            match key.as_slice() {
+                b"post-audit-touch" => {
+                    window.post_audit_touch = Some(value.extract()?)
+                }
+                b"post-audit-wait" => {
+                    window.post_audit_wait = Some(value.extract()?)
+                }
+                b"post-audit-wait.non-fatal" => {
+                    window.post_audit_wait_non_fatal = value.extract()?
+                }
+                b"post-write-touch" => {
+                    window.post_write_touch = Some(value.extract()?)
+                }
+                _ => {}
+            }
+        }
+        result.insert(path, window);
+    }
+    Ok(result)
+}
+
 /// See [`core_update_from_null`].
 #[pyfunction]
 #[pyo3(signature = (
@@ -37,6 +77,8 @@ use crate::utils::with_sigint_wrapper;
     to,
     dirstate,
     num_cpus,
+    force_workers,
+    audit_write_windows,
     on_warnings,
     devel_abort_dirstate,
     ignored_conflict,
@@ -48,6 +90,8 @@ pub fn update_from_null(
     to: BaseRevision,
     dirstate: &Bound<'_, PyAny>,
     num_cpus: Option<usize>,
+    force_workers: bool,
+    audit_write_windows: Option<Bound<'_, PyDict>>,
     on_warnings: Py<PyAny>,
     devel_abort_dirstate: bool,
     ignored_conflict: &Bound<'_, PyBytes>,
@@ -70,6 +114,8 @@ pub fn update_from_null(
     .into_pyerr(py)?;
     let update_config = UpdateConfig {
         workers: num_cpus,
+        force_workers,
+        audit_write_windows: extract_audit_write_windows(audit_write_windows)?,
         remove_empty_dirs: false,
         devel_abort_dirstate,
         orig_backup_path: None,
@@ -115,6 +161,8 @@ pub fn update_from_null(
     target_rev,
     target_manifest,
     num_cpus,
+    force_workers,
+    audit_write_windows,
     remove_empty_dirs,
     devel_abort_dirstate,
     orig_backup_path,
@@ -130,6 +178,8 @@ pub fn update_from_clean(
     target_rev: BaseRevision,
     target_manifest: &Bound<'_, PyAny>,
     num_cpus: Option<usize>,
+    force_workers: bool,
+    audit_write_windows: Option<Bound<'_, PyDict>>,
     remove_empty_dirs: bool,
     devel_abort_dirstate: bool,
     orig_backup_path: Option<&[u8]>,
@@ -154,6 +204,8 @@ pub fn update_from_clean(
     .into_pyerr(py)?;
     let update_config = UpdateConfig {
         workers: num_cpus,
+        force_workers,
+        audit_write_windows: extract_audit_write_windows(audit_write_windows)?,
         remove_empty_dirs,
         devel_abort_dirstate,
         orig_backup_path: orig_backup_path.map(ToOwned::to_owned),

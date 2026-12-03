@@ -326,6 +326,23 @@ def _forgetremoved(
                 )
 
 
+def _check_canonical_paths(mresult: merge_utils.MergeResult) -> None:
+    """abort if the update is about to touch a path that is not canonical
+
+    The paths we apply to the working copy come from manifests, and a crafted
+    manifest can hold a path with an empty, `.` or `..` component (e.g.
+    `d/./s`). The file system would resolve it to another path than the one we
+    see. So any logic based on the path itself (write ordering, conflict
+    detection, …) would be working on the wrong information.
+
+    We refuse them here, before anything is written.
+    """
+    for f in mresult.files():
+        if not pathutil.is_canonical_repo_path(f):
+            msg = _(b"path contains illegal component: %s") % f
+            raise error.InputError(msg)
+
+
 def _checkcollision(
     repo,
     wmf,
@@ -1539,6 +1556,8 @@ def _update(
                 else:
                     mresult.removefile(f)
 
+        _check_canonical_paths(mresult)
+
         if not util.fscasesensitive(repo.path):
             # check collision between files only in p2 for clean update
             if not branchmerge and (
@@ -1680,6 +1699,9 @@ def _update_rust_fast_path(
         # a simple update from null, then it doesn't matter yet.
         and repo.currenttransaction() is None
         and matcher is None
+        # The Rust code does not look for path conflicts, not even the ones
+        # within the destination manifest itself.
+        and not repo.ui.configbool(b'experimental', b'merge.checkpathconflicts')
         and not wc.mergestate().active()
         and never_had_subrepos
     ):
@@ -1711,6 +1733,7 @@ def _update_rust_fast_path(
             if repo.ui.configbool(b"worker", b"enabled")
             else 1
         )
+        force_workers = repo.ui.configbool(b"devel", b"update.force-worker")
         ignored_conflict = repo.ui.config(b"merge", b"checkignored")
         unknown_conflict = repo.ui.config(b"merge", b"checkunknown")
 
@@ -1725,6 +1748,8 @@ def _update_rust_fast_path(
                     to=p2.rev(),
                     dirstate=dirstate,
                     num_cpus=num_cpus,
+                    force_workers=force_workers,
+                    audit_write_windows=repo.wvfs._audit_write_windows,
                     on_warnings=on_rust_warnings,
                     devel_abort_dirstate=devel_abort_dirstate,
                     ignored_conflict=ignored_conflict,
@@ -1782,6 +1807,7 @@ def _update_rust_fast_path(
                 if repo.ui.configbool(b"worker", b"enabled")
                 else 1
             )
+            force_workers = repo.ui.configbool(b"devel", b"update.force-worker")
             remove_empty_dirs = repo.ui.configbool(
                 b"experimental", b"removeemptydirs"
             )
@@ -1808,6 +1834,8 @@ def _update_rust_fast_path(
                             target_rev=p2.rev(),
                             target_manifest=p2_manifest,
                             num_cpus=num_cpus,
+                            force_workers=force_workers,
+                            audit_write_windows=repo.wvfs._audit_write_windows,
                             remove_empty_dirs=remove_empty_dirs,
                             devel_abort_dirstate=devel_abort_dirstate,
                             orig_backup_path=orig_backup_path,

@@ -75,15 +75,28 @@ Test that hg cat does not do anything wrong the working copy has 'b' as a symlin
 
 unbundle tampered bundle
 
+
+We used to allow such unbundling, but we will no longer do so. We will use a
+tarball for the rest of the test.
+
   $ hg init target
-  $ cd target
-  $ hg unbundle "$TESTDIR/bundles/tampered.hg"
+  $ hg -R target unbundle "$TESTDIR/bundles/tampered.hg"
   adding changesets
   adding manifests
   adding file changes
-  added 5 changesets with 6 changes to 6 files (+4 heads)
-  new changesets b7da9bf6b037:fc1393d727bc (5 drafts)
-  (run 'hg heads' to see heads, 'hg merge' to merge)
+  transaction abort!
+  rollback completed
+  abort: path contains illegal component: ../test
+  [10]
+  $ rm -rf target
+
+(the foretold tarball usage)
+
+(read the tarball from stdin: on Windows, `tar` takes the `C:` prefix of an
+absolute path for a remote host)
+
+  $ tar -xf - < "$TESTDIR"/bundles/tampered.tar
+  $ cd target
 
 attack .hg/test
 
@@ -102,17 +115,28 @@ attack foo/.hg/test
   abort: path 'foo/.hg/test' is inside nested repo 'foo'
   [10]
 
+nothing should be created in the working copy
+
+  $ ls -A
+  .hg
+
 attack back/test where back symlinks to ..
 
   $ hg manifest -r2
   back
   back/test
 
-#if symlink
+#if symlink rust
+  $ hg update -Cr2
+  abort: path 'back/test' traverses symbolic link 'back'
+  [10]
+#endif
+#if symlink no-rust
   $ hg update -Cr2
   abort: path 'back/test' traverses symbolic link 'back'
   [255]
-#else
+#endif
+#if no-symlink
 ('back' will be a file and cause some other system specific error)
   $ hg update -Cr2
   abort: $TESTTMP/repo/target/back/test: $ENOTDIR$
@@ -252,6 +276,56 @@ a symlink.
 #else
   $ hg up 1
   abort: path 'a/?' traverses symbolic link 'a' (glob)
+  [255]
+#endif
+  $ ls ../update-symlink-out
+
+Test symlink traversal on update, with a sub directory below the symlink:
+--------------------------------------------------------------------------
+
+Writing a file in a sub directory of the symlink requires to create that sub
+directory first. It must not be created through the symlink, outside of the
+repository.
+
+The `zephir` file keeps `a/pom` from being the last directory to update, which
+the Rust code handles on its own.
+
+  $ hg up -qC 0
+  $ hg rm a
+  $ mkdir -p a/celeste && touch a/celeste/babar
+  $ hg ci -qAm 'file a/celeste/babar' a/celeste/babar
+  $ hg up -qC 0
+  $ hg rm a
+  $ mkdir -p a/pom && touch a/pom/flore zephir
+  $ hg ci -qAm 'files a/pom/flore and zephir' a/pom/flore zephir
+  $ hg log -T '{rev}: {desc}\n' -r '3:'
+  3: file a/celeste/babar
+  4: files a/pom/flore and zephir
+
+try linear update where symlink already exists:
+
+  $ hg up -qC 0
+#if rust
+  $ hg up 3
+  abort: path 'a/celeste/babar' traverses symbolic link 'a'
+  [10]
+#else
+  $ hg up 3
+  abort: path 'a/celeste/babar' traverses symbolic link 'a'
+  [255]
+#endif
+  $ ls ../update-symlink-out
+
+try update from null:
+
+  $ hg up -qC null
+#if rust
+  $ hg up 4
+  abort: path 'a/pom/flore' traverses symbolic link 'a'
+  [10]
+#else
+  $ hg up 4
+  abort: path 'a/pom/flore' traverses symbolic link 'a'
   [255]
 #endif
   $ ls ../update-symlink-out

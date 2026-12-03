@@ -1,5 +1,7 @@
 //! Tools for moving the repository to a given revision
 
+use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::fs::Metadata;
 use std::fs::Permissions;
 use std::io::Write;
@@ -54,6 +56,7 @@ use crate::revlog::options::default_revlog_options;
 use crate::revlog::path_encode::PathEncoding;
 use crate::sparse;
 use crate::utils::cap_default_rayon_threads;
+use crate::utils::debug::wait_for_file;
 use crate::utils::files::filesystem_now;
 use crate::utils::files::find_dirs_recursive_no_root;
 use crate::utils::files::get_bytes_from_path;
@@ -80,6 +83,90 @@ enum UpdateKind {
     FromNull,
 }
 
+/// Devel-only synchronisation window used by tests to reproduce write races,
+/// mirroring the Python `devel.sync.vfs.audit-write-window.*` options. Each
+/// window is keyed by the written path and names rendezvous files to create or
+/// wait for around the write.
+#[derive(Debug, Default, Clone)]
+pub struct AuditWriteWindow {
+    /// file to create right after the path is audited
+    pub post_audit_touch: Option<Vec<u8>>,
+    /// file to wait for right after the path is audited, once
+    /// `post_audit_touch` is created and before anything is done on disk
+    pub post_audit_wait: Option<Vec<u8>>,
+    /// when true, a `post_audit_wait` that times out is reported instead of
+    /// aborting the command
+    pub post_audit_wait_non_fatal: bool,
+    /// file to create once the data has been written
+    pub post_write_touch: Option<Vec<u8>>,
+}
+
+/// The phases around a working-copy write at which a synchronisation window can
+/// act.
+enum SyncWritePhase {
+    PostAudit,
+    PostWrite,
+}
+
+fn sync_touch(path: &[u8]) {
+    // best effort: this is a test-only rendezvous file
+    let _ = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(get_path_from_bytes(path));
+}
+
+fn sync_wait(path: &[u8], non_fatal: bool) -> Result<(), HgError> {
+    let on_disk = get_path_from_bytes(path);
+    let timeout_seconds = if non_fatal { 1 } else { 10 };
+    if wait_for_file(on_disk, timeout_seconds).is_ok() {
+        return Ok(());
+    }
+    if non_fatal {
+        // An expected timeout (e.g. a rendezvous that a fix made
+        // unreachable): report it and let the caller carry on.
+        let mut msg = b"devel.sync: timed out waiting for ".to_vec();
+        msg.extend_from_slice(path);
+        msg.extend_from_slice(b" (non-fatal, continuing)\n");
+        let _ = std::io::stderr().write_all(&msg);
+        let _ = std::io::stderr().flush();
+        return Ok(());
+    }
+    Err(UpdateErrorKind::SyncTimeout(on_disk.to_owned()).into())
+}
+
+/// Run the devel synchronisation hook for `path` at `phase`. No-op unless a
+/// window is configured for that path.
+fn run_sync_write_window(
+    windows: &HashMap<Vec<u8>, AuditWriteWindow>,
+    path: &HgPath,
+    phase: SyncWritePhase,
+) -> Result<(), HgError> {
+    if windows.is_empty() {
+        return Ok(());
+    }
+    let window = match windows.get(path.as_bytes()) {
+        Some(window) => window,
+        None => return Ok(()),
+    };
+    match phase {
+        SyncWritePhase::PostAudit => {
+            if let Some(target) = &window.post_audit_touch {
+                sync_touch(target);
+            }
+            if let Some(target) = &window.post_audit_wait {
+                sync_wait(target, window.post_audit_wait_non_fatal)?;
+            }
+        }
+        SyncWritePhase::PostWrite => {
+            if let Some(target) = &window.post_write_touch {
+                sync_touch(target);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A clutch to be used to pass down relevant config items from Python that
 /// may have been set through the CLI and thus be inaccessible from Rust.
 ///
@@ -88,6 +175,12 @@ enum UpdateKind {
 pub struct UpdateConfig {
     /// `worker.numcpus` if `worker.enabled`
     pub workers: Option<usize>,
+    /// `devel.update.force-worker`: use the parallel worker even for a small
+    /// number of files, bypassing the usual cost heuristic (test only).
+    pub force_workers: bool,
+    /// `devel.sync.vfs.audit-write-window.*`: test-only rendezvous points
+    /// keyed by written path (empty unless configured).
+    pub audit_write_windows: HashMap<Vec<u8>, AuditWriteWindow>,
     /// `experimental.removeemptydirs`
     pub remove_empty_dirs: bool,
     /// `devel.update.abort-on-dirstate-change`
@@ -118,6 +211,9 @@ pub fn update_from_null(
     let narrow_matcher = narrow::matcher(repo, warnings)?;
 
     let files_for_rev = list_rev_tracked_files(repo, to, narrow_matcher)?;
+    for entry in files_for_rev.iter() {
+        check_canonical_path(entry?.path)?;
+    }
     repo.manually_set_parents(DirstateParents {
         p1: repo.node(to).expect("update target should exist"),
         p2: NULL_NODE,
@@ -314,6 +410,23 @@ pub struct WorkingCopyFileUpdate<'a> {
     flags_differ: bool,
 }
 
+/// Return an error if `path` is not a canonical repository path.
+///
+/// The paths we apply to the working copy come from manifests, and a crafted
+/// manifest can hold a path with an empty, `.` or `..` component (e.g.
+/// `d/./s`). The file system would resolve it to another path than the one we
+/// see. So any logic based on the path itself (write ordering, conflict
+/// detection, …) would be working on the wrong information.
+///
+/// This must be called before anything is written.
+fn check_canonical_path(path: &HgPath) -> Result<(), HgError> {
+    if path.is_canonical() {
+        return Ok(());
+    }
+    let error = HgPathErrorKind::ContainsIllegalComponent(path.to_owned());
+    Err(HgError::Path(error.into()))
+}
+
 /// Represents the actions to take on the working copy for an update
 #[derive(Debug)]
 pub struct MergeActions<'a> {
@@ -342,6 +455,19 @@ impl<'paths> MergeActions<'paths> {
             + self.get.len()
             + self.create.len()
             + self.remove.len()
+    }
+
+    /// Return an error if an action targets a path that is not canonical,
+    /// see [`check_canonical_path`].
+    fn check_canonical_paths(&self) -> Result<(), HgError> {
+        let flags = self.flags.iter().map(|(path, _)| *path);
+        let get = self.get.iter().map(|update| update.entry.path);
+        let create = self.create.iter().map(|entry| entry.path);
+        let remove = self.remove.iter().copied();
+        for path in flags.chain(get).chain(create).chain(remove) {
+            check_canonical_path(path)?;
+        }
+        Ok(())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -555,6 +681,7 @@ fn apply_actions<'a: 'b, 'b>(
         chunk_tracked_files(actions.remove, false).1,
         work_closure,
         update_config.workers,
+        update_config.force_workers,
     )?;
     removing_span.exit();
 
@@ -615,6 +742,8 @@ pub enum UpdateErrorKind {
     UnknownDirectoryNotEmpty(PathBuf),
     /// We were asked to fail while updating the dirstate, for tests
     SimulatedDirstateError,
+    /// A devel synchronisation file did not appear in time, for tests
+    SyncTimeout(PathBuf),
 }
 
 /// An error that happened while updating the working copy
@@ -679,6 +808,7 @@ pub fn compute_actions<
 ) -> Result<MergeActions<'manifests>, HgError> {
     let mut actions =
         manifest_actions(wc_manifest, target_manifest, narrow_matcher)?;
+    actions.check_canonical_paths()?;
     if !actions.create.is_empty() {
         let mut old_gets = std::mem::take(&mut actions.get);
         let file_conflicts = check_unknown_files(
@@ -1095,8 +1225,9 @@ pub fn maybe_parallel<T: Send>(
     work_arg: Vec<T>,
     work_closure: impl Fn(T) -> Result<(), HgError> + Sync + Send,
     mut workers: Option<usize>,
+    force: bool,
 ) -> Result<(), HgError> {
-    if work_arg.len() < 10 {
+    if !force && work_arg.len() < 10 {
         workers = Some(1);
     }
     if let Some(workers) = workers {
@@ -1122,12 +1253,40 @@ pub fn maybe_parallel<T: Send>(
     } else {
         // Work in parallel by default in the global threadpool
         let _ = cap_default_rayon_threads();
-        work_arg.into_par_iter().with_min_len(10).try_for_each(work_closure)
+        let min_len = if force { 1 } else { 10 };
+        work_arg
+            .into_par_iter()
+            .with_min_len(min_len)
+            .try_for_each(work_closure)
     }
 }
 
 /// Contains the information for all files or all symlinks, chunked by directory
 type ChunkedFileInfo<'a> = Vec<DirectoryChunk<'a, WorkingCopyFileUpdate<'a>>>;
+
+/// Split the symlinks by directory depth, in descending order.
+///
+/// Each batch holds the symlinks living at the same depth in the working
+/// copy, paired with that depth, and the deepest batch comes first.
+///
+/// This is used by [`create_working_copy`] to prevent symlink creation to race
+/// each other
+fn batch_symlinks_by_depth<'a>(
+    symlinks: ChunkedFileInfo<'a>,
+) -> Vec<(usize, ChunkedFileInfo<'a>)> {
+    let mut batches: BTreeMap<usize, ChunkedFileInfo<'a>> = BTreeMap::new();
+    for (directory, chunk) in symlinks {
+        // All the symlinks of a chunk are direct children of `directory`, so
+        // they all have the same depth.
+        let depth = if directory.is_empty() {
+            0
+        } else {
+            directory.components().count()
+        };
+        batches.entry(depth).or_default().push((directory, chunk));
+    }
+    batches.into_iter().rev().collect()
+}
 
 /// Take both chunked file information and update the working copy, possibly
 /// in parallel.
@@ -1161,13 +1320,24 @@ fn create_working_copy<'a: 'b, 'b>(
         Ok(())
     };
 
-    // First, create all the symlinks sequentially.
+    // First, create all the symlinks, in batch of descending depth
+    //
     // We need to make sure that no two threads will race:
     //     - A: successfully audit file a/b
-    //     - B: correctly delete empty `a` folder
+    //     - B: correctly delete empty `a` folder (note: we should stop blindly
+    //       doing this)
     //     - B: correctly create `a` symlink
     //     - A: incorrectly create `a/b`, traversing the symlink `a`
-    // This can only happen because Mercurial can store an invalid commit:
+    //
+    // This race can happen between symlink themselves too. So we create all
+    // symlinks at the same directory depth (i.e a `foo/bar/baz` symlink is
+    // in a batch prior to a `foo/bar` symlink). Writing by depth makes sure
+    // the race above cannot happen within a batch.
+    //
+    // This kind of "write through symlink" situation would only happen when
+    // Mercurial checkout an "invalid" commit that was manually crafted
+    // with malicious intent or the result of a buggy code path. See
+    // HG-SA-2026-003 for details
     //
     // $ mkdir update-symlink-out
     // $ hg init update-symlink
@@ -1183,17 +1353,45 @@ fn create_working_copy<'a: 'b, 'b>(
     //
     // This needs to be fixed in `commit`, but regardless will always exist in
     // the wild, so catch it here.
+    //
+    // The same race exists when `a/b` is itself a symlink. So we create the
+    // symlinks one depth at a time, deepest first: no thread can create the
+    // symlink `a` while another one is between the audit and the creation of
+    // something "below" it.
 
     let symlinks_span =
         tracing::span!(tracing::Level::TRACE, "adding symlinks").entered();
-    maybe_parallel("update", symlinks, work_closure, update_config.workers)?;
+    let mut previous_depth = None;
+    for (depth, same_depth_symlinks) in batch_symlinks_by_depth(symlinks) {
+        // This assert double check that we create symlink in descending depth,
+        // to prevent the kind of race fixed for HG-SA-2026-003
+        if let Some(previous_depth) = previous_depth {
+            assert!(
+                depth < previous_depth,
+                "symlinks must be created deepest first"
+            );
+        }
+        previous_depth = Some(depth);
+        maybe_parallel(
+            "update",
+            same_depth_symlinks,
+            work_closure,
+            update_config.workers,
+            update_config.force_workers,
+        )?;
+    }
     symlinks_span.exit();
 
     let files_span =
         tracing::span!(tracing::Level::TRACE, "adding files").entered();
     // Then take care of the normal files
-    let res =
-        maybe_parallel("update", chunks, work_closure, update_config.workers);
+    let res = maybe_parallel(
+        "update",
+        chunks,
+        work_closure,
+        update_config.workers,
+        update_config.force_workers,
+    );
     files_span.exit();
     res
 }
@@ -1273,6 +1471,13 @@ fn working_copy_worker<'a: 'b, 'b>(
     auditor: &PathAuditor,
     update_config: &UpdateConfig,
 ) -> Result<(), HgError> {
+    let Some(first_update) = chunk.first() else {
+        return Ok(());
+    };
+    // Audit before creating the directory: if one of its components is a
+    // symlink, `create_dir_all` would follow it and create directories
+    // outside of the working copy (HG-SA-2026-003).
+    auditor.audit_path(first_update.entry.path)?;
     let dir_path =
         hg_path_to_path_buf(dir_path).expect("invalid path in manifest");
     let dir_path = working_copy_vfs.join(dir_path);
@@ -1315,6 +1520,11 @@ fn working_copy_worker<'a: 'b, 'b>(
             }
         }
         auditor.audit_path(file)?;
+        run_sync_write_window(
+            &update_config.audit_write_windows,
+            file,
+            SyncWritePhase::PostAudit,
+        )?;
         let relative_path = hg_path_to_path_buf(file)?;
         let path = working_copy_vfs.join(&relative_path);
         // This handles the edge case of a previous unknown directory
@@ -1391,6 +1601,11 @@ fn working_copy_worker<'a: 'b, 'b>(
             f.write_all(file_data).when_writing_file(&path)?;
         }
 
+        run_sync_write_window(
+            &update_config.audit_write_windows,
+            file,
+            SyncWritePhase::PostWrite,
+        )?;
         if !flags.is_link() && (flags_differ || flags.is_exec()) {
             // Respect umask since this is an after-creation update
             let mode =

@@ -885,6 +885,8 @@ def filelog(repo: RepoT, subset, x):
         files = (f for f in repo[None] if m(f))
 
     for f in files:
+        if not f:
+            continue
         fl = repo.file(f)
         known = {}
         scanpos = 0

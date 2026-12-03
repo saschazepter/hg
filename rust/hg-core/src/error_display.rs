@@ -743,6 +743,13 @@ fn write_hg_error(
                         "simulated error while recording dirstate updates"
                     )
                 }
+                UpdateErrorKind::SyncTimeout(path) => {
+                    write_bytes!(
+                        f,
+                        b"timed out waiting for file: {}",
+                        get_bytes_from_path(path)
+                    )
+                }
             }
         }
         HgError::Sparse(sparse_error) => match sparse_error {

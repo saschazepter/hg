@@ -645,8 +645,10 @@ Test making empty commits
   
 verify pathauditor blocks evil filepaths
   $ cat > evil-commit.py <<EOF
-  > from mercurial import context, hg, ui as uimod
+  > from mercurial import context, hg, pathutil, ui as uimod
   > from mercurial.repo import factory
+  > def yescard(*args, **kwargs): pass
+  > pathutil.pathauditor.__call__ = yescard
   > notrc = u".h\u200cg".encode('utf-8') + b'/hgrc'
   > u = uimod.ui.load()
   > r = factory.repository(u, b'.')
@@ -671,8 +673,10 @@ verify pathauditor blocks evil filepaths
   $ hg rollback -f
   repository tip rolled back to revision 2 (undo commit)
   $ cat > evil-commit.py <<EOF
-  > from mercurial import context, ui as uimod
+  > from mercurial import context, hg, pathutil, ui as uimod
   > from mercurial.repo import factory
+  > def yescard(*args, **kwargs): pass
+  > pathutil.pathauditor.__call__ = yescard
   > notrc = b"HG~1/hgrc"
   > u = uimod.ui.load()
   > r = factory.repository(u, b'.')
@@ -691,8 +695,10 @@ verify pathauditor blocks evil filepaths
   $ hg rollback -f
   repository tip rolled back to revision 2 (undo commit)
   $ cat > evil-commit.py <<EOF
-  > from mercurial import context, ui as uimod
+  > from mercurial import context, hg, pathutil, ui as uimod
   > from mercurial.repo import factory
+  > def yescard(*args, **kwargs): pass
+  > pathutil.pathauditor.__call__ = yescard
   > notrc = b"HG8B6C~2/hgrc"
   > u = uimod.ui.load()
   > r = factory.repository(u, b'.')

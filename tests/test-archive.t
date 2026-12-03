@@ -132,7 +132,8 @@ check http return codes
   server: testing stub value
   transfer-encoding: chunked
   
-  body: size=505, sha1=eb823c293bedff0df4070b854e2c5cbb06d6ec62
+  body: size=553, sha1=d5ac805b760ba754e26f29447da49798d10aba59 (no-zlib-ng !)
+  body: size=549, sha1=92bda57eefb6389b6b742a529b9d1d945dabeb96 (zlib-ng !)
   % tar.bz2 and zip disallowed should both give 403
   403 Archive type not allowed
   content-type: text/html; charset=ascii
@@ -163,8 +164,8 @@ check http return codes
   server: testing stub value
   transfer-encoding: chunked
   
-  body: size=503, sha1=2d8ce8bb3816603b9683a1804a5a02c11224cb01 (no-py315 !)
-  body: size=503, sha1=37fff6d86b8569f8be21fcdf937a8ec8463251ca (py315 !)
+  body: size=545, sha1=2e96ec202aec6122f60d048e05d21cc17500746c (no-py315 !)
+  body: size=545, sha1=65dd95f4dfe3df1587e7feb2ff9de92cd3283518 (py315 !)
   % zip and tar.gz disallowed should both give 403
   403 Archive type not allowed
   content-type: text/html; charset=ascii
@@ -195,7 +196,8 @@ check http return codes
   server: testing stub value
   transfer-encoding: chunked
   
-  body: size=(1377|1461|1489), sha1=(677b14d3d048778d5eb5552c14a67e6192068650|be6d3983aa13dfe930361b2569291cdedd02b537|1897e496871aa89ad685a92b936f5fa0d008b9e8|f78fa171b6e3edcc42a60acfb831daa1645a1148) (re)
+  body: size=2005, sha1=9d3ba755e98726859058ef606997e4e7d35886cc (no-zlib-ng !)
+  body: size=2005, sha1=dc4f54b648d77de3407a9868c7a2632f81a3b5dc (zlib-ng !)
   % tar.gz and tar.bz2 disallowed should both give 403
   403 Archive type not allowed
   content-type: text/html; charset=ascii
@@ -230,7 +232,8 @@ check http return codes (with deprecated option)
   transfer-encoding: chunked
   
   body: size=506, sha1=70926a04cb8887d0bcccf5380488100a10222def (py38 no-py39 !)
-  body: size=505, sha1=eb823c293bedff0df4070b854e2c5cbb06d6ec62 (py39 !)
+  body: size=553, sha1=d5ac805b760ba754e26f29447da49798d10aba59 (no-zlib-ng !)
+  body: size=549, sha1=92bda57eefb6389b6b742a529b9d1d945dabeb96 (zlib-ng !)
   % tar.bz2 and zip disallowed should both give 403
   403 Archive type not allowed
   content-type: text/html; charset=ascii
@@ -261,8 +264,8 @@ check http return codes (with deprecated option)
   server: testing stub value
   transfer-encoding: chunked
   
-  body: size=503, sha1=2d8ce8bb3816603b9683a1804a5a02c11224cb01 (no-py315 !)
-  body: size=503, sha1=37fff6d86b8569f8be21fcdf937a8ec8463251ca (py315 !)
+  body: size=545, sha1=2e96ec202aec6122f60d048e05d21cc17500746c (no-py315 !)
+  body: size=545, sha1=65dd95f4dfe3df1587e7feb2ff9de92cd3283518 (py315 !)
   % zip and tar.gz disallowed should both give 403
   403 Archive type not allowed
   content-type: text/html; charset=ascii
@@ -293,7 +296,8 @@ check http return codes (with deprecated option)
   server: testing stub value
   transfer-encoding: chunked
   
-  body: size=(1377|1461|1489), sha1=(677b14d3d048778d5eb5552c14a67e6192068650|be6d3983aa13dfe930361b2569291cdedd02b537|1897e496871aa89ad685a92b936f5fa0d008b9e8|f78fa171b6e3edcc42a60acfb831daa1645a1148) (re)
+  body: size=2005, sha1=9d3ba755e98726859058ef606997e4e7d35886cc (no-zlib-ng !)
+  body: size=2005, sha1=dc4f54b648d77de3407a9868c7a2632f81a3b5dc (zlib-ng !)
   % tar.gz and tar.bz2 disallowed should both give 403
   403 Archive type not allowed
   content-type: text/html; charset=ascii
@@ -362,38 +366,50 @@ invalid arch type should give 404
   >     sys.stderr.write(str(e) + '\n')
   > EOF
   $ "$PYTHON" getarchive.py "$TIP" gz | gunzip | tar tf - 2>/dev/null
+  test-archive-1701ef1f1510/
   test-archive-1701ef1f1510/.hg_archival.txt
   test-archive-1701ef1f1510/.hgsub
   test-archive-1701ef1f1510/.hgsubstate
   test-archive-1701ef1f1510/bar
+  test-archive-1701ef1f1510/baz/
   test-archive-1701ef1f1510/baz/bletch
   test-archive-1701ef1f1510/foo
+  test-archive-1701ef1f1510/subrepo/
   test-archive-1701ef1f1510/subrepo/sub
   $ "$PYTHON" getarchive.py "$TIP" bz2 | bunzip2 | tar tf - 2>/dev/null
+  test-archive-1701ef1f1510/
   test-archive-1701ef1f1510/.hg_archival.txt
   test-archive-1701ef1f1510/.hgsub
   test-archive-1701ef1f1510/.hgsubstate
   test-archive-1701ef1f1510/bar
+  test-archive-1701ef1f1510/baz/
   test-archive-1701ef1f1510/baz/bletch
   test-archive-1701ef1f1510/foo
+  test-archive-1701ef1f1510/subrepo/
   test-archive-1701ef1f1510/subrepo/sub
   $ "$PYTHON" getarchive.py "$TIP" zip > archive.zip
   $ unzip -t archive.zip
   Archive:  archive.zip
+      testing: test-archive-1701ef1f1510/   OK
       testing: test-archive-1701ef1f1510/.hg_archival.txt*OK (glob)
       testing: test-archive-1701ef1f1510/.hgsub*OK (glob)
       testing: test-archive-1701ef1f1510/.hgsubstate*OK (glob)
       testing: test-archive-1701ef1f1510/bar*OK (glob)
+      testing: test-archive-1701ef1f1510/baz/   OK
       testing: test-archive-1701ef1f1510/baz/bletch*OK (glob)
       testing: test-archive-1701ef1f1510/foo*OK (glob)
+      testing: test-archive-1701ef1f1510/subrepo/   OK
       testing: test-archive-1701ef1f1510/subrepo/sub*OK (glob)
   No errors detected in compressed data of archive.zip.
 
 test that we can download single directories and files
 
   $ "$PYTHON" getarchive.py "$TIP" gz baz | gunzip | tar tf - 2>/dev/null
+  test-archive-1701ef1f1510/
+  test-archive-1701ef1f1510/baz/
   test-archive-1701ef1f1510/baz/bletch
   $ "$PYTHON" getarchive.py "$TIP" gz foo | gunzip | tar tf - 2>/dev/null
+  test-archive-1701ef1f1510/
   test-archive-1701ef1f1510/foo
 
 test that we detect file patterns that match no files
@@ -410,10 +426,12 @@ test that we reject unsafe patterns
 
   $ hg archive -t tar test.tar
   $ tar tf test.tar
+  test/
   test/.hg_archival.txt
   test/.hgsub
   test/.hgsubstate
   test/bar
+  test/baz/
   test/baz/bletch
   test/foo
 
@@ -424,6 +442,7 @@ test that we reject unsafe patterns
   archiving: bar 3/4 files (75.00%)
   archiving: foo 4/4 files (100.00%)
   $ bunzip2 -dc test.tar.bz2 | tar tf - 2>/dev/null
+  test/
   test/.hg_archival.txt
   test/.hgsub
   test/.hgsubstate
@@ -432,19 +451,23 @@ test that we reject unsafe patterns
 
   $ hg archive -t tgz -p %b-%h test-%h.tar.gz
   $ gzip -dc test-$QTIP.tar.gz | tar tf - 2>/dev/null
+  test-1701ef1f1510/
   test-1701ef1f1510/.hg_archival.txt
   test-1701ef1f1510/.hgsub
   test-1701ef1f1510/.hgsubstate
   test-1701ef1f1510/bar
+  test-1701ef1f1510/baz/
   test-1701ef1f1510/baz/bletch
   test-1701ef1f1510/foo
 
   $ hg archive autodetected_test.tar
   $ tar tf autodetected_test.tar
+  autodetected_test/
   autodetected_test/.hg_archival.txt
   autodetected_test/.hgsub
   autodetected_test/.hgsubstate
   autodetected_test/bar
+  autodetected_test/baz/
   autodetected_test/baz/bletch
   autodetected_test/foo
 
@@ -452,10 +475,12 @@ The '-t' should override autodetection
 
   $ hg archive -t tar autodetect_override_test.zip
   $ tar tf autodetect_override_test.zip
+  autodetect_override_test.zip/
   autodetect_override_test.zip/.hg_archival.txt
   autodetect_override_test.zip/.hgsub
   autodetect_override_test.zip/.hgsubstate
   autodetect_override_test.zip/bar
+  autodetect_override_test.zip/baz/
   autodetect_override_test.zip/baz/bletch
   autodetect_override_test.zip/foo
 
@@ -494,16 +519,20 @@ rename them afterwards.
   $ hg archive --config ui.archivemeta=false -t zip -r 2 test.zip
   $ unzip -t test.zip
   Archive:  test.zip
+      testing: test/                    OK
       testing: test/bar*OK (glob)
+      testing: test/baz/                OK
       testing: test/baz/bletch*OK (glob)
       testing: test/foo*OK (glob)
   No errors detected in compressed data of test.zip.
 
   $ hg archive -t tar - | tar tf - 2>/dev/null
+  test-1701ef1f1510/
   test-1701ef1f1510/.hg_archival.txt
   test-1701ef1f1510/.hgsub
   test-1701ef1f1510/.hgsubstate
   test-1701ef1f1510/bar
+  test-1701ef1f1510/baz/
   test-1701ef1f1510/baz/bletch
   test-1701ef1f1510/foo
 
@@ -582,6 +611,7 @@ old file -- date clamped to 1980
   $ unzip -l ../old.zip | grep -v -- ----- | grep -E -v files$
   Archive:  ../old.zip
   \s*Length.* (re)
+          0  [0-9:\- ]*   old/ (re)
   *172*80*00:00*old/.hg_archival.txt (glob)
   *0*80*00:00*old/old (glob)
 
@@ -630,6 +660,7 @@ configured as GMT.
 
   $ hg -R repo archive --prefix tar-extracted archive.tar
   $ (TZ=UTC-3; export TZ; tar xf archive.tar)
+  tar: tar-extracted: implausibly old time stamp * (glob) (?)
   $ "$PYTHON" show_mtime.py tar-extracted/a
   456789012
 

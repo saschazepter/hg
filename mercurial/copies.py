@@ -1103,7 +1103,7 @@ def _dir_renames(repo, ctx, copy, fullcopy, addedfilesfn):
     if not dirmove:
         return {}, {}
 
-    dirmove = {k + b"/": v + b"/" for k, v in dirmove.items()}
+    dirmove = {k + b"/": (v + b"/" if v else b"") for k, v in dirmove.items()}
 
     for d in dirmove:
         repo.ui.debug(

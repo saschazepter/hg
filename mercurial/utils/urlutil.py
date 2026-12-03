@@ -453,6 +453,22 @@ def checksafessh(path: bytes) -> None:
         )
 
 
+def check_safe_for_config(path: bytes) -> None:
+    """check that a path / url can be written as a config value (SEC)
+
+    Code creating a repository records where it comes from in the `[paths]`
+    section of its configuration, writing the path as is. A line break in it
+    would end the value there, and the rest of the path would be read as
+    configuration of its own.
+
+    Raises an error.Abort when the path contains a line break.
+    """
+    if b'\n' in path or b'\r' in path:
+        msg = _(b'path contains a line break: %r')
+        msg %= pycompat.bytestr(path)
+        raise error.Abort(msg)
+
+
 def hidepassword(u: bytes) -> bytes:
     '''hide user credential in a url string'''
     u = url(u)

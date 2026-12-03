@@ -1099,6 +1099,18 @@ class basicstore:
     def invalidatecaches(self, clearfilecache: bool):
         pass
 
+    def mark_tracked(self, filename: HgPathT, tr: TransactionT):
+        """record a filepath as tracked
+
+        Audit that this filename is not forbidden.
+
+        This is the official way to add a filename to the store fileindex when
+        it exists.
+        """
+        self.rawvfs.audit(filename)
+        if self.fileindex is not None:
+            self.fileindex.add(filename, tr)
+
     def markremoved(self, fn):
         pass
 
@@ -1115,6 +1127,7 @@ class basicstore:
 
     def filelog_radix_for_reading(self, filename: bytes):
         """Return the radix for reading an existing filelog."""
+        self.vfs.audit(filename)
         return b'/'.join((b'data', filename))
 
     def filelog_radix_for_writing(self, filename: bytes, tr: TransactionT):
@@ -1130,6 +1143,7 @@ class basicstore:
                 b'transaction: %s' % filename
             )
             raise error.ProgrammingError(msg)
+        self.vfs.audit(filename)
         return b'/'.join((b'data', filename))
 
 

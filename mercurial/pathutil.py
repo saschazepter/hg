@@ -5,6 +5,7 @@ import contextlib
 import errno
 import os
 import posixpath
+import re
 import stat
 
 from typing import Any, Callable, Iterator, Protocol
@@ -49,6 +50,35 @@ class pathauditor(PathAuditT):
     - under top-level .hg
     - starts at the root of a windows drive
     - contains ".."
+    - contains "." or an empty component (e.g. a/./b or a//b)
+
+    The file system folds "." and empty components away, so a path containing
+    them is an alias of a shorter one. Rejecting them ensures that comparing
+    audited paths (prefix, depth, …) matches what happens on disk.
+
+    (the message uses the platform separator, `pconvert` keeps it stable)
+
+    >>> auditor = pathauditor(b'/celesteville', realfs=False)
+    >>> def audit(path):
+    ...     try:
+    ...         auditor(path)
+    ...     except error.InputError as inst:
+    ...         return pycompat.sysstr(util.pconvert(inst.message))
+    ...     return 'ok'
+    >>> audit(b'celeste/pom')
+    'ok'
+    >>> audit(b'celeste/../pom')
+    'path contains illegal component: celeste/../pom'
+    >>> audit(b'celeste/./pom')
+    'path contains illegal component: celeste/./pom'
+    >>> audit(b'celeste//pom')
+    'path contains illegal component: celeste//pom'
+    >>> audit(b'./pom')
+    'path contains illegal component: ./pom'
+    >>> audit(b'/pom')
+    'path contains illegal component: /pom'
+    >>> audit(b'.')
+    'path contains illegal component: .'
 
     More check are also done about the file system states:
     - traverses a symlink (e.g. a/symlink_here/b)
@@ -93,6 +123,10 @@ class pathauditor(PathAuditT):
             os.path.splitdrive(path)[0]
             or _lowerclean(parts[0]) in (b'.hg', b'.hg.', b'')
             or pycompat.ospardir in parts
+            # these would be folded away by the file system, see the class
+            # documentation.
+            or pycompat.oscurdir in parts
+            or b'' in parts
         ):
             raise error.InputError(
                 _(b"path contains illegal component: %s") % path
@@ -199,6 +233,50 @@ class pathauditor(PathAuditT):
         intended for debug and performance benchmark purposes"""
         self.audited.clear()
         self.auditeddir.clear()
+
+
+# match an empty, `.` or `..` component in a `/` separated path, or a line
+# feed or NUL byte anywhere in it
+_non_canonical_component_re = re.compile(br'(?:^|/)\.{0,2}(?:/|$)|[\n\x00]')
+
+
+def is_canonical_repo_path(path: bytes) -> bool:
+    """True if `path` is the canonical name of a file in a repository
+
+    A repository path (as found in a manifest) is relative and uses `/` as
+    separator. Its canonical form has no empty, `.` or `..` component. The file
+    system folds the first two away and uses the last one to leave the
+    directory, so a path containing them does not designate what it looks like.
+
+    It cannot contain a line feed or a NUL byte either: the changelog and
+    manifest formats use them as separators.
+
+    >>> is_canonical_repo_path(b'celeste/pom')
+    True
+    >>> is_canonical_repo_path(b'.celeste/pom..')
+    True
+    >>> is_canonical_repo_path(b'celeste/./pom')
+    False
+    >>> is_canonical_repo_path(b'celeste//pom')
+    False
+    >>> is_canonical_repo_path(b'celeste/../pom')
+    False
+    >>> is_canonical_repo_path(b'./pom')
+    False
+    >>> is_canonical_repo_path(b'/pom')
+    False
+    >>> is_canonical_repo_path(b'celeste/')
+    False
+    >>> is_canonical_repo_path(b'celeste/..')
+    False
+    >>> is_canonical_repo_path(b'')
+    False
+    >>> is_canonical_repo_path(b'celeste\\npom')
+    False
+    >>> is_canonical_repo_path(b'celeste\\x00pom')
+    False
+    """
+    return _non_canonical_component_re.search(path) is None
 
 
 def canonpath(

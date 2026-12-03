@@ -302,7 +302,7 @@ Temporarily upgrade to file index to test file index commands
   $ hg perfprogress --total 1000
   $ hg perfrawfiles 2
   $ hg perfrevlogindex -c
-  $ hg perfrevlogrevisions .hg/store/data/a.i
+  $ hg perfrevlogrevisions a
 
 #if no-rust
 Cannot test in Rust because this these are highly invasive and expect a certain

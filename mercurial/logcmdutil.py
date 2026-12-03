@@ -890,6 +890,8 @@ def _makematcher(repo, revs, wopts):
                     )
         elif wopts.follow:
             for f in match.files():
+                if not f:
+                    continue
                 if f not in wctx:
                     # If the file exists, it may be a directory, so let it
                     # take the slow path.
@@ -913,6 +915,8 @@ def _makematcher(repo, revs, wopts):
                     )
         else:
             for f in match.files():
+                if not f:
+                    continue
                 filelog = repo.file(f)
                 if not filelog:
                     # A zero count may be a directory or deleted file, so

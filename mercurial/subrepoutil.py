@@ -150,8 +150,15 @@ def state(ctx: ChangeContextT, ui: UiT) -> Substate:
                 else:
                     src = remapped
 
-        src = remap(src)
-        state[util.pconvert(path)] = (src.strip(), rev.get(path, b''), kind)
+        src = remap(src).strip()
+        # the source ends up in the subrepository's .hg/hgrc as a
+        # [paths] value: a line break would let the (untrusted) .hgsub
+        # inject arbitrary configuration, and is never valid in a path
+        if b'\n' in src or b'\r' in src:
+            msg = _(b"subrepository path contains a line break: %s")
+            msg %= path
+            raise error.Abort(msg)
+        state[util.pconvert(path)] = (src, rev.get(path, b''), kind)
 
     return state
 

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import collections
 import typing
 from typing import Optional
 
@@ -119,6 +120,12 @@ def apply_updates(
     # per-item cost at 0 in that case.
     cost = 0 if wctx.isinmemory() else 0.001
 
+    # Tests need a worker to run even for a handful of files to exercise the
+    # parallel code path. In-memory updates cannot use workers.
+    force_worker = not wctx.isinmemory() and repo.ui.configbool(
+        b'devel', b'update.force-worker'
+    )
+
     # remove in parallel (must come before resolving path conflicts and getting)
     prog = worker.worker(
         repo.ui,
@@ -126,6 +133,7 @@ def apply_updates(
         batchremove,
         (repo, wctx),
         list(mresult.getactions([merge_utils.ACTION_REMOVE], sort=True)),
+        force=force_worker,
     )
     for i, item in prog:
         progress.increment(step=i, item=item)
@@ -148,22 +156,51 @@ def apply_updates(
     threadsafe = repo.ui.configbool(
         b'experimental', b'worker.wdir-get-thread-safe'
     )
-    prog = worker.worker(
-        repo.ui,
-        cost,
-        batchget,
-        (repo, mctx, wctx, wantfiledata),
-        list(mresult.getactions([merge_utils.ACTION_GET], sort=True)),
-        threadsafe=threadsafe,
-        hasretval=True,
-    )
     getfiledata = {}
-    for final, res in prog:
-        if final:
-            getfiledata = res
+    action_batches = []
+    file_actions = []
+    symlink_actions = []
+
+    # We need to materialize symlinks before any regular file to
+    # prevent a potential race condition between auditing the path we write to
+    # and the symlink update. So we split the two kinds apart.
+    for a in mresult.getactions([merge_utils.ACTION_GET], sort=True):
+        if b'l' in a[1][0]:
+            symlink_actions.append(a)
         else:
-            i, item = res
-            progress.increment(step=i, item=item)
+            file_actions.append(a)
+
+    # handle the symlink first (if any)
+    if symlink_actions:
+        # we create symlink in multiple batch, deepest first. to prevent
+        # symlink to racing themselves.
+        depth_bucket = collections.defaultdict(list)
+        for a in symlink_actions:
+            depth_bucket[a[0].count(b"/")].append(a)
+        for _depth, actions in sorted(depth_bucket.items(), reverse=True):
+            action_batches.append(actions)
+
+    # then the regular file (if any)
+    if file_actions:
+        action_batches.append(file_actions)
+
+    for actions in action_batches:
+        prog = worker.worker(
+            repo.ui,
+            cost,
+            batchget,
+            (repo, mctx, wctx, wantfiledata),
+            actions,
+            threadsafe=threadsafe,
+            hasretval=True,
+            force=force_worker,
+        )
+        for final, res in prog:
+            if final:
+                getfiledata.update(res)
+            else:
+                i, item = res
+                progress.increment(step=i, item=item)
 
     if b'.hgsubstate' in mresult._actionmapping[merge_utils.ACTION_GET]:
         subrepoutil.submerge(repo, wctx, mctx, wctx, overwrite, labels)

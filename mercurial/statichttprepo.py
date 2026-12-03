@@ -146,6 +146,11 @@ def build_opener(ui, authinfo):
         def __init__(self, base):
             self.base = base
             self.options = {}
+            self.audit = pathutil.pathauditor(
+                self.base,
+                cached=True,
+                realfs=False,
+            )
 
         def __call__(self, path, mode=b'r', *args, **kw):
             if mode not in (b'r', b'rb'):

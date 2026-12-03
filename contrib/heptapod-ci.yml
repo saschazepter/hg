@@ -130,8 +130,9 @@ variables:
 
     WHEEL_MACOS_TAG: "macos-vm"
     WHEEL_WINDOWS_TAG: "windows-docker"
-    # The x86 Linux wheels (x86_64 and i686) run on untagged runners outside of
-    # protected branches, an empty tag keeps them untagged.
+    # The x86 Linux jobs building release artifacts, like the x86_64 and i686
+    # wheels, run on untagged runners outside of protected branches, an empty
+    # tag keeps them untagged.
     WHEEL_LINUX_TAG: ""
     WHEEL_LINUX_ARM64_TAG: "arm64"
 
@@ -229,6 +230,31 @@ trigger-nightly-build:
     - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC
       when: never
 
+# Pull the `stable` branch on protected refs, for the jobs building release
+# artifacts: the release tags come with it, and without them in the checkout
+# the artifacts would get the wrong version. The checkout does not keep the job
+# token: pass it, for private projects.
+#
+# The bash jobs include it with `!reference [.pull-stable-bash, script]`, the
+# PowerShell ones with `!reference [.pull-stable-powershell, script]`.
+.pull-stable-bash:
+  script:
+    - >-
+      if [ "$CI_COMMIT_REF_PROTECTED" == "true" ]; then
+      hg pull -r stable
+      --config "auth.ci.prefix=$CI_SERVER_URL"
+      --config auth.ci.username=gitlab-ci-token
+      --config "auth.ci.password=$CI_JOB_TOKEN"; fi
+
+.pull-stable-powershell:
+  script:
+    - >-
+      if ( $CI_COMMIT_REF_PROTECTED -eq 'true' ) {
+      hg pull -r stable
+      --config "auth.ci.prefix=$Env:CI_SERVER_URL"
+      --config auth.ci.username=gitlab-ci-token
+      --config "auth.ci.password=$Env:CI_JOB_TOKEN" }
+
 .build-wheel:
   extends: .all
   image: "$HG_CI_REG/core-wheel-$ARCH-$WHEEL_IMG:$HG_CI_IMAGE_TAG"
@@ -273,15 +299,7 @@ trigger-nightly-build:
     - echo $WHEEL_TYPE
     - test -n "$WHEEL_TYPE"
     - echo $FLAVOR
-    # The release tags come with the `stable` branch, which the checkout may
-    # lack: on protected refs, pull it so that the wheels get the right version.
-    # The checkout does not keep the job token: pass it, for private projects.
-    - >-
-      if [ "$CI_COMMIT_REF_PROTECTED" == "true" ]; then
-      hg pull -r stable
-      --config "auth.ci.prefix=$CI_SERVER_URL"
-      --config auth.ci.username=gitlab-ci-token
-      --config "auth.ci.password=$CI_JOB_TOKEN"; fi
+    - !reference [.pull-stable-bash, script]
     - mkdir -p wheels/$PLATFORM/$WHEEL_TYPE/$BUILD_PY_ID
     - contrib/build-one-linux-wheel.sh $BUILD_PY_ID wheels/$PLATFORM/$WHEEL_TYPE/$BUILD_PY_ID $WHEEL_TYPE
   artifacts:
@@ -436,6 +454,28 @@ build-rhg-wheel-libc:
       - BUILD_PY_ID:
           - cp311-cp311
 
+# build the source tarball, with its documentation, as `make-release` from
+# `hg-release-tools` does
+#
+# It runs when the extra wheels do, in the image of the C wheels.
+build-sdist:
+  extends: .all
+  image: "$HG_CI_REG/core-wheel-x86_64-c:$HG_CI_IMAGE_TAG"
+  stage: build
+  tags:
+    - $WHEEL_LINUX_TAG
+  variables:
+    PYTHON: /opt/python/cp313-cp313/bin/python
+    CI_CLEVER_CLOUD_FLAVOR: "XS"
+  rules: !reference [.extra-wheel, rules]
+  script:
+    - !reference [.pull-stable-bash, script]
+    - make dist-notests PYTHON=$PYTHON
+  artifacts:
+    paths:
+      - dist/*.tar.gz
+    expire_in: 1 week
+
 trigger-rpm-rockylinux:
   extends: .extra-builds-trigger
   rules:
@@ -450,6 +490,8 @@ trigger-rpm-rockylinux:
 build-rpm-rockylinux:
   image: "$HG_CI_REG/hg-rocky${RHELVERSION}-rpm-build:$HG_CI_IMAGE_TAG"
   stage: build
+  tags:
+    - $WHEEL_LINUX_TAG
   variables:
     FF_DISABLE_UMASK_FOR_DOCKER_EXECUTOR: true
     RPMBUILDDIR: $CI_PROJECT_DIR/rpm/$RHELVERSION
@@ -468,11 +510,17 @@ build-rpm-rockylinux:
       - trigger-rpm-rockylinux
   script:
     - mkdir -p $RPMBUILDDIR
+    - !reference [.pull-stable-bash, script]
     - hg log -r . -T '{node}\n{tag}\n{date|shortdate}'
     - contrib/packaging/buildrpm --rpmbuilddir $RPMBUILDDIR --python $PYTHONVERSION
+    # The RPMs of the different RHEL versions have the same file names: each
+    # version gets its own directory.
+    - mkdir -p dist/rpm/el$RHELVERSION
+    - cp $RPMBUILDDIR/RPMS/x86_64/mercurial-[0-9]*.rpm dist/rpm/el$RHELVERSION/
+    - cp $RPMBUILDDIR/SRPMS/mercurial-[0-9]*.src.rpm dist/rpm/el$RHELVERSION/
   artifacts:
     paths:
-      - "$RPMBUILDDIR/RPMS/x86_64/mercurial-[0-9]*.rpm"
+      - dist/rpm/
     expire_in: 1 week
 
 .runtests:
@@ -842,7 +890,6 @@ test-install-rpm-rockylinux:
   stage: tests
   variables:
     GIT_STRATEGY: none
-    RPMBUILDDIR: $CI_PROJECT_DIR/rpm/$RHELVERSION
   parallel:
     matrix:
       - RHELVERSION: ["8", "9", "10"]
@@ -852,7 +899,7 @@ test-install-rpm-rockylinux:
         matrix:
           - RHELVERSION: ['$[[ matrix.RHELVERSION ]]']
   script:
-    - rpm=$(ls -1 $RPMBUILDDIR/RPMS/x86_64/mercurial-*.rpm)
+    - rpm=$(ls -1 $CI_PROJECT_DIR/dist/rpm/el$RHELVERSION/mercurial-*.x86_64.rpm)
     - yum install -y $rpm
     - hg version
     - hg debuginstall
@@ -864,10 +911,9 @@ test-install-rpm-rockylinux:
   variables:
     PYTHON: python3.12
     RUNTEST_ARGS: "--with-hg /usr/bin/hg --rust"
-    RPMBUILDDIR: $CI_PROJECT_DIR/rpm/$RHELVERSION
     FILTER: "--exclude glob:test-check-*.t --exclude glob:test-contrib-check-*.t --exclude test-install.t --exclude test-run-tests.t"
   before_script:
-    - rpm=$(ls -1 $RPMBUILDDIR/RPMS/x86_64/mercurial-*.rpm)
+    - rpm=$(ls -1 $CI_PROJECT_DIR/dist/rpm/el$RHELVERSION/mercurial-*.x86_64.rpm)
     - sudo yum install -y -q $rpm
     - echo "python used, $PYTHON"
     - for tool in $SHOW_VERSION_OF ; do echo '#' version of $tool; $tool --version; done
@@ -971,6 +1017,51 @@ trigger-windows-build:
     when: manual
     allow_failure: true
 
+# build the Inno Setup `.exe` or the WiX `.msi` installer, one job per installer
+# and architecture
+#
+# It comes before the Windows wheels: GitLab creates the jobs in the order of
+# this file and the runners take the oldest pending job first, so the
+# installers, which the `windows-msi` tests need, do not wait behind all the
+# wheel jobs.
+build-installer-windows:
+    extends: .windows
+    # build the installers in docker, on the Windows runners using the
+    # docker-windows executor
+    image: "$HG_CI_REG/windows-core-installer:$HG_CI_IMAGE_TAG"
+    tags:
+      - $WHEEL_WINDOWS_TAG
+    stage: build
+    when: on_success
+    needs:
+    rules:
+    - if: ($CI_COMMIT_BRANCH =~ $RE_BRANCH || $CI_COMMIT_TAG)
+      needs:
+        - trigger-nightly-build
+    - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC
+      needs:
+        - "trigger-windows-build"
+    script:
+        - echo "Entering script section"
+        - echo "python used, $Env:PYTHON"
+        - !reference [.pull-stable-powershell, script]
+        - '& $Env:PYTHON contrib/packaging/packaging.py $Env:INSTALLER --pyoxidizer-target $Env:PYOXIDIZER_TARGET'
+    artifacts:
+      paths:
+        - dist/*.exe
+        - dist/*.msi
+      expire_in: 1 week
+    parallel:
+      matrix:
+        # "wix" and "x86_64" are first as the `windows-msi` tests need that
+        # installer
+        - INSTALLER:
+          - "wix"
+          - "inno"
+          PYOXIDIZER_TARGET:
+          - "x86_64-pc-windows-msvc"
+          - "i686-pc-windows-msvc"
+
 build-c-wheel-windows:
     extends: .windows
     image: "$HG_CI_REG/windows-core-wheel:$HG_CI_IMAGE_TAG"
@@ -992,14 +1083,7 @@ build-c-wheel-windows:
         - echo "$Env:RUNTEST_ARGS"
         - echo "$Env:TMP"
         - echo "$Env:TEMP"
-        # The checkout does not keep the job token: pass it, for private
-        # projects.
-        - >-
-          if ( $CI_COMMIT_REF_PROTECTED -eq 'true' ) {
-          hg pull -r stable
-          --config "auth.ci.prefix=$Env:CI_SERVER_URL"
-          --config auth.ci.username=gitlab-ci-token
-          --config "auth.ci.password=$Env:CI_JOB_TOKEN" }
+        - !reference [.pull-stable-powershell, script]
         - "cibuildwheel.exe --output-dir wheels/win32"
     artifacts:
       paths:
@@ -1027,53 +1111,6 @@ build-c-wheel-windows:
           - "cp315-*"
           CIBW_ARCHS:
           - "ARM64"
-
-# build the Inno Setup `.exe` or the WiX `.msi` installer, one job per installer
-# and architecture
-build-installer-windows:
-    extends: .windows
-    # build the installers in docker, on the Windows runners using the
-    # docker-windows executor
-    image: "$HG_CI_REG/windows-core-installer:$HG_CI_IMAGE_TAG"
-    tags:
-      - $WHEEL_WINDOWS_TAG
-    stage: build
-    when: on_success
-    needs:
-    rules:
-    - if: ($CI_COMMIT_BRANCH =~ $RE_BRANCH || $CI_COMMIT_TAG)
-      needs:
-        - trigger-nightly-build
-    - if: $CI_COMMIT_BRANCH =~ $RE_TOPIC
-      needs:
-        - "trigger-windows-build"
-    script:
-        - echo "Entering script section"
-        - echo "python used, $Env:PYTHON"
-        # The release tags come with the `stable` branch, which the checkout
-        # may lack: on protected refs, pull it so that the installers get the
-        # right version. The checkout does not keep the job token: pass it, for
-        # private projects.
-        - >-
-          if ( $CI_COMMIT_REF_PROTECTED -eq 'true' ) {
-          hg pull -r stable
-          --config "auth.ci.prefix=$Env:CI_SERVER_URL"
-          --config auth.ci.username=gitlab-ci-token
-          --config "auth.ci.password=$Env:CI_JOB_TOKEN" }
-        - '& $Env:PYTHON contrib/packaging/packaging.py $Env:INSTALLER --pyoxidizer-target $Env:PYOXIDIZER_TARGET'
-    artifacts:
-      paths:
-        - dist/*.exe
-        - dist/*.msi
-      expire_in: 1 week
-    parallel:
-      matrix:
-        - INSTALLER:
-          - "inno"
-          - "wix"
-          PYOXIDIZER_TARGET:
-          - "i686-pc-windows-msvc"
-          - "x86_64-pc-windows-msvc"
 
 
 .windows-runtests:
@@ -1205,13 +1242,7 @@ build-c-wheel-macos:
       - sh -c 'which "$PYTHON"'
       - sh -c '"$PYTHON" -V'
       - sh -c 'which cibuildwheel'
-      # The checkout does not keep the job token: pass it, for private projects.
-      - >-
-        if [ "$CI_COMMIT_REF_PROTECTED" == "true" ]; then
-        hg pull -r stable
-        --config "auth.ci.prefix=$CI_SERVER_URL"
-        --config auth.ci.username=gitlab-ci-token
-        --config "auth.ci.password=$CI_JOB_TOKEN"; fi
+      - !reference [.pull-stable-bash, script]
       - PLATFORM=`$PYTHON -c 'import sys; print(sys.platform)'`
       - rm -rf tmp-wheels
       - cibuildwheel --output-dir tmp-wheels/
@@ -1303,6 +1334,13 @@ test-result-windows:
     - windows
     - windows-msi
 
+test-result-rpm:
+  extends: .sink
+  needs:
+    - test-run-rpm-rocky8
+    - test-run-rpm-rocky9
+    - test-run-rpm-rocky10
+
 wheel-result-linux:
   extends: .sink
   tags:
@@ -1331,6 +1369,38 @@ wheel-result-windows:
         - wheels
       expire_in: 1 week
 
+# Gather the artifacts meant for users in a single `dist/` directory: release
+# managers download them from this job, so they are kept longer than the
+# artifacts of the other jobs. It does not wait for the tests, which the upload
+# job does: a release tag only adds a changeset on top of one whose pipeline
+# already passed.
+#
+# On protected refs it runs on the dedicated Linux wheel runners, like
+# `wheel-result-linux`.
+release-artifacts:
+  extends: .sink
+  tags:
+    - $WHEEL_LINUX_TAG
+  needs:
+    - wheel-result-linux
+    - wheel-result-windows
+    - build-c-wheel-macos
+    - build-installer-windows
+    - build-rpm-rockylinux
+    - build-sdist
+  script:
+    - mkdir -p dist
+    - mv wheels/*/*/*/*.whl dist/
+    - mv wheels/*/*.whl dist/
+    # checksum all the artifacts, to check them with `sha256sum -c SHA256SUMS`
+    # from `dist/`
+    - (cd dist && find * -type f | sort | xargs sha256sum) > SHA256SUMS
+    - mv SHA256SUMS dist/
+  artifacts:
+      paths:
+        - dist/
+      expire_in: 1 month
+
 # Upload nightly build wheel on the heptapod registry on test success
 #
 # At the time this task is added, since the mac wheels are built on shell
@@ -1346,10 +1416,7 @@ upload-wheel-nightly:
   # because we don't want to upload only half of a wheel
   interruptible: false
   needs:
-    - wheel-result-linux
-    - wheel-result-windows
-    - build-c-wheel-macos
-    - build-installer-windows
+    - release-artifacts
     - test-result-linux-main
     - test-result-linux-py-a
     - test-result-linux-py-b
@@ -1357,6 +1424,7 @@ upload-wheel-nightly:
     - test-result-linux-py-d
     - test-result-macos
     - test-result-windows
+    - test-result-rpm
   # It would be nice to be able to restrict that a bit to protected branch only
   variables:
     TWINE_USERNAME: gitlab-ci-token
@@ -1367,13 +1435,4 @@ upload-wheel-nightly:
       --verbose
       --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi
       --skip-existing
-      wheels/*/*/*/*.whl
-      wheels/*/*.whl
-  # make all wheels available in one place, with the Windows installers, which
-  # are not uploaded anywhere yet
-  artifacts:
-      paths:
-        - wheels
-        - dist/*.exe
-        - dist/*.msi
-      expire_in: 1 week
+      dist/*.whl

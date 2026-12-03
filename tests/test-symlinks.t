@@ -364,3 +364,42 @@ regular file -> symlink:
   $ hg status
 
   $ cd ..
+
+
+Failing to create a symlink
+===========================
+
+When the file system refuses the creation of a symlink, Mercurial should report
+it as a regular error.
+
+#if unix-permissions no-root
+
+  $ hg init symlink-failure
+  $ cd symlink-failure
+  $ mkdir celeste
+  $ echo "a child of Babar" > celeste/pom
+  $ ln -s pom celeste/flore
+  $ hg add --quiet celeste
+  $ hg commit --message 'a symlink in a directory'
+
+Reverting a symlink in a read-only directory
+--------------------------------------------
+
+(We use `hg revert` because it always goes through the Python code.)
+
+  $ rm celeste/flore
+  $ chmod a-w celeste
+
+  $ hg revert celeste/flore
+  abort: could not symlink to 'pom': $EACCES$: '$TESTTMP/symlink-failure/celeste/flore'
+  [255]
+
+The symlink is still missing:
+
+  $ hg status
+  ! celeste/flore
+
+  $ chmod u+w celeste
+  $ cd ..
+
+#endif
