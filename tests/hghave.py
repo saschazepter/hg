@@ -288,14 +288,16 @@ def has_executablebit():
     return not (new_file_has_exec or exec_flags_cannot_flip)
 
 
-@check("suidbit", "setuid and setgid bit")
-def has_suidbit():
-    if (
-        getattr(os, "statvfs", None) is None
-        or getattr(os, "ST_NOSUID", None) is None
-    ):
+@check("setgid", "setgid bit on directories")
+def has_setgid():
+    d = tempfile.mkdtemp(dir='.', prefix=tempprefix)
+    try:
+        os.chmod(d, 0o2775)
+        return bool(os.stat(d).st_mode & stat.S_ISGID)
+    except OSError:
         return False
-    return bool(os.statvfs('.').f_flag & os.ST_NOSUID)
+    finally:
+        os.rmdir(d)
 
 
 @check("icasefs", "case insensitive file system")
