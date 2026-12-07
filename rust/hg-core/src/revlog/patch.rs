@@ -515,6 +515,12 @@ struct Interval<P, D> {
     range_start: u32,
     range_end: u32,
 
+    /// Offset to be subtracted from this node's descendants.
+    ///
+    /// This Interval's range is already updated properly, but not
+    /// its children's.
+    child_offset: i32,
+
     /// The left child of this node, an [`EditTree`]
     left: Box<EditTree<P, D>>,
 
@@ -559,13 +565,33 @@ where
     P: Edit<'a, Data = D>,
     D: EditData<'a>,
 {
-    /// Apply offsets to interval (subtracting)
-    pub fn apply_offset(&mut self, offset: i32) {
-        self.left.apply_offset(offset);
-        self.right.apply_offset(offset);
+    /// Add offset to pending offsets, and update this Interval's range
+    ///
+    /// Directly updates this Interval's range, and its children's update
+    /// is delegated to [`Interval::propagate_offset`]. The pending offset
+    /// is stored in this Interval.
+    pub fn add_offset(&mut self, offset: i32) {
+        self.child_offset += offset;
 
         self.range_start = u32_sub_offset(self.range_start, offset);
         self.range_end = u32_sub_offset(self.range_end, offset);
+
+        // this call is temporary and will be removed in a subsequent commit
+        self.propagate_offset();
+    }
+
+    /// Propagate pending offset to this Interval's direct children
+    ///
+    /// Must be called before descending into this node (during an exploration),
+    /// i.e. before manipulating this node's children; so that ranges are
+    /// correct.
+    pub fn propagate_offset(&mut self) {
+        if self.child_offset != 0 {
+            self.left.apply_offset(self.child_offset);
+            self.right.apply_offset(self.child_offset);
+
+            self.child_offset = 0;
+        }
     }
 
     /// Deals with inserting an edit that's exactly between this interval's
@@ -799,6 +825,7 @@ where
             interval: Interval {
                 range_start: left_child.range_start(),
                 range_end: right_child.range_end(),
+                child_offset: 0,
                 left: Box::new(left_child),
                 right: Box::new(right_child),
                 phantom: std::marker::PhantomData,
@@ -909,7 +936,7 @@ where
 
         match self {
             EditTree::Pair { interval } => {
-                interval.apply_offset(offset);
+                interval.add_offset(offset);
             }
             EditTree::Data { block } => {
                 block.apply_offset(offset, offset);
