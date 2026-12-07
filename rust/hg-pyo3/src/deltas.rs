@@ -72,8 +72,7 @@ fn optimize_base_python(
     next_deltas: &Bound<'_, PyIterator>,
     max_size: usize,
 ) -> PyResult<Option<i32>> {
-    let mut deltas = get_iter_of_rev_chunk_pairs(next_deltas)?
-        .filter(|t| !t.1.deref().is_empty());
+    let mut deltas = get_iter_of_rev_chunk_pairs(next_deltas)?;
     Ok(optimize_base(delta, &mut deltas, max_size).map(|r| r.0))
 }
 
