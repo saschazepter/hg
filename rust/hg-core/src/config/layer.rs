@@ -218,9 +218,9 @@ impl ConfigLayer {
                         None => break,
                         Some((_, v)) => {
                             if COMMENT_RE.captures(v).is_some() {
-                            } else if CONT_RE.captures(v).is_some() {
+                            } else if let Some(cont) = CONT_RE.captures(v) {
                                 value.extend(b"\n");
-                                value.extend(&m[1]);
+                                value.extend(&cont[1]);
                             } else {
                                 break;
                             }

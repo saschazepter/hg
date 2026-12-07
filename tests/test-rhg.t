@@ -81,8 +81,7 @@ indented lines after it
   > EOF
   $ $NO_FALLBACK rhg -R $TESTTMP/config-parsing config section.multi-line
   line-1
-  multi-line (known-bad-output !)
-  line-2 (missing-correct-output !)
+  line-2
 
 Shell alias
   $ $NO_FALLBACK rhg foo --config alias.foo="!echo hello"
