@@ -89,8 +89,7 @@ A carriage return breaks lines too, alone or before a line feed
   $ printf '[section]\rcarriage-return = after\r\n' >> $TESTTMP/config-parsing/.hg/hgrc
   $ printf 'crlf-multi-line = line-1\r\n  line-2\r\n' >> $TESTTMP/config-parsing/.hg/hgrc
   $ $NO_FALLBACK rhg -R $TESTTMP/config-parsing config section.carriage-return
-  before (known-bad-output !)
-  after (missing-correct-output !)
+  after
   $ $NO_FALLBACK rhg -R $TESTTMP/config-parsing config section.crlf-multi-line
   line-1
   line-2
