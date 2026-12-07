@@ -70,6 +70,20 @@ Alias that adds arguments to command
   $ $NO_FALLBACK rhg config --config alias.config="config ui.username"
   user2
 
+Configuration files are parsed as Python does it, so a value continues on the
+indented lines after it
+
+  $ hg init $TESTTMP/config-parsing
+  $ cat >> $TESTTMP/config-parsing/.hg/hgrc << EOF
+  > [section]
+  > multi-line = line-1
+  >   line-2
+  > EOF
+  $ $NO_FALLBACK rhg -R $TESTTMP/config-parsing config section.multi-line
+  line-1
+  multi-line (known-bad-output !)
+  line-2 (missing-correct-output !)
+
 Shell alias
   $ $NO_FALLBACK rhg foo --config alias.foo="!echo hello"
   unsupported feature: shell alias
