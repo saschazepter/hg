@@ -80,9 +80,7 @@ indented lines after it. `config` shows its line breaks as `\n`, as Python does
   >   line-2
   > EOF
   $ $NO_FALLBACK rhg -R $TESTTMP/config-parsing config section.multi-line
-  line-1 (known-bad-output !)
-  line-2 (known-bad-output !)
-  line-1\nline-2 (missing-correct-output !)
+  line-1\nline-2
 
 A carriage return breaks lines too, alone or before a line feed
 
@@ -92,9 +90,7 @@ A carriage return breaks lines too, alone or before a line feed
   $ $NO_FALLBACK rhg -R $TESTTMP/config-parsing config section.carriage-return
   after
   $ $NO_FALLBACK rhg -R $TESTTMP/config-parsing config section.crlf-multi-line
-  line-1 (known-bad-output !)
-  line-2 (known-bad-output !)
-  line-1\nline-2 (missing-correct-output !)
+  line-1\nline-2
 
 Shell alias
   $ $NO_FALLBACK rhg foo --config alias.foo="!echo hello"

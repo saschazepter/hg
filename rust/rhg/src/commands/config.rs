@@ -1,6 +1,7 @@
 use clap::Arg;
 use format_bytes::format_bytes;
 use hg::errors::HgError;
+use hg::utils::strings::replace_slice;
 use hg::utils::strings::SliceExt;
 
 use crate::error::CommandError;
@@ -31,6 +32,8 @@ pub fn run(invocation: &crate::CliInvocation) -> Result<(), CommandError> {
         .ok_or_else(|| HgError::unsupported("hg config <section>"))?;
 
     if let Some(value) = invocation.config.get(section, name) {
+        // as Python does, so that each value takes a single line
+        let value = replace_slice(value, b"\n", b"\\n");
         invocation.ui.write_stdout(&format_bytes!(b"{}\n", value))?;
         Ok(())
     } else {
