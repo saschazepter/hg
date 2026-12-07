@@ -33,7 +33,7 @@
 
   $ chmod -R u+w master/.hg/remotefilelogcache
 
-#if suidbit
+#if setgid
 
 # Test setting up shared cache with the right permissions
 # (this is hard to test in a cross platform way, so we just make sure nothing
