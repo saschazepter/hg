@@ -230,7 +230,7 @@ def debug_index(
             size = column.get_size(idlen)
             value = column.value_func(index, rev, entry, hexfn)
             display = b"%%%ds" % size
-            fm.write(column.name, display, value)
+            fm.write(column.name.replace(b'-', b'_'), display, value)
         fm.plain(b'\n')
 
     fm.end()
