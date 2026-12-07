@@ -1878,7 +1878,7 @@ Test a broken #if statement doesn't break run-tests threading.
   > done
   $ rt -j 2
   running 5 tests using 2 parallel processes 
-  E....
+  \.*E\.* (re)
   ERROR: test-broken.t: hghave failure: skipped: unknown feature: notarealhghavefeature
   # Ran 5 tests, 0 skipped, 0 failed, 1 errors.
   python hash seed: * (glob)
