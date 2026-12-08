@@ -1412,11 +1412,20 @@ class InnerRevlogV2(BaseInnerRevlog):
                         # XXX this per-file-type mapping only works with a
                         # single block per file type.
                         handles[ft] = (path, fh)
+                        block.write_handle = fh
                 self._writinghandles = handles
                 yield
             finally:
                 # Detach the handles before the stack closes them, even on
-                # error, so that nothing keeps using closed handles.
+                # error, so that nothing keeps using closed handles. Blocks
+                # replaced while writing already had theirs detached, so
+                # going over the current blocks covers every open handle.
+                for ft in self._active_fts:
+                    if ft.is_index:
+                        for b in docket.all_index_blocks(ft):
+                            b.write_handle = None
+                    else:
+                        docket.get_data_block(ft).write_handle = None
                 self._writinghandles = None
                 self._write_stack = None
                 for segment_file in self._segment_files.values():
@@ -1434,7 +1443,7 @@ class InnerRevlogV2(BaseInnerRevlog):
     ) -> docket_mod.BlockInfo:
         """replace `block` by a mutable copy stored in a new file
 
-        The write handle of the block's file type moves to the new file.
+        The write handle moves from `block` to the new block.
         Return the new block.
 
         NOTE: This is currently not very efficent as we don't splits the block
@@ -1442,6 +1451,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         """
         file_type = block.file_type
         old_name, old_fh = self._writinghandles[file_type]
+        assert block.write_handle is old_fh
         # The old handle stays open and in use until the new one is ready, so
         # that a failure below does not leave closed handles around. Flushing
         # it is enough for the copy to see everything written so far.
@@ -1462,8 +1472,10 @@ class InnerRevlogV2(BaseInnerRevlog):
         fh = self.opener.wopen(new_name)
         self._write_stack.enter_context(fh)
         self._writinghandles[file_type] = (new_name, fh)
+        new_block.write_handle = fh
         if file_type in self._segment_files:
             self._segment_files[file_type].writing_handle = fh
+        block.write_handle = None
         old_fh.close()
         return new_block
 
