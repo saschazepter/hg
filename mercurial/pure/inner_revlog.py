@@ -1540,12 +1540,13 @@ class InnerRevlogV2(BaseInnerRevlog):
                 stripping=stripping,
             )
             assert block.is_pending_offset(pos)
-        path, fh = self._writinghandles[file_type]
+        fh = block.write_handle
+        assert fh is not None
         new_end = pos + entry_size
         if end < new_end:
             # we should not reach this while stripping
             assert not stripping
-            transaction.add(path, pos)
+            transaction.add(block.path, pos)
         fh.seek(pos, os.SEEK_SET)
         fh.write(data)
         if end < new_end:
