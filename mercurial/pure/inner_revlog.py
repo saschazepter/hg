@@ -1982,13 +1982,12 @@ class InnerRevlogV2(BaseInnerRevlog):
         if block.end <= end:
             # nothing to strip
             return
-        file_type = block.file_type
         old_path = self.opener.join(block.path)
         new_block = self.docket.replace_block(block)
         new_path = self.opener.join(new_block.path)
         new_block.set_end(self.docket, end)
         util.copyfile(old_path, new_path, copystat=True, nb_bytes=end)
-        assert self.docket.is_pending_offset(file_type, 0)
+        assert new_block.is_pending_offset(0)
 
     def _strip_index_file(self, file_type: docket_mod.FileType, rev: RevnumT):
         """strip the `file_type` index entries of `rev` and all later revisions
