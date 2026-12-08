@@ -1384,22 +1384,26 @@ class InnerRevlogV2(BaseInnerRevlog):
         handles = {}
         with contextlib.ExitStack() as stack:
             self._write_stack = stack
-            for ft in self._active_fts[::-1]:
-                path = docket.filepath(ft)
-                end = docket.get_end(ft)
-                fh = self.opener.wopen(path)
-                stack.enter_context(fh)
-                fh.seek(end, os.SEEK_SET)
-                transaction.add(path, end)
-                if ft in self._segment_files:
-                    self._segment_files[ft].writing_handle = fh
-                handles[ft] = (path, fh)
-            self._writinghandles = handles
-            yield
-            self._writinghandles = None
-            self._write_stack = None
-            for segment_file in self._segment_files.values():
-                segment_file.writing_handle = None
+            try:
+                for ft in self._active_fts[::-1]:
+                    path = docket.filepath(ft)
+                    end = docket.get_end(ft)
+                    fh = self.opener.wopen(path)
+                    stack.enter_context(fh)
+                    fh.seek(end, os.SEEK_SET)
+                    transaction.add(path, end)
+                    if ft in self._segment_files:
+                        self._segment_files[ft].writing_handle = fh
+                    handles[ft] = (path, fh)
+                self._writinghandles = handles
+                yield
+            finally:
+                # Detach the handles before the stack closes them, even on
+                # error, so that nothing keeps using closed handles.
+                self._writinghandles = None
+                self._write_stack = None
+                for segment_file in self._segment_files.values():
+                    segment_file.writing_handle = None
 
     def next_data_offset(self):
         """Returns the current offset in the (in-transaction) data file."""
