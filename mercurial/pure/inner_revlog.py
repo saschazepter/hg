@@ -1497,7 +1497,11 @@ class InnerRevlogV2(BaseInnerRevlog):
         # Changing index content under reader nose would be a problem,
         # however if that transaction has not been committed yet,
         # nobody is reading it and this won't be a problem.
-        if not pending_only:
+        if pending_only:
+            if not self.docket.is_pending_offset(file_type, pos):
+                msg = "invalid rewrite of a non-pending revision"
+                raise error.ProgrammingError(msg)
+        else:
             self._prepare_update(
                 transaction,
                 file_type,
@@ -1506,9 +1510,6 @@ class InnerRevlogV2(BaseInnerRevlog):
             )
             # `_prepare_update` might have replaced the block
             block = self.docket.get_index_block(file_type, rev)
-        elif not self.docket.is_pending_offset(file_type, pos):
-            msg = "invalid rewrite of a non-pending revision"
-            raise error.ProgrammingError(msg)
         path, fh = self._writinghandles[file_type]
         new_end = pos + entry_size
         if end < new_end:
