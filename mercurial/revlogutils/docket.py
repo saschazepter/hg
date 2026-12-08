@@ -321,22 +321,33 @@ class RevlogDocket:
         """switch index file to a new UID
 
         The previous index UID is moved to the "older" list."""
+        return self.replace_block(self._current[file_type]).path
+
+    def replace_block(self, block: BlockInfo) -> BlockInfo:
+        """replace `block` by a new block stored in a new file
+
+        The new block has the same end as `block`, whose file is moved to the
+        "older" list. The caller is responsible for filling the new file.
+
+        Return the new block."""
         self._check_writable()
+        file_type = block.file_type
+        # sanity check until we start getting more block per ft.
+        assert self._current.get(file_type) is block
         # XXX if the old size is 0, we could skip adding it and delete it on
         # XXX the spot.
-        old = self._current[file_type]
         new_uuid = make_uid()
-        assert new_uuid != old.uuid
-        self._outdated_uuids.append((file_type, old.uuid))
+        assert new_uuid != block.uuid
+        self._outdated_uuids.append((file_type, block.uuid))
         new = BlockInfo(
             uuid=new_uuid,
             radix=self._radix,
             file_type=file_type,
-            end=old.end,
+            end=block.end,
         )
         self._current[file_type] = new
         self._dirty = True
-        return new.path
+        return new
 
     def old_filepaths(self) -> Iterator[HgPathT]:
         """yield file path to older index files associated to this docket"""
