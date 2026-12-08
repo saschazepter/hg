@@ -654,15 +654,11 @@ test-pure-zstd:
 test-rust:
     extends: .test-rust
     image: "$HG_CI_REG/hg-core-test:$HG_CI_IMAGE_TAG"
-    variables:
-        FLAVOR: "--rust"
     needs:
       - job: build-rust-wheel-libc
         parallel:
           matrix:
             - BUILD_PY_ID: "cp311-cp311"
-    variables:
-        WHEEL_TYPE: "rust"
 
 test-rhg:
     extends: .runtests-no-check

@@ -70,6 +70,28 @@ Alias that adds arguments to command
   $ $NO_FALLBACK rhg config --config alias.config="config ui.username"
   user2
 
+Configuration files are parsed as Python does it, so a value continues on the
+indented lines after it. `config` shows its line breaks as `\n`, as Python does
+
+  $ hg init $TESTTMP/config-parsing
+  $ cat >> $TESTTMP/config-parsing/.hg/hgrc << EOF
+  > [section]
+  > multi-line = line-1
+  >   line-2
+  > EOF
+  $ $NO_FALLBACK rhg -R $TESTTMP/config-parsing config section.multi-line
+  line-1\nline-2
+
+A carriage return breaks lines too, alone or before a line feed
+
+  $ echo 'carriage-return = before' >> $TESTTMP/config-parsing/.hg/hgrc
+  $ printf '[section]\rcarriage-return = after\r\n' >> $TESTTMP/config-parsing/.hg/hgrc
+  $ printf 'crlf-multi-line = line-1\r\n  line-2\r\n' >> $TESTTMP/config-parsing/.hg/hgrc
+  $ $NO_FALLBACK rhg -R $TESTTMP/config-parsing config section.carriage-return
+  after
+  $ $NO_FALLBACK rhg -R $TESTTMP/config-parsing config section.crlf-multi-line
+  line-1\nline-2
+
 Shell alias
   $ $NO_FALLBACK rhg foo --config alias.foo="!echo hello"
   unsupported feature: shell alias

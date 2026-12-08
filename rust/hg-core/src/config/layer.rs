@@ -162,7 +162,7 @@ impl ConfigLayer {
         // TODO check if it's trusted
         let mut current_layer = Self::new(ConfigOrigin::File(src.to_owned()));
 
-        let mut lines_iter = data.split(|b| *b == b'\n').enumerate().peekable();
+        let mut lines_iter = split_lines(data).enumerate().peekable();
         let mut section = b"".to_vec();
 
         while let Some((index, bytes)) = lines_iter.next() {
@@ -212,9 +212,9 @@ impl ConfigLayer {
                         None => break,
                         Some((_, v)) => {
                             if COMMENT_RE.captures(v).is_some() {
-                            } else if CONT_RE.captures(v).is_some() {
+                            } else if let Some(cont) = CONT_RE.captures(v) {
                                 value.extend(b"\n");
-                                value.extend(&m[1]);
+                                value.extend(&cont[1]);
                             } else {
                                 break;
                             }
@@ -396,4 +396,32 @@ pub enum ConfigError {
 
 fn make_regex(pattern: &'static str) -> Regex {
     Regex::new(pattern).expect("expected a valid regex")
+}
+
+/// Split `data` into lines as Python's `bytes.splitlines` does, which the
+/// Python config parser uses: on `\n`, `\r\n` or a lone `\r`.
+///
+/// Like `bytes.splitlines`, this yields no empty line after a trailing line
+/// break.
+fn split_lines(data: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let mut rest = data;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let end = rest
+            .iter()
+            .position(|&byte| byte == b'\n' || byte == b'\r')
+            .unwrap_or(rest.len());
+        let line = &rest[..end];
+        let break_length = if rest[end..].starts_with(b"\r\n") {
+            2
+        } else if end < rest.len() {
+            1
+        } else {
+            0
+        };
+        rest = &rest[end + break_length..];
+        Some(line)
+    })
 }
