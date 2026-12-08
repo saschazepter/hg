@@ -308,14 +308,23 @@ class RevlogDocket:
         assert not file_type.is_index, file_type
         return self._current[file_type]
 
-    def filepath(self, file_type: FileType) -> bytes:
-        if self._current.get(file_type) is None:
-            self._current[file_type] = BlockInfo(
+    def _ensure_block(self, file_type: FileType) -> BlockInfo:
+        """return the current `file_type` block, creating it if missing
+
+        A newly created block is empty and gets a new uid.
+        """
+        block = self._current.get(file_type)
+        if block is None:
+            block = BlockInfo(
                 uuid=make_uid(),
                 radix=self._radix,
                 file_type=file_type,
             )
-        return self._current[file_type].path
+            self._current[file_type] = block
+        return block
+
+    def filepath(self, file_type: FileType) -> bytes:
+        return self._ensure_block(file_type).path
 
     def segments(self, file_type: FileType) -> list[tuple[HgPathT, int, int]]:
         """return the (path, start, end) of all files holding `file_type` data
