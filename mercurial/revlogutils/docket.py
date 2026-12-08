@@ -323,9 +323,6 @@ class RevlogDocket:
             self._current[file_type] = block
         return block
 
-    def filepath(self, file_type: FileType) -> bytes:
-        return self._ensure_block(file_type).path
-
     def segments(self, file_type: FileType) -> list[tuple[HgPathT, int, int]]:
         """return the (path, start, end) of all files holding `file_type` data
 
@@ -366,9 +363,6 @@ class RevlogDocket:
         # very simplistic version at first
         for file_type, uuid in self._outdated_uuids:
             yield file_path(file_type, self._radix, uuid)
-
-    def get_end(self, file_type: FileType) -> int:
-        return self._current[file_type].end
 
     def write(
         self,
