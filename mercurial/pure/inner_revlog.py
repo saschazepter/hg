@@ -2130,7 +2130,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         updates = {}
         initial_indexes = {}
 
-        lkr_end = self.docket.get_end(self.docket.FT.LINK_REVS)
+        lkr_end = self.docket.get_data_block(self.docket.FT.LINK_REVS).end
         cut_idx = lkr_end // S_LINK_REVS.size
         cursor = cut_idx - 1
         while (
