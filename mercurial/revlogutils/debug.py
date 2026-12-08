@@ -340,7 +340,7 @@ def raw_link_revs(revlog) -> Iterator[tuple[RevnumT, int]]:
     assert revlog.configs.feature.link_revs
     inner = revlog._inner
     docket = revlog._inner.docket
-    lk_end = docket.get_end(docket.FT.LINK_REVS)
+    lk_end = docket.get_data_block(docket.FT.LINK_REVS).end
     idx = 0
     while idx * constants.S_LINK_REVS.size < lk_end:
         yield inner._read_one_lkr(idx)
