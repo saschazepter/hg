@@ -316,6 +316,15 @@ class RevlogDocket:
         assert file_type.is_index, file_type
         return self._ensure_block(file_type)
 
+    def all_index_blocks(self, file_type: FileType) -> list[BlockInfo]:
+        """return all the blocks holding `file_type` index entries
+
+        The blocks are returned in offset order. There is a single block per
+        file type for now.
+        """
+        assert file_type.is_index, file_type
+        return [self._ensure_block(file_type)]
+
     def get_data_block(self, file_type: FileType) -> BlockInfo:
         """return the block new `file_type` data get appended to"""
         assert not file_type.is_index, file_type

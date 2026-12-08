@@ -1397,11 +1397,10 @@ class InnerRevlogV2(BaseInnerRevlog):
             try:
                 for ft in self._active_fts[::-1]:
                     if ft.is_index:
-                        # the block the next revision gets appended to
-                        block = docket.get_index_block(ft, len(self.index))
+                        blocks = docket.all_index_blocks(ft)
                     else:
-                        block = docket.get_data_block(ft)
-                    if True:
+                        blocks = [docket.get_data_block(ft)]
+                    for block in blocks:
                         path = block.path
                         end = block.end
                         fh = self.opener.wopen(path)
@@ -1410,6 +1409,8 @@ class InnerRevlogV2(BaseInnerRevlog):
                         transaction.add(path, end)
                         if ft in self._segment_files:
                             self._segment_files[ft].writing_handle = fh
+                        # XXX this per-file-type mapping only works with a
+                        # single block per file type.
                         handles[ft] = (path, fh)
                 self._writinghandles = handles
                 yield
