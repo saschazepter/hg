@@ -1970,8 +1970,8 @@ class InnerRevlogV2(BaseInnerRevlog):
             return self._read_one_lkr(idx)[0] >= min_link
         return False
 
-    def _strip_one_file(self, file_type: docket_mod.FileType, end: int):
-        """move the docket to a copy of the file without the extra bytes
+    def _strip_one_file(self, block: docket_mod.BlockInfo, end: int):
+        """move the docket to a copy of `block` without the extra bytes
 
         This ensure all the data are in a "pending" state and their content
         might be updated if needed.
@@ -1979,11 +1979,11 @@ class InnerRevlogV2(BaseInnerRevlog):
         Used during revision stripping.
         """
         assert self._writinghandles is None
-        current_end = self.docket.get_end(file_type)
-        if current_end <= end:
+        if block.end <= end:
             # nothing to strip
             return
-        old_path = self.opener.join(self.docket.filepath(file_type))
+        file_type = block.file_type
+        old_path = self.opener.join(block.path)
         new_name = self.docket.new_filepath(file_type)
         new_path = self.opener.join(new_name)
         self.docket.set_end(file_type, end)
@@ -1996,8 +1996,9 @@ class InnerRevlogV2(BaseInnerRevlog):
         Used during revision stripping.
         """
         assert file_type.is_index, file_type
+        block = self.docket.get_index_block(file_type, rev)
         end = rev * self._index_entry_sizes[file_type]
-        self._strip_one_file(file_type, end)
+        self._strip_one_file(block, end)
 
     def _strip_data_file(self, file_type: docket_mod.FileType, end: int):
         """strip the `file_type` data stored after the `end` offset
@@ -2005,7 +2006,8 @@ class InnerRevlogV2(BaseInnerRevlog):
         Used during revision stripping.
         """
         assert not file_type.is_index, file_type
-        self._strip_one_file(file_type, end)
+        block = self.docket.get_data_block(file_type)
+        self._strip_one_file(block, end)
 
     def _strip_after(self, transaction, rev, min_link):
         """truncate the revlog on the first revision with a linkrev >= minlink
