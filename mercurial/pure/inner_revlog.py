@@ -1203,7 +1203,8 @@ class InnerRevlogV2(BaseInnerRevlog):
         index_blocks = []
         for ft in self._index_fts:
             blocks = []
-            # always get the filepath to get consistent order in the test
+            # `segments` creates missing blocks: calling it for every index
+            # file type keeps the block creation order, and their uids, stable.
             for block_path, start, end in docket.segments(ft):
                 block = b''
                 block_size = end - start

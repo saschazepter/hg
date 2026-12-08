@@ -332,7 +332,8 @@ class RevlogDocket:
         `start` and `end` are offsets in the `file_type` data, `end` being
         exclusive. The segments are returned in offset order.
         """
-        return [(self.filepath(file_type), 0, self.get_end(file_type))]
+        block = self._ensure_block(file_type)
+        return [(block.path, 0, block.end)]
 
     def replace_block(self, block: BlockInfo) -> BlockInfo:
         """replace `block` by a new block stored in a new file
