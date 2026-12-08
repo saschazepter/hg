@@ -1325,7 +1325,8 @@ class InnerRevlogV2(BaseInnerRevlog):
 
     def sidedata(self, rev):
         """Return the sidedata for a given revision number."""
-        sidedata_end = self.docket.get_end(self.docket.FT.SIDEDATA)
+        sidedata_block = self.docket.get_data_block(self.docket.FT.SIDEDATA)
+        sidedata_end = sidedata_block.end
         sidedata_offset = self.index.sidedata_chunk_offset(rev)
         sidedata_size = self.index.sidedata_chunk_length(rev)
 
@@ -1333,7 +1334,7 @@ class InnerRevlogV2(BaseInnerRevlog):
             return {}
 
         if sidedata_end < sidedata_offset + sidedata_size:
-            filename = self.docket.filepath(self.docket.FT.SIDEDATA)
+            filename = sidedata_block.path
             end = sidedata_end
             offset = sidedata_offset
             length = sidedata_size
