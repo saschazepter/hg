@@ -1986,7 +1986,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         old_path = self.opener.join(block.path)
         new_block = self.docket.replace_block(block)
         new_path = self.opener.join(new_block.path)
-        self.docket.set_end(file_type, end)
+        new_block.set_end(self.docket, end)
         util.copyfile(old_path, new_path, copystat=True, nb_bytes=end)
         assert self.docket.is_pending_offset(file_type, 0)
 
