@@ -185,14 +185,15 @@ def _rewrite_v2(revlog, tr, censor_revs, tombstone=b''):
         censor_revs,
     )
 
-    # Get a new filename for the data block and copy the untouched data
-    old_data = docket.filepath(docket.FT.DATA)
+    # Replace the data block by a new one and copy the untouched data
+    old_data_block = docket.get_data_block(docket.FT.DATA)
+    old_data = old_data_block.path
     old_data_path = vfs.join(old_data)
-    new_data = docket.new_filepath(docket.FT.DATA)
+    data_block = docket.replace_block(old_data_block)
+    new_data = data_block.path
     new_data_path = vfs.join(new_data)
     util.copyfile(old_data_path, new_data_path, nb_bytes=data_cutoff)
     tr.add(new_data, 0)
-    data_block = docket.get_data_block(docket.FT.DATA)
     data_block.set_end(docket, data_cutoff)
 
     # open the new file and start writing the missing data.
