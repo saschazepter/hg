@@ -301,12 +301,12 @@ class RevlogDocket:
         There is a single block per file type for now, so `rev` is ignored.
         """
         assert file_type.is_index, file_type
-        return self._current[file_type]
+        return self._ensure_block(file_type)
 
     def get_data_block(self, file_type: FileType) -> BlockInfo:
         """return the block new `file_type` data get appended to"""
         assert not file_type.is_index, file_type
-        return self._current[file_type]
+        return self._ensure_block(file_type)
 
     def _ensure_block(self, file_type: FileType) -> BlockInfo:
         """return the current `file_type` block, creating it if missing
