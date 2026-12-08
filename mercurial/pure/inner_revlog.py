@@ -2251,7 +2251,7 @@ class InnerRevlogV2(BaseInnerRevlog):
             expected += index.data_chunk_length(rev - 1)
             assert expected == offset, (offset, expected)
 
-        _path, fh = self._writinghandles[docket.FT.DATA]
+        fh = data_block.write_handle
         fh.seek(offset, os.SEEK_SET)
         fh.write(delta_data)
         data_block.set_end(docket, offset + len(delta_data))
