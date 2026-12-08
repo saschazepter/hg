@@ -1444,7 +1444,6 @@ class InnerRevlogV2(BaseInnerRevlog):
         if file_type in self._segment_files:
             self._segment_files[file_type].writing_handle = fh
         assert docket.is_pending_offset(file_type, pos)
-        fh.seek(pos, os.SEEK_SET)
 
     def _rewrite_index(
         self,
