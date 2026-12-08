@@ -366,9 +366,6 @@ class RevlogDocket:
     def get_end(self, file_type: FileType) -> int:
         return self._current[file_type].end
 
-    def set_end(self, file_type: FileType, new_size: int) -> None:
-        self._current[file_type].set_end(self, new_size)
-
     def is_pending_offset(self, file_type: FileType, offset: int) -> bool:
         assert self._initial is not None
         return self._current[file_type].is_pending_offset(offset)
