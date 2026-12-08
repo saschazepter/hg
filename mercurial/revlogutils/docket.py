@@ -21,8 +21,10 @@ import struct
 import typing
 
 from typing import (
+    BinaryIO,
     Dict,
     Iterator,
+    Optional,
     TypedDict,
 )
 
@@ -111,6 +113,17 @@ class BlockInfo:
 
     This is the part of the file that is accessible to other process and can't
     be mutated.
+    """
+
+    write_handle = attr.ib(
+        type=Optional[BinaryIO],
+        default=None,
+        eq=False,
+        repr=False,
+    )
+    """The file handle used to write to that block, if any
+
+    Only set while the revlog is writing, never serialized nor copied.
     """
 
     @util.propertycache
