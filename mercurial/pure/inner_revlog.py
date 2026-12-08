@@ -1893,8 +1893,8 @@ class InnerRevlogV2(BaseInnerRevlog):
         new_entries = []
         # append the new sidedata
 
-        _path, sdfh = self._writinghandles[self.docket.FT.SIDEDATA]
         sidedata_block = self.docket.get_data_block(self.docket.FT.SIDEDATA)
+        sdfh = sidedata_block.write_handle
         sdfh.seek(sidedata_block.end, os.SEEK_SET)
         current_offset = sdfh.tell()
         startrev = None
