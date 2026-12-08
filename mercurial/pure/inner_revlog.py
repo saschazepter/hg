@@ -1709,21 +1709,23 @@ class InnerRevlogV2(BaseInnerRevlog):
 
         self.index.add_entry(entry)
         bin_entry = self.index.entry_binaries(curr)
-        data_path, data_fh = self._writinghandles[docket.FT.DATA]
         data_block = docket.get_data_block(docket.FT.DATA)
+        data_fh = data_block.write_handle
+        assert data_fh is not None
         data_pos = data_block.end
         data_fh.seek(data_pos, os.SEEK_SET)
-        transaction.add(data_path, data_pos)
+        transaction.add(data_block.path, data_pos)
         if data[0]:
             data_fh.write(data[0])
         data_fh.write(data[1])
         data_block.set_end(docket, data_fh.tell())
         for ft, o_data in sorted(other_data.items()):
-            path, fh = self._writinghandles[ft]
             block = docket.get_data_block(ft)
+            fh = block.write_handle
+            assert fh is not None
             pos = block.end
             fh.seek(pos, os.SEEK_SET)
-            transaction.add(path, pos)
+            transaction.add(block.path, pos)
             fh.write(o_data)
             block.set_end(docket, fh.tell())
 
