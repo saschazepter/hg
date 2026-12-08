@@ -1408,7 +1408,7 @@ class InnerRevlogV2(BaseInnerRevlog):
 
     def next_data_offset(self):
         """Returns the current offset in the (in-transaction) data file."""
-        return self.docket.get_end(self.docket.FT.DATA)
+        return self.docket.get_data_block(self.docket.FT.DATA).end
 
     def _replace_block(
         self,
