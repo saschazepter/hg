@@ -2285,11 +2285,11 @@ class InnerRevlogV2(BaseInnerRevlog):
         ft = docket.FT.CHANGED_FILES
         assert ft in self._active_fts
         assert self.is_writing
-        path, fh = self._writinghandles[ft]
         cf_block = docket.get_data_block(ft)
+        fh = cf_block.write_handle
         start_pos = pos = cf_block.end
         fh.seek(pos, os.SEEK_SET)
-        transaction.add(path, pos)
+        transaction.add(cf_block.path, pos)
         for rev, has_copy_info, cfg_bin in data_iter:
             assert self.index.changed_files_offset(rev) == start_pos
             assert self.index.changed_files_length(rev) == 0
