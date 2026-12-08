@@ -1749,7 +1749,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         assert FT_LR in self._active_fts
         lr_block = self.docket.get_data_block(FT_LR)
         offset = lr_block.end
-        _path, fh = self._writinghandles[FT_LR]
+        fh = lr_block.write_handle
         fh.seek(offset, os.SEEK_SET)
 
         prev_idx = self.index.link_revs_last_idx(rev)
@@ -1776,7 +1776,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         assert FT_LR in self._active_fts
         lr_block = self.docket.get_data_block(FT_LR)
         offset = lr_block.end
-        _path, fh = self._writinghandles[FT_LR]
+        fh = lr_block.write_handle
         fh.seek(offset, os.SEEK_SET)
         this_idx = offset // S_LINK_REVS.size
         data = S_LINK_REVS.pack(linkrev, this_idx)
@@ -1836,7 +1836,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         current_idx = index.link_revs_last_idx(first_affected)
         offset = S_LINK_REVS.size * current_idx
         lr_block.set_end(docket, offset)
-        _path, fh = self._writinghandles[FT_LR]
+        fh = lr_block.write_handle
         fh.seek(offset, os.SEEK_SET)
 
         for node, cl_rev in updates:
