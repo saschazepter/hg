@@ -1391,7 +1391,6 @@ class InnerRevlogV2(BaseInnerRevlog):
     def _writing(self, transaction):
         docket = self.docket
 
-        handles = {}
         with contextlib.ExitStack() as stack:
             self._write_stack = stack
             try:
@@ -1409,11 +1408,7 @@ class InnerRevlogV2(BaseInnerRevlog):
                         transaction.add(path, end)
                         if ft in self._segment_files:
                             self._segment_files[ft].writing_handle = fh
-                        # XXX this per-file-type mapping only works with a
-                        # single block per file type.
-                        handles[ft] = (path, fh)
                         block.write_handle = fh
-                self._writinghandles = handles
                 yield
             finally:
                 # Detach the handles before the stack closes them, even on
@@ -1426,7 +1421,6 @@ class InnerRevlogV2(BaseInnerRevlog):
                             b.write_handle = None
                     else:
                         docket.get_data_block(ft).write_handle = None
-                self._writinghandles = None
                 self._write_stack = None
                 for segment_file in self._segment_files.values():
                     segment_file.writing_handle = None
@@ -1450,13 +1444,13 @@ class InnerRevlogV2(BaseInnerRevlog):
         "vertically". i.e. all data of a single type are in a continuous block.
         """
         file_type = block.file_type
-        old_name, old_fh = self._writinghandles[file_type]
-        assert block.write_handle is old_fh
+        old_fh = block.write_handle
+        assert old_fh is not None
         # The old handle stays open and in use until the new one is ready, so
         # that a failure below does not leave closed handles around. Flushing
         # it is enough for the copy to see everything written so far.
         old_fh.flush()
-        old_path = self.opener.join(old_name)
+        old_path = self.opener.join(block.path)
         # XXX the docket switches to the new block before its file is ready,
         # so a failure below leaves the docket pointing to it.
         new_block = self.docket.replace_block(block)
@@ -1471,7 +1465,6 @@ class InnerRevlogV2(BaseInnerRevlog):
         util.copyfile(old_path, new_path, copystat=True)
         fh = self.opener.wopen(new_name)
         self._write_stack.enter_context(fh)
-        self._writinghandles[file_type] = (new_name, fh)
         new_block.write_handle = fh
         if file_type in self._segment_files:
             self._segment_files[file_type].writing_handle = fh
