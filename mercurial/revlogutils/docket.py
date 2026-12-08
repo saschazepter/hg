@@ -156,6 +156,14 @@ class BlockInfo:
             immutable_end=self.immutable_end,
         )
 
+    def is_pending_offset(self, offset: int) -> bool:
+        """True if the data at `offset` in this block can be mutated
+
+        This is the case for data written since the last time the docket was
+        committed to disk, other processes cannot see them yet.
+        """
+        return self.immutable_end <= offset
+
     def set_end(self, docket: RevlogDocket, new_end: int) -> None:
         """set the end of the active data of this block
 
@@ -363,8 +371,7 @@ class RevlogDocket:
 
     def is_pending_offset(self, file_type: FileType, offset: int) -> bool:
         assert self._initial is not None
-        current = self._current[file_type]
-        return current.immutable_end <= offset
+        return self._current[file_type].is_pending_offset(offset)
 
     def write(
         self,
