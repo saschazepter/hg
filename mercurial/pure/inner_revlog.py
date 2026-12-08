@@ -1240,7 +1240,7 @@ class InnerRevlogV2(BaseInnerRevlog):
                 continue
             self._segment_files[ft] = randomaccessfile.randomaccessfile(
                 opener,
-                docket.filepath(ft),
+                docket.get_data_block(ft).path,
                 configs.data.chunk_cache_size,
             )
 
