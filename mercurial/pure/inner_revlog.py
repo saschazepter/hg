@@ -1409,27 +1409,26 @@ class InnerRevlogV2(BaseInnerRevlog):
         """Returns the current offset in the (in-transaction) data file."""
         return self.docket.get_end(self.docket.FT.DATA)
 
-    def _prepare_update(
+    def _replace_block(
         self,
         transaction: TransactionT,
-        file_type: docket_mod.FileType,
-        pos: int,
+        block: docket_mod.BlockInfo,
         stripping: bool = False,
-    ):
-        """ensure the data we are about to write are in a mutable block
+    ) -> docket_mod.BlockInfo:
+        """replace `block` by a mutable copy stored in a new file
+
+        The write handle of the block's file type moves to the new file.
+        Return the new block.
 
         NOTE: This is currently not very efficent as we don't splits the block
         "vertically". i.e. all data of a single type are in a continuous block.
         """
-        docket = self.docket
-        if docket.is_pending_offset(file_type, pos):
-            # data already updatable, nothing to do
-            return
-
+        file_type = block.file_type
         old_name, old_fh = self._writinghandles[file_type]
         old_fh.close()
         old_path = self.opener.join(old_name)
-        new_name = docket.new_filepath(file_type)
+        new_block = self.docket.replace_block(block)
+        new_name = new_block.path
         new_path = self.opener.join(new_name)
         if not stripping:
             # If we are stripping, we should NOT registre the file to the
@@ -1443,7 +1442,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         self._writinghandles[file_type] = (new_name, fh)
         if file_type in self._segment_files:
             self._segment_files[file_type].writing_handle = fh
-        assert docket.is_pending_offset(file_type, pos)
+        return new_block
 
     def _rewrite_index(
         self,
@@ -1500,14 +1499,12 @@ class InnerRevlogV2(BaseInnerRevlog):
             if pending_only:
                 msg = "invalid rewrite of a non-pending revision"
                 raise error.ProgrammingError(msg)
-            self._prepare_update(
+            block = self._replace_block(
                 transaction,
-                file_type,
-                pos,
+                block,
                 stripping=stripping,
             )
-            # `_prepare_update` replaced the block
-            block = self.docket.get_index_block(file_type, rev)
+            assert block.is_pending_offset(pos)
         path, fh = self._writinghandles[file_type]
         new_end = pos + entry_size
         if end < new_end:
