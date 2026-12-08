@@ -1387,8 +1387,13 @@ class InnerRevlogV2(BaseInnerRevlog):
             self._write_stack = stack
             try:
                 for ft in self._active_fts[::-1]:
-                    path = docket.filepath(ft)
-                    end = docket.get_end(ft)
+                    if ft.is_index:
+                        # the block the next revision gets appended to
+                        block = docket.get_index_block(ft, len(self.index))
+                    else:
+                        block = docket.get_data_block(ft)
+                    path = block.path
+                    end = block.end
                     fh = self.opener.wopen(path)
                     stack.enter_context(fh)
                     fh.seek(end, os.SEEK_SET)
