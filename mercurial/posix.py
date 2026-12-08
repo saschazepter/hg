@@ -309,7 +309,8 @@ def checkexec(path: bytes) -> bool:
                 unlink(fn)
     except OSError:
         # we don't care, the user probably won't be able to commit anyway
-        return False
+        pass
+    return False
 
 
 def checklink(path: bytes) -> bool:
