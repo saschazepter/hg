@@ -325,12 +325,6 @@ class RevlogDocket:
         """
         return [(self.filepath(file_type), 0, self.get_end(file_type))]
 
-    def new_filepath(self, file_type: FileType) -> HgPathT:
-        """switch index file to a new UID
-
-        The previous index UID is moved to the "older" list."""
-        return self.replace_block(self._current[file_type]).path
-
     def replace_block(self, block: BlockInfo) -> BlockInfo:
         """replace `block` by a new block stored in a new file
 
