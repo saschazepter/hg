@@ -699,7 +699,7 @@ class BaseInnerRevlog(abc.ABC):
         self,
         transaction: TransactionT,
         entry: revlogutils.RevlogEntry,
-        data: bytes,
+        data: tuple[bytes, bytes],
         link: RevnumT,
         other_data: dict[V2FileType, bytes] | None,
     ):
@@ -921,7 +921,7 @@ class InnerRevlogV1(BaseInnerRevlog):
         self,
         transaction: TransactionT,
         entry: revlogutils.RevlogEntry,
-        data: bytes,
+        data: tuple[bytes, bytes],
         link: RevnumT,
         other_data: dict[V2FileType, bytes] | None,
     ):
@@ -1656,7 +1656,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         self,
         transaction: TransactionT,
         entry: revlogutils.RevlogEntry,
-        data: bytes,
+        data: tuple[bytes, bytes],
         link: int,
         other_data: dict[V2FileType, bytes] | None,
     ):
