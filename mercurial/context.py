@@ -2478,6 +2478,19 @@ class workingctx(committablectx, i_context.IWorkingContext):
         ds = self._repo.dirstate
         return sorted(f for f in ds.matches(match) if ds.get_entry(f).tracked)
 
+    @contextlib.contextmanager
+    def committing(self) -> Iterator[None]:
+        """wrap the commit of this context
+
+        On top of the post-commit cleanup, it takes the mtime boundary of the
+        committed content when entering, right before the commit reads it: the
+        later the boundary, the more files have an older mtime that can be
+        recorded.
+        """
+        self.mtime_boundary = timestamp.get_fs_now(self._repo.vfs)
+        with super().committing():
+            yield
+
     def _committed_file_data(self, path: HgPathT) -> HgFsStateT | None:
         """return what the dirstate should record about a committed file
 
