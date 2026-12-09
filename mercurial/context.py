@@ -2155,10 +2155,12 @@ class workingctx(committablectx, i_context.IWorkingContext):
                     modified.append(f)
                     continue
                 pfctx = pctx[f]
+                fctx = self[f]
                 # Stat the file before reading it: a later write moves the
                 # mtime away from the one recorded for the compared content.
-                s = self[f].lstat()
-                if not (stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode)):
+                link_stat = fctx.lstat()
+                link_mode = link_stat.st_mode
+                if not (stat.S_ISREG(link_mode) or stat.S_ISLNK(link_mode)):
                     # replaced by a directory (or anything but a file) since
                     # the dirstate walk: deleted, as the walk would report it
                     deleted.append(f)
@@ -2168,10 +2170,16 @@ class workingctx(committablectx, i_context.IWorkingContext):
                 else:
                     # a write too close to the status start could share the
                     # mtime
-                    mtime = timestamp.reliable_mtime_of(s, mtime_boundary)
+                    mtime = timestamp.reliable_mtime_of(
+                        link_stat, mtime_boundary
+                    )
                 # This still returns True for a file replaced by a directory
                 # after the lstat above.
-                if self.flags(f) != pfctx.flags() or pfctx.cmp(self[f]):
+                if self.flags(f) != pfctx.flags():
+                    is_modified = True
+                else:
+                    is_modified = pfctx.cmp(fctx)
+                if is_modified:
                     modified.append(f)
                     expected = self._expected_fs_state(pfctx)
                     if expected is not None:
@@ -2179,7 +2187,7 @@ class workingctx(committablectx, i_context.IWorkingContext):
                 elif mtime is None:
                     clean.append(f)
                 else:
-                    fixup.append((f, (s.st_mode, s.st_size, mtime)))
+                    fixup.append((f, (link_mode, link_stat.st_size, mtime)))
             except OSError:
                 # A file become inaccessible in between? Mark it as deleted,
                 # matching dirstate behavior (issue5584).
