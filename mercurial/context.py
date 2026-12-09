@@ -2156,8 +2156,6 @@ class workingctx(committablectx, i_context.IWorkingContext):
                     continue
                 pfctx = pctx[f]
                 fctx = self[f]
-                # Stat the file before reading it: a later write moves the
-                # mtime away from the one recorded for the compared content.
                 link_stat = fctx.lstat()
                 link_mode = link_stat.st_mode
                 if not (stat.S_ISREG(link_mode) or stat.S_ISLNK(link_mode)):
@@ -2165,14 +2163,6 @@ class workingctx(committablectx, i_context.IWorkingContext):
                     # the dirstate walk: deleted, as the walk would report it
                     deleted.append(f)
                     continue
-                if mtime_boundary is None:
-                    mtime = None
-                else:
-                    # a write too close to the status start could share the
-                    # mtime
-                    mtime = timestamp.reliable_mtime_of(
-                        link_stat, mtime_boundary
-                    )
                 if self._stat_flagfunc(f, link_stat) != pfctx.flags():
                     needs_read = False
                 elif pfctx.has_content_filter():
@@ -2182,12 +2172,29 @@ class workingctx(committablectx, i_context.IWorkingContext):
                     size_on_disk = link_stat.st_size
                     needs_read = pfctx._working_size_may_match(size_on_disk)
                 if needs_read:
-                    filelog = pfctx.filelog()
-                    is_modified = filelog.cmp(pfctx.filenode(), fctx.data())
+                    # The content and the (mode, size, mtime) come from the
+                    # same read, its mtime filtered against the boundary.
+                    data, fs_state = fctx.data_fs_state(mtime_boundary)
+                    # a working copy file is read from disk, or raises
+                    assert fs_state is not None
+                    mode, size, mtime = fs_state
+                    if flags_from_mode(mode) != pfctx.flags():
+                        is_modified = True
+                    else:
+                        filelog = pfctx.filelog()
+                        is_modified = filelog.cmp(pfctx.filenode(), data)
                 else:
                     # its flags or its size already show that the file is
                     # modified, no need to read it
                     is_modified = True
+                    if mtime_boundary is None:
+                        mtime = None
+                    else:
+                        # a write too close to the status start could share
+                        # the mtime
+                        mtime = timestamp.reliable_mtime_of(
+                            link_stat, mtime_boundary
+                        )
                 if is_modified:
                     modified.append(f)
                     expected = self._expected_fs_state(pfctx)
@@ -2196,7 +2203,7 @@ class workingctx(committablectx, i_context.IWorkingContext):
                 elif mtime is None:
                     clean.append(f)
                 else:
-                    fixup.append((f, (link_mode, link_stat.st_size, mtime)))
+                    fixup.append((f, (mode, size, mtime)))
             except OSError:
                 # A file become inaccessible or replaced by a directory in
                 # between? Mark it as deleted, matching dirstate behavior
