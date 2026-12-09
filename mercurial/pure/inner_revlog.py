@@ -1379,6 +1379,14 @@ class InnerRevlogV2(BaseInnerRevlog):
         assert len(data) == size
         return data
 
+    @property
+    def is_writing(self):
+        """True if a writing context is open
+
+        The write stack is open exactly as long as the writing context.
+        """
+        return self._write_stack is not None
+
     @contextlib.contextmanager
     def _writing(self, transaction):
         docket = self.docket
@@ -1649,7 +1657,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         # Note: This is likely not necessary on Python 3. However, because
         # the file handle is reused for reads and may be seeked there, we need
         # to be careful before changing this.
-        if self._writinghandles is None:
+        if not self.is_writing:
             msg = b'adding revision outside `revlog._writing` context'
             raise error.ProgrammingError(msg)
         docket = self.docket
@@ -1991,7 +1999,7 @@ class InnerRevlogV2(BaseInnerRevlog):
 
         Used during revision stripping.
         """
-        assert self._writinghandles is None
+        assert not self.is_writing
         if block.end <= end:
             # nothing to strip
             return
@@ -2028,7 +2036,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         if self.feature_config.link_revs:
             lkr_updates, lkr_cutoff = self._strip_precomp_link_revs(min_link)
 
-        assert self._writinghandles is None
+        assert not self.is_writing
         if rev < len(self):
             if self.feature_config.children:
                 children_updates = self._strip_precomp_children(rev)
