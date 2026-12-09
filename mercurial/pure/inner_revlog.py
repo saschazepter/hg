@@ -1401,15 +1401,16 @@ class InnerRevlogV2(BaseInnerRevlog):
                         block = docket.get_index_block(ft, len(self.index))
                     else:
                         block = docket.get_data_block(ft)
-                    path = block.path
-                    end = block.end
-                    fh = self.opener.wopen(path)
-                    stack.enter_context(fh)
-                    fh.seek(end, os.SEEK_SET)
-                    transaction.add(path, end)
-                    if ft in self._segment_files:
-                        self._segment_files[ft].writing_handle = fh
-                    handles[ft] = (path, fh)
+                    if True:
+                        path = block.path
+                        end = block.end
+                        fh = self.opener.wopen(path)
+                        stack.enter_context(fh)
+                        fh.seek(end, os.SEEK_SET)
+                        transaction.add(path, end)
+                        if ft in self._segment_files:
+                            self._segment_files[ft].writing_handle = fh
+                        handles[ft] = (path, fh)
                 self._writinghandles = handles
                 yield
             finally:
