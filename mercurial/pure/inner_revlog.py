@@ -1432,8 +1432,13 @@ class InnerRevlogV2(BaseInnerRevlog):
         """
         file_type = block.file_type
         old_name, old_fh = self._writinghandles[file_type]
-        old_fh.close()
+        # The old handle stays open and in use until the new one is ready, so
+        # that a failure below does not leave closed handles around. Flushing
+        # it is enough for the copy to see everything written so far.
+        old_fh.flush()
         old_path = self.opener.join(old_name)
+        # XXX the docket switches to the new block before its file is ready,
+        # so a failure below leaves the docket pointing to it.
         new_block = self.docket.replace_block(block)
         new_name = new_block.path
         new_path = self.opener.join(new_name)
@@ -1449,6 +1454,7 @@ class InnerRevlogV2(BaseInnerRevlog):
         self._writinghandles[file_type] = (new_name, fh)
         if file_type in self._segment_files:
             self._segment_files[file_type].writing_handle = fh
+        old_fh.close()
         return new_block
 
     def _rewrite_index(
