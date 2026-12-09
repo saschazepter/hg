@@ -2173,12 +2173,21 @@ class workingctx(committablectx, i_context.IWorkingContext):
                     mtime = timestamp.reliable_mtime_of(
                         link_stat, mtime_boundary
                     )
-                # This still returns True for a file replaced by a directory
-                # after the lstat above.
-                if self.flags(f) != pfctx.flags():
-                    is_modified = True
+                if self._stat_flagfunc(f, link_stat) != pfctx.flags():
+                    needs_read = False
+                elif pfctx.has_content_filter():
+                    # the size on disk tells nothing about the content
+                    needs_read = True
                 else:
-                    is_modified = pfctx.cmp(fctx)
+                    size_on_disk = link_stat.st_size
+                    needs_read = pfctx._working_size_may_match(size_on_disk)
+                if needs_read:
+                    filelog = pfctx.filelog()
+                    is_modified = filelog.cmp(pfctx.filenode(), fctx.data())
+                else:
+                    # its flags or its size already show that the file is
+                    # modified, no need to read it
+                    is_modified = True
                 if is_modified:
                     modified.append(f)
                     expected = self._expected_fs_state(pfctx)
@@ -2189,8 +2198,9 @@ class workingctx(committablectx, i_context.IWorkingContext):
                 else:
                     fixup.append((f, (link_mode, link_stat.st_size, mtime)))
             except OSError:
-                # A file become inaccessible in between? Mark it as deleted,
-                # matching dirstate behavior (issue5584).
+                # A file become inaccessible or replaced by a directory in
+                # between? Mark it as deleted, matching dirstate behavior
+                # (issue5584).
                 # The dirstate has more complex behavior around whether a
                 # missing file matches a directory, etc, but we don't need to
                 # bother with that: if f has made it to this point, we're sure
