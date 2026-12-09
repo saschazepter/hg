@@ -1287,13 +1287,15 @@ Dirstate caching after a commit
 Committing an added file
 ------------------------
 
+The commit records the mode, size and mtime of the committed file, so the next
+status does not have to read it:
+
   $ echo babar > babar
   $ sleep 1
   $ hg commit -Aqm 'add babar'
   $ cached_data
-  babar: clean 644 6 -
+  babar: clean 644 6 set
   $ hg status
-  lookup: babar
 
 Committing a modified file
 --------------------------
@@ -1302,9 +1304,8 @@ Committing a modified file
   $ sleep 1
   $ hg commit -m 'modify babar'
   $ cached_data
-  babar: clean 644 11 -
+  babar: clean 644 11 set
   $ hg status
-  lookup: babar
 
 Changing the size of a committed file
 -------------------------------------
@@ -1317,7 +1318,7 @@ the file:
   $ hg commit -Aqm 'add zephir'
   $ cached_data
   babar: clean 644 11 set
-  zephir: clean 644 7 -
+  zephir: clean 644 7 set
 
   $ echo more >> zephir
   $ hg status
@@ -1382,9 +1383,8 @@ Committing an executable file
   $ sleep 1
   $ hg commit -Aqm 'add pom'
   $ cached_data | grep pom
-  pom: clean 755 4 -
+  pom: clean 755 4 set
   $ hg status pom
-  lookup: pom
 
 #endif
 
@@ -1397,9 +1397,8 @@ Committing a symlink
   $ sleep 1
   $ hg commit -Aqm 'add arthur'
   $ cached_data | grep arthur
-  arthur: clean lnk 5 -
+  arthur: clean lnk 5 set
   $ hg status arthur
-  lookup: arthur
 
 #endif
 

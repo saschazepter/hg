@@ -2494,17 +2494,15 @@ class workingctx(committablectx, i_context.IWorkingContext):
     def _committed_file_data(self, path: HgPathT) -> HgFsStateT | None:
         """return what the dirstate should record about a committed file
 
-        Only the mode and size of the file the content was read from are
-        returned. No mtime is: it would claim that the file on disk holds that
-        content, which nothing guarantees here.
+        The (mode, size, mtime) of the file the content was read from, as
+        returned by `data_fs_state`: its mtime is only set if it is reliable
+        against `mtime_boundary`. A file older than the boundary was not
+        modified after it, so it held the content read, and any later
+        modification will give it another mtime.
 
         Return None when the commit registered nothing for this file.
         """
-        committed = self._committed_files_data.get(path)
-        if committed is None:
-            return None
-        mode, size, file_mtime = committed
-        return (mode, size, None)
+        return self._committed_files_data.get(path)
 
     def markcommitted(self, node) -> None:
         with self._repo.dirstate.changing_parents(self._repo):

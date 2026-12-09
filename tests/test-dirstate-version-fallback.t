@@ -17,6 +17,11 @@ Set up a v1 repo
   $ ls -1 .hg/dirstate*
   .hg/dirstate
 
+Drop the data the commit may have cached about the files, so that the status
+below has something to write back:
+
+  $ hg debug::dirstate-drop-cache-info a file-with-somewhat-long-name-to-make-dirstate-v1-bigger-than-v2
+
 Copy v1 dirstate
   $ cp .hg/dirstate $TESTTMP/dirstate-v1-backup
 

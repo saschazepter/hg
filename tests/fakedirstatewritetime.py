@@ -4,7 +4,11 @@
 #
 #   - 'workingctx._poststatusfixup()' (= 'repo.status()')
 #   - 'committablectx.markcommitted()'
+#
+# It also emulates 'repo.commit()' taking the mtime boundary of the content it
+# commits at that time, when entering 'workingctx.committing()'.
 
+import contextlib
 
 from mercurial import (
     context,
@@ -70,9 +74,9 @@ def fakewrite(ui, func):
     orig_pack_dirstate = parsers.pack_dirstate
 
     orig_module.pack_dirstate = wrapper
-    timestamp.get_fs_now = (
-        lambda *args: fakenow
-    )  # XXX useless for this purpose now
+    # only matters for entering 'committing()', the dirstate writes do not take
+    # any mtime boundary
+    timestamp.get_fs_now = lambda *args: fakenow
     try:
         return func()
     finally:
@@ -95,8 +99,18 @@ def markcommitted(orig, committablectx, node):
     return fakewrite(ui, lambda: orig(committablectx, node))
 
 
+@contextlib.contextmanager
+def committing(orig, workingctx):
+    ui = workingctx.repo().ui
+    with contextlib.ExitStack() as stack:
+        # only entering takes the mtime boundary
+        fakewrite(ui, lambda: stack.enter_context(orig(workingctx)))
+        yield
+
+
 def extsetup(ui):
     extensions.wrapfunction(
         context.workingctx, '_poststatusfixup', _poststatusfixup
     )
     extensions.wrapfunction(context.workingctx, 'markcommitted', markcommitted)
+    extensions.wrapfunction(context.workingctx, 'committing', committing)

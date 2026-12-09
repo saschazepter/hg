@@ -23,6 +23,12 @@ Mercurial XXX.
 
 == New Experimental Features ==
 
+== Performance ==
+
+* commit: the dirstate now also records the mtime of the committed files when
+  it can be trusted, so a later status does not read them at all while they
+  are unchanged.
+
 == Deprecations ==
 
 * The `treemanifest` format is deprecated and will no longer be supported in a
