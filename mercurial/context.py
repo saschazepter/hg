@@ -1712,6 +1712,12 @@ class committablectx(basectx):
         ):
             yield self._repo[a]
 
+    mtime_boundary: TimestampT | None = None
+    """the mtime boundary of the committed content, taken before reading it
+
+    Without it, no mtime of the committed files can be trusted.
+    """
+
     @propertycache
     def _committed_files_data(self) -> dict[HgPathT, HgFsStateT]:
         """the (mode, size, mtime) of the file each committed content was read

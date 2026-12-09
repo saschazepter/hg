@@ -252,6 +252,7 @@ def _process_files(tr, ctx, ms, files, narrow_files=None):
                     linkrev,
                     tr,
                     ms,
+                    ctx.mtime_boundary,
                 )
                 if is_touched:
                     if is_touched == 'added':
@@ -303,6 +304,7 @@ def _filecommit(
     linkrev,
     tr,
     ms,
+    mtime_boundary,
 ):
     """
     commit an individual file as part of a larger transaction
@@ -315,6 +317,8 @@ def _filecommit(
         linkrev:    revision number of the changeset being created
         tr:         current transation
         ms:         mergestate object
+        mtime_boundary: boundary taken before reading the content, to trust
+                    the mtime of its file against (see `data_fs_state`)
 
     output: (filenode, touched, flags, fs_state)
 
@@ -456,8 +460,7 @@ def _filecommit(
     ):
         force_new_node = True
     # is the file changed?
-    # no mtime is recorded for the committed files yet
-    text, fs_state = fctx.data_fs_state(None)
+    text, fs_state = fctx.data_fs_state(mtime_boundary)
     if fs_state is None:
         flags = fctx.flags()
     else:
