@@ -75,28 +75,28 @@ impl PyManifestDict {
         let manifest_dict = ManifestDict::new(nodelen, data).map_err(|e| {
             PyValueError::new_err(match e {
                 ManifestError::UnsupportedNodeLength(length) => {
-                    format!("Unsupported node length ({length} bytes)")
+                    format!("Unsupported node length ({length} bytes).")
                 }
                 ManifestError::NoTrailingNewline => {
-                    "Manifest did not end in a newline".to_string()
+                    "Manifest did not end in a newline.".to_string()
                 }
                 ManifestError::InvalidLine => {
-                    "Invalid manifest line".to_string()
+                    "Invalid manifest line.".to_string()
                 }
                 ManifestError::EmptyPath => {
-                    "Manifest had an entry with a zero-length filename"
+                    "Manifest had an entry with a zero-length filename."
                         .to_string()
                 }
                 ManifestError::LineTooShort(length) => {
                     format!(
-                        "Manifest had implausibly-short line ({length} bytes)"
+                        "Manifest had implausibly-short line ({length} bytes)."
                     )
                 }
                 ManifestError::PathTooLong(length) => {
-                    format!("Manifest had a path of {length} bytes")
+                    format!("Manifest had a path of {length} bytes.")
                 }
                 ManifestError::NotSorted => {
-                    "Manifest lines not in sorted order".to_string()
+                    "Manifest lines not in sorted order.".to_string()
                 }
             })
         })?;
@@ -731,13 +731,14 @@ fn extract_node(node: &[u8]) -> PyResult<Node> {
 
 /// Converts Python manifest flags of length 0 or 1 to [`ManifestFlags`].
 fn extract_flags(flags: &[u8]) -> PyResult<ManifestFlags> {
+    // The messages, typo included, match the ones in
+    // mercurial/cext/manifest.c.
     match *flags {
-        [] => Some(ManifestFlags::EMPTY),
-        [byte] => ManifestFlags::from_byte(byte),
-        _ => None,
+        [] => Ok(ManifestFlags::EMPTY),
+        [byte] => ManifestFlags::from_byte(byte)
+            .ok_or_else(|| PyTypeError::new_err("invalid manifest flag")),
+        _ => Err(PyTypeError::new_err("flags must a 0 or 1 bytes string")),
     }
-    // The message matches the one in mercurial/cext/manifest.c.
-    .ok_or_else(|| PyTypeError::new_err("invalid manifest flag"))
 }
 
 /// Returns the entry's node and flags as a Python tuple.
