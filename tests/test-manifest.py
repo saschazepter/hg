@@ -121,6 +121,8 @@ class basemanifesttests:
         self.assertEqual(
             b'a\0' + HASH_1 + want + b'\n' + A_SHORT_MANIFEST, m.text()
         )
+        with self.assertRaises(TypeError):
+            m.setflag(b'a', b'q')
 
     def testCopy(self):
         m = self.parsemanifest(20, A_SHORT_MANIFEST)
@@ -400,10 +402,119 @@ class basemanifesttests:
             [b'a/b/c/bar.txt', b'a/b/c/foo.txt', b'a/b/d/ten.txt'], m2.keys()
         )
 
+    def testGet(self):
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+
+        self.assertEqual(BIN_HASH_1, m.get(b'foo'))
+        self.assertEqual((BIN_HASH_2, b'l'), m.find(b'bar/baz/qux.py'))
+        self.assertIsNone(m.get(b'wat'))
+        self.assertEqual(b'default', m.get(b'wat', b'default'))
+        self.assertEqual(b'', m.flags(b'wat'))
+        with self.assertRaises(KeyError):
+            m.find(b'wat')
+
+    def testItems(self):
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+
+        want = [(b'bar/baz/qux.py', BIN_HASH_2), (b'foo', BIN_HASH_1)]
+        self.assertEqual(want, list(m.items()))
+        self.assertEqual(want, list(m.iteritems()))
+
+    def testWalk(self):
+        m = self.parsemanifest(20, A_DEEPER_MANIFEST)
+
+        def walk(pat):
+            match = matchmod.match(
+                util.localpath(b'/repo'), b'', [pat], default=b'relpath'
+            )
+            return list(m.walk(match))
+
+        self.assertEqual(m.keys(), walk(b''))
+        self.assertEqual([b'app.py'], walk(b'app.py'))
+        self.assertEqual(
+            [b'a/c/london.py', b'a/c/paper.txt', b'a/c/paris.py'], walk(b'a/c')
+        )
+
+    def testWalkReportsMissingPaths(self):
+        m = self.parsemanifest(20, A_DEEPER_MANIFEST)
+
+        bad = []
+        match = matchmod.match(
+            util.localpath(b'/repo'),
+            b'',
+            [b'a/b', b'nosuchfile'],
+            default=b'relpath',
+            badfn=lambda path, msg: bad.append(path),
+        )
+
+        # Missing paths are only reported once the walk is over, so that
+        # commands print them after the files they found. Directories, such
+        # as a/b, are not missing.
+        walk = iter(m.walk(match))
+        next(walk)
+        self.assertEqual([], bad)
+        list(walk)
+        self.assertEqual([b'nosuchfile'], bad)
+
+    def testFilesNotIn(self):
+        m1 = self.parsemanifest(20, A_DEEPER_MANIFEST)
+        m2 = m1.copy()
+        del m2[b'a/b/c/bar.py']
+        del m2[b'a/green.py']
+        m2[b'a/b/c/new.py'] = BIN_HASH_1
+
+        self.assertEqual({b'a/b/c/bar.py', b'a/green.py'}, m1.filesnotin(m2))
+        self.assertEqual({b'a/b/c/new.py'}, m2.filesnotin(m1))
+
+        match = matchmod.match(
+            util.localpath(b'/repo'), b'', [b'a/b'], default=b'relpath'
+        )
+        self.assertEqual({b'a/b/c/bar.py'}, m1.filesnotin(m2, match=match))
+
+    def testHasDir(self):
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+
+        self.assertTrue(m.hasdir(b'bar/baz'))
+        self.assertFalse(m.hasdir(b'bar/baz/qux.py'))
+        self.assertFalse(m.hasdir(b'nosuchdir'))
+
 
 class testmanifestdict(unittest.TestCase, basemanifesttests):
     def parsemanifest(self, nodelen, text):
         return manifestmod.manifestdict(nodelen, text)
+
+    def testHasDirWithConsecutiveSlashes(self):
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+        m.set(b'a//b', BIN_HASH_1, b'')
+        with self.assertRaises(ValueError):
+            m.hasdir(b'a')
+
+    def testMissingKey(self):
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+
+        with self.assertRaises(KeyError):
+            del m[b'wat']
+        with self.assertRaises(KeyError):
+            m.setflag(b'wat', b'x')
+
+    def testDirs(self):
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+
+        self.assertEqual([b'', b'bar', b'bar/baz'], sorted(iter(m.dirs())))
+        self.assertTrue(m.hasdir(b''))
+
+    def testPathsThatArePrefixes(self):
+        # A path can be a prefix of another, and '/' sorts after '\0'.
+        paths = [b'a', b'a-b', b'a.b', b'a/b', b'a/b/c', b'a0', b'ab']
+        text = b''.join(p + b'\0' + HASH_1 + b'\n' for p in sorted(paths))
+        m = self.parsemanifest(20, text)
+
+        self.assertEqual(sorted(paths), m.keys())
+        for p in paths:
+            self.assertIn(p, m)
+        self.assertNotIn(b'a/', m)
+        self.assertTrue(m.hasdir(b'a/b'))
+        self.assertFalse(m.hasdir(b'a-b'))
 
     def testManifestLongHashes(self):
         m = self.parsemanifest(32, b'a\0' + b'f' * 64 + b'\n')
