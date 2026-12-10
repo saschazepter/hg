@@ -139,21 +139,10 @@ impl PyManifestDict {
         value: (&[u8], &[u8]),
     ) -> PyResult<()> {
         let path = extract_path(key)?;
-        // The PyTypeErrors here match the ones in mercurial/cext/manifest.c.
+        let (node, flags) = value;
+        let node = extract_node(node)?;
+        let flags = extract_flags(flags)?;
         Self::with_inner_write(slf, |_self_ref, mut inner| {
-            let (node, flags) = value;
-            let node: Node = node.try_into().map_err(
-                |_: std::array::TryFromSliceError| {
-                    PyTypeError::new_err("node must be a 20 bytes string")
-                },
-            )?;
-            let flags = match *flags {
-                [] => Some(ManifestFlags::EMPTY),
-                [b] => ManifestFlags::from_byte(b),
-                _ => None,
-            };
-            let flags = flags
-                .ok_or_else(|| PyTypeError::new_err("invalid manifest flag"))?;
             let _ = inner.set(path, node, flags);
             Ok(())
         })
@@ -184,14 +173,8 @@ impl PyManifestDict {
         m2: &Bound<'_, Self>,
         clean: bool,
     ) -> PyResult<Py<PyDict>> {
-        Self::with_inner_read(slf, |_self_ref, inner| {
-            // Avoid trying to take the same lock again.
-            if slf.is(m2) {
-                return Self::diff_inner(slf.py(), &inner, &inner, clean);
-            }
-            Self::with_inner_read(m2, |_m2_ref, inner2| {
-                Self::diff_inner(slf.py(), &inner, &inner2, clean)
-            })
+        Self::with_two_inner_read(slf, m2, |inner, inner2| {
+            Self::diff_inner(slf.py(), inner, inner2, clean)
         })
     }
 
@@ -248,6 +231,27 @@ impl PyManifestDict {
         let shareable_ref = unsafe { self_ref.inner.borrow_with_owner(slf) };
         let guard = shareable_ref.try_write().map_err(map_try_lock_error)?;
         f(&self_ref, guard)
+    }
+
+    /// Helper to get read-only access to the [`Self::inner`] of two
+    /// manifests, which can be the same object.
+    fn with_two_inner_read<'py, T, F>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, Self>,
+        f: F,
+    ) -> PyResult<T>
+    where
+        F: FnOnce(&ManifestDict, &ManifestDict) -> PyResult<T>,
+    {
+        Self::with_inner_read(slf, |_self_ref, inner| {
+            // Avoid trying to take the same lock again.
+            if slf.is(other) {
+                return f(&inner, &inner);
+            }
+            Self::with_inner_read(other, |_other_ref, inner2| {
+                f(&inner, &inner2)
+            })
+        })
     }
 
     /// Builds the dict for [`Self::diff`].
@@ -326,6 +330,25 @@ fn convert_tuple_iter_item(
         PyBytes::new(py, entry.flags.as_bytes()),
     );
     Ok(Some(tuple.into_pyobject(py)?.unbind()))
+}
+
+/// Converts a Python filelog node to a [`Node`].
+fn extract_node(node: &[u8]) -> PyResult<Node> {
+    // The message matches the one in mercurial/cext/manifest.c.
+    node.try_into().map_err(|_: std::array::TryFromSliceError| {
+        PyTypeError::new_err("node must be a 20 bytes string")
+    })
+}
+
+/// Converts Python manifest flags of length 0 or 1 to [`ManifestFlags`].
+fn extract_flags(flags: &[u8]) -> PyResult<ManifestFlags> {
+    match *flags {
+        [] => Some(ManifestFlags::EMPTY),
+        [byte] => ManifestFlags::from_byte(byte),
+        _ => None,
+    }
+    // The message matches the one in mercurial/cext/manifest.c.
+    .ok_or_else(|| PyTypeError::new_err("invalid manifest flag"))
 }
 
 /// Returns the entry's node and flags as a Python tuple.
