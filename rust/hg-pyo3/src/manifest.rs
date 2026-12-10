@@ -12,6 +12,7 @@ use hg::revlog::manifest::DecodedManifestEntry;
 use hg::revlog::manifest::ManifestFlags;
 use hg::revlog::manifest_dict::LazyManifest;
 use hg::revlog::manifest_dict::LazyManifestIter;
+use hg::revlog::manifest_dict::MAX_PATH_LENGTH;
 use hg::revlog::manifest_dict::ManifestError;
 use hg::utils::hg_path::HgPath;
 use pyo3::Bound;
@@ -75,6 +76,9 @@ impl PyLazyManifest {
                         "Manifest had implausibly-short line ({length} bytes)"
                     )
                 }
+                ManifestError::PathTooLong(length) => {
+                    format!("Manifest had a path of {length} bytes")
+                }
                 ManifestError::NotSorted => {
                     "Manifest lines not in sorted order".to_string()
                 }
@@ -132,6 +136,7 @@ impl PyLazyManifest {
         key: &[u8],
         value: (&[u8], &[u8]),
     ) -> PyResult<()> {
+        let path = extract_path(key)?;
         // The PyTypeErrors here match the ones in mercurial/cext/manifest.c.
         Self::with_inner_write(slf, |_self_ref, mut inner| {
             let (node, flags) = value;
@@ -147,7 +152,7 @@ impl PyLazyManifest {
             };
             let flags = flags
                 .ok_or_else(|| PyTypeError::new_err("invalid manifest flag"))?;
-            let _ = inner.set(HgPath::new(key), node, flags);
+            let _ = inner.set(path, node, flags);
             Ok(())
         })
     }
@@ -333,4 +338,16 @@ pub fn init_module<'py>(
     let m = new_submodule(py, package, "manifest")?;
     m.add_class::<PyLazyManifest>()?;
     Ok(m)
+}
+
+/// Converts `key` to a path, raising `ValueError` if it is too long for a
+/// manifest to hold.
+fn extract_path(key: &[u8]) -> PyResult<&HgPath> {
+    if key.len() > MAX_PATH_LENGTH {
+        return Err(PyValueError::new_err(format!(
+            "manifest path of {} bytes is longer than {MAX_PATH_LENGTH}",
+            key.len()
+        )));
+    }
+    Ok(HgPath::new(key))
 }

@@ -35,6 +35,15 @@ const NULL_SIZE: usize = 1;
 /// Size of the newline that ends a line.
 const NEWLINE_SIZE: usize = 1;
 
+/// Size of the flag after the node, when there is one.
+const FLAG_SIZE: usize = 1;
+
+/// The longest path that a manifest can hold, so that the length of each of
+/// its lines, whatever the flags, fits in [`Line::len`]. File systems limit
+/// paths to much less.
+pub const MAX_PATH_LENGTH: usize =
+    u16::MAX as usize - NULL_SIZE - HEX_NODE_LENGTH - FLAG_SIZE - NEWLINE_SIZE;
+
 /// Minimum length of a manifest line (1 byte path, \0, node, \n).
 const MINIMUM_LINE_LENGTH: usize =
     1 + NULL_SIZE + HEX_NODE_LENGTH + NEWLINE_SIZE;
@@ -56,6 +65,8 @@ pub enum ManifestError {
     /// Manifest has a line whose length (including newline) is too short to
     /// be valid.
     LineTooShort(usize),
+    /// Manifest has a path of this length, longer than [`MAX_PATH_LENGTH`].
+    PathTooLong(usize),
     /// The paths in the manifest are not in ascending order.
     NotSorted,
     /// A line in the manifest is invalid for some other reason.
@@ -275,6 +286,8 @@ impl LazyManifest {
 
     /// Maps `path` to `(node, flags)` in the manifest.
     /// Returns true if it overwrote an existing path.
+    ///
+    /// `path` must be at most [`MAX_PATH_LENGTH`] bytes long.
     pub fn set(
         &mut self,
         path: &HgPath,
@@ -413,6 +426,12 @@ impl LazyManifest {
         let last = str.last().expect("already checked minimum length");
         let flags =
             ManifestFlags::from_byte(*last).unwrap_or(ManifestFlags::EMPTY);
+        let flag_size = if flags.is_empty() { 0 } else { FLAG_SIZE };
+        let path_len =
+            len - flag_size - HEX_NODE_LENGTH - NULL_SIZE - NEWLINE_SIZE;
+        if path_len > MAX_PATH_LENGTH {
+            return Err(ManifestError::PathTooLong(path_len));
+        }
         let line = Line { offset: u_u32(offset), len: u_u16(len), flags };
         if str[line.path_len()] != b'\0' {
             return Err(ManifestError::InvalidLine);
@@ -1680,6 +1699,35 @@ mod tests {
         }
 
         manifest.check();
+    }
+
+    /// Test that the longest paths fit, whatever the flags, and that longer
+    /// ones are refused.
+    #[test]
+    fn test_max_path_length() {
+        let text = |path_len: usize| {
+            let mut text = vec![b'a'; path_len];
+            text.extend_from_slice(
+                b"\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n",
+            );
+            text
+        };
+
+        let mut manifest =
+            LazyManifest::new(NODE_BYTES_LENGTH, text(MAX_PATH_LENGTH))
+                .unwrap();
+        let longest = vec![b'a'; MAX_PATH_LENGTH];
+        manifest.set(path(&longest), node_n(1), ManifestFlags::EXEC);
+        let mut expected = longest.clone();
+        expected.extend_from_slice(format!("\0{:x}x\n", node_n(1)).as_bytes());
+        assert_eq!(manifest.compact(), expected);
+
+        let manifest =
+            LazyManifest::new(NODE_BYTES_LENGTH, text(MAX_PATH_LENGTH + 1));
+        assert_eq!(
+            manifest.err(),
+            Some(ManifestError::PathTooLong(MAX_PATH_LENGTH + 1))
+        );
     }
 
     /// Test that manifests with long paths work.
