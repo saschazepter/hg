@@ -252,8 +252,8 @@ impl ManifestDict {
         clean: bool,
     ) -> ManifestDictDiffIter<'a> {
         ManifestDictDiffIter {
-            left: self.iter(),
-            right: other.iter(),
+            left: self.raw_iter(),
+            right: other.raw_iter(),
             next_left: None,
             next_right: None,
             advance_left: true,
@@ -606,6 +606,33 @@ impl<'a> RawEntry<'a> {
             Self::Edited(path, state) => Ok(state.entry(path)),
         }
     }
+
+    /// Returns true if this entry has the same node and flags as `other`,
+    /// which comes from a manifest whose text is `other_data`.
+    fn same_state(
+        &self,
+        data: &[u8],
+        other: &Self,
+        other_data: &[u8],
+    ) -> Result<bool, RevlogError> {
+        match (self, other) {
+            // Both are in their manifest's text, so compare that rather than
+            // decoding the nodes. Mercurial always writes lowercase hex, and
+            // the C implementation compares the text too.
+            (Self::Line(line), Self::Line(other_line)) => {
+                let entry = line.read(data);
+                let other_entry = other_line.read(other_data);
+                Ok(entry.flags == other_entry.flags
+                    && entry.hex_node_id == other_entry.hex_node_id)
+            }
+            _ => {
+                let entry = self.decode(data)?;
+                let other_entry = other.decode(other_data)?;
+                Ok(entry.node == other_entry.node
+                    && entry.flags == other_entry.flags)
+            }
+        }
+    }
 }
 
 /// An iterator over manifest entries, without decoding.
@@ -695,28 +722,45 @@ pub enum ManifestDictDiffItem<'a> {
 }
 
 /// An iterator over the differences between two manifests.
+///
+/// It compares the entries without decoding them, so that it only decodes
+/// the ones it yields.
 pub struct ManifestDictDiffIter<'a> {
-    left: ManifestDictIter<'a>,
-    right: ManifestDictIter<'a>,
-    next_left: Option<DecodedManifestEntry<'a>>,
-    next_right: Option<DecodedManifestEntry<'a>>,
+    left: RawIter<'a>,
+    right: RawIter<'a>,
+    next_left: Option<RawEntry<'a>>,
+    next_right: Option<RawEntry<'a>>,
     advance_left: bool,
     advance_right: bool,
     clean: bool,
 }
 
 impl<'a> ManifestDictDiffIter<'a> {
+    /// Returns the text that the entries of [`Self::left`] point into.
+    fn left_data(&self) -> &'a [u8] {
+        &self.left.inner.data
+    }
+
+    /// Returns the text that the entries of [`Self::right`] point into.
+    fn right_data(&self) -> &'a [u8] {
+        &self.right.inner.data
+    }
+
     /// Compares two entries that have the same path. Returns `None` if they
     /// are the same and [`Self::clean`] is false.
     fn compare(
         &self,
-        left: DecodedManifestEntry<'a>,
-        right: DecodedManifestEntry<'a>,
-    ) -> Option<ManifestDictDiffItem<'a>> {
-        if left != right {
-            return Some(ManifestDictDiffItem::Changed(left, right));
+        left: RawEntry<'a>,
+        right: RawEntry<'a>,
+    ) -> Result<Option<ManifestDictDiffItem<'a>>, RevlogError> {
+        let (left_data, right_data) = (self.left_data(), self.right_data());
+        if !left.same_state(left_data, &right, right_data)? {
+            let left = left.decode(left_data)?;
+            let right = right.decode(right_data)?;
+            return Ok(Some(ManifestDictDiffItem::Changed(left, right)));
         }
-        self.clean.then_some(ManifestDictDiffItem::Clean(left.path))
+        let path = left.path(left_data);
+        Ok(self.clean.then_some(ManifestDictDiffItem::Clean(path)))
     }
 }
 
@@ -731,45 +775,43 @@ impl<'a> Iterator for ManifestDictDiffIter<'a> {
         use ManifestDictDiffItem::Removed;
         loop {
             if self.advance_left {
-                self.next_left = match self.left.next().transpose() {
-                    Ok(entry) => entry,
-                    Err(e) => return Some(Err(e)),
-                };
+                self.next_left = self.left.next();
                 self.advance_left = false;
             }
             if self.advance_right {
-                self.next_right = match self.right.next().transpose() {
-                    Ok(entry) => entry,
-                    Err(e) => return Some(Err(e)),
-                };
+                self.next_right = self.right.next();
                 self.advance_right = false;
             }
-            let mut take_left = |left| {
+            let (left_data, right_data) = (self.left_data(), self.right_data());
+            let mut take_left = |left: RawEntry<'a>| {
                 self.advance_left = true;
-                Removed(left)
+                left.decode(left_data).map(Removed)
             };
-            let mut take_right = |right| {
+            let mut take_right = |right: RawEntry<'a>| {
                 self.advance_right = true;
-                Added(right)
+                right.decode(right_data).map(Added)
             };
             let item = match (self.next_left, self.next_right) {
                 (None, None) => return None,
                 (Some(left), None) => take_left(left),
                 (None, Some(right)) => take_right(right),
-                (Some(left), Some(right)) => match left.path.cmp(right.path) {
-                    Ordering::Less => take_left(left),
-                    Ordering::Greater => take_right(right),
-                    Ordering::Equal => {
-                        self.advance_left = true;
-                        self.advance_right = true;
-                        match self.compare(left, right) {
-                            None => continue,
-                            Some(item) => item,
+                (Some(left), Some(right)) => {
+                    match left.path(left_data).cmp(right.path(right_data)) {
+                        Ordering::Less => take_left(left),
+                        Ordering::Greater => take_right(right),
+                        Ordering::Equal => {
+                            self.advance_left = true;
+                            self.advance_right = true;
+                            match self.compare(left, right) {
+                                Ok(None) => continue,
+                                Ok(Some(item)) => Ok(item),
+                                Err(e) => Err(e),
+                            }
                         }
                     }
-                },
+                }
             };
-            return Some(Ok(item));
+            return Some(item);
         }
     }
 }
@@ -1581,6 +1623,24 @@ mod tests {
                 Clean(path(b"e.txt")),
             ]
         );
+    }
+
+    /// Test that `diff` compares nodes as they are written, like the C
+    /// implementation: the same node in another case is a change, and a node
+    /// that is not hex is only an error in an entry that is yielded.
+    #[test]
+    fn test_diff_raw() {
+        let lower = new(b"a.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n");
+        let upper = new(b"a.txt\x001CBA44D2EE7E7F148329F51923E71A319168E2E5\n");
+        let entry = DecodedManifestEntry {
+            path: path(b"a.txt"),
+            node: node(b"1cba44d2ee7e7f148329f51923e71a319168e2e5"),
+            flags: ManifestFlags::EMPTY,
+        };
+        assert_eq!(diff(&lower, &upper, false), &[Changed(entry, entry)]);
+
+        let bad = new(b"a.txt\x00zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n");
+        assert_eq!(diff(&bad, &bad, true), &[Clean(path(b"a.txt"))]);
     }
 
     /// Test diffing an empty manifest to/from a nonempty manifest.
