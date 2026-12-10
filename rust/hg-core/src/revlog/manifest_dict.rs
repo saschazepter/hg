@@ -258,11 +258,23 @@ impl ManifestDict {
 
     /// Returns true if the manifest contains the given path.
     pub fn contains(&self, path: &HgPath) -> bool {
-        match self.edits.get(path).map(|edit| edit.operation) {
-            Some(Operation::Insert(_) | Operation::Update(_)) => true,
-            Some(Operation::Remove) => false,
-            None => Self::binary_search(&self.lines, &self.data, path).is_ok(),
+        self.raw_get(path).is_some()
+    }
+
+    /// Looks up a path in the manifest, without decoding.
+    fn raw_get(&self, path: &HgPath) -> Option<RawEntry<'_>> {
+        // Use get_key_value to make the lifetime attached to the path in the
+        // ManifestDict, not the lifetime of the path parameter.
+        if let Some((path, edit)) = self.edits.get_key_value(path) {
+            return match edit.operation {
+                Operation::Insert(state) | Operation::Update(state) => {
+                    Some(RawEntry::Edited(path, state))
+                }
+                Operation::Remove => None,
+            };
         }
+        let index = Self::binary_search(&self.lines, &self.data, path).ok()?;
+        Some(RawEntry::Line(self.lines[index]))
     }
 
     /// Looks up a path in the manifest.
@@ -270,21 +282,7 @@ impl ManifestDict {
         &self,
         path: &HgPath,
     ) -> Result<Option<DecodedManifestEntry<'_>>, RevlogError> {
-        // Use get_key_value to make the lifetime attached to the path in the
-        // ManifestDict, not the lifetime of the path parameter.
-        if let Some((path, edit)) = self.edits.get_key_value(path) {
-            return Ok(match &edit.operation {
-                Operation::Insert(state) | Operation::Update(state) => {
-                    Some(state.entry(path))
-                }
-                Operation::Remove => None,
-            });
-        }
-        let Ok(index) = Self::binary_search(&self.lines, &self.data, path)
-        else {
-            return Ok(None);
-        };
-        Ok(Some(self.lines[index].read(&self.data).decode()?))
+        self.raw_get(path).map(|entry| entry.decode(&self.data)).transpose()
     }
 
     /// Maps `path` to `(node, flags)` in the manifest.
@@ -590,6 +588,9 @@ impl<'a> RawEntry<'a> {
     }
 
     /// Decodes the entry.
+    // Without inlining, iterating is about 10% slower and diffing about 30%
+    // slower now that `get` also calls this.
+    #[inline]
     fn decode(
         &self,
         data: &'a [u8],
