@@ -207,6 +207,12 @@ impl ManifestDict {
         ManifestDictIter { raw: self.raw_iter() }
     }
 
+    /// Returns an iterator over the paths in the manifest. Unlike
+    /// [`Self::iter`], this does not decode the rest of each entry.
+    pub fn iter_paths(&self) -> ManifestDictPathIter<'_> {
+        ManifestDictPathIter { raw: self.raw_iter() }
+    }
+
     /// Returns an iterator over manifest entries, without decoding.
     fn raw_iter(&self) -> RawIter<'_> {
         let mut iter_edits = self.edits.iter();
@@ -643,6 +649,20 @@ impl<'a> Iterator for RawIter<'a> {
             return Some(RawEntry::Line(self.inner.lines[i]));
         }
         None
+    }
+}
+
+/// An iterator over the paths in a manifest.
+pub struct ManifestDictPathIter<'a> {
+    raw: RawIter<'a>,
+}
+
+impl<'a> Iterator for ManifestDictPathIter<'a> {
+    type Item = &'a HgPath;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let entry = self.raw.next()?;
+        Some(entry.path(&self.raw.inner.data))
     }
 }
 
@@ -1111,6 +1131,18 @@ mod tests {
             file.txt\x00e14fa8304bb04039a7e7e7ffa170715fa2136e47\n";
         let manifest = ManifestDict::new(NODE_BYTES_LENGTH, text.to_vec());
         assert_eq!(manifest.err(), Some(ManifestError::NotSorted));
+    }
+
+    /// Test that `iter_paths` does not stop at a node that is not hex, as it
+    /// does not decode nodes, unlike `iter`.
+    #[test]
+    fn test_iter_paths_bad_node() {
+        let text = b"a.txt\x00zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n\
+            b.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n";
+        let manifest = new(text);
+        assert!(manifest.iter().next().unwrap().is_err());
+        let paths: Vec<_> = manifest.iter_paths().collect();
+        assert_eq!(paths, [path(b"a.txt"), path(b"b.txt")]);
     }
 
     /// Test parsing a manifest with an unsupported node length.

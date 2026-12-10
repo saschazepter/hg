@@ -13,6 +13,7 @@ use hg::revlog::manifest::ManifestFlags;
 use hg::revlog::manifest_dict::MAX_PATH_LENGTH;
 use hg::revlog::manifest_dict::ManifestDict;
 use hg::revlog::manifest_dict::ManifestDictIter;
+use hg::revlog::manifest_dict::ManifestDictPathIter;
 use hg::revlog::manifest_dict::ManifestError;
 use hg::utils::hg_path::HgPath;
 use pyo3::Bound;
@@ -283,17 +284,16 @@ py_shared_iterator!(
     PyBytes,
     PyManifestDict,
     inner,
-    ManifestDictIter<'static>,
-    |manifest_dict| manifest_dict.iter(),
+    ManifestDictPathIter<'static>,
+    |manifest_dict| manifest_dict.iter_paths(),
     convert_path_iter_item
 );
 
 fn convert_path_iter_item(
     py: Python,
-    item: Result<DecodedManifestEntry<'_>, RevlogError>,
+    path: &HgPath,
 ) -> PyResult<Option<Py<PyBytes>>> {
-    let entry = item.into_pyerr(py)?;
-    Ok(Some(PyBytes::new(py, entry.path.as_bytes()).unbind()))
+    Ok(Some(PyBytes::new(py, path.as_bytes()).unbind()))
 }
 
 py_shared_iterator!(
