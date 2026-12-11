@@ -575,9 +575,6 @@ where
 
         self.range_start = u32_sub_offset(self.range_start, offset);
         self.range_end = u32_sub_offset(self.range_end, offset);
-
-        // this call is temporary and will be removed in a subsequent commit
-        self.propagate_offset();
     }
 
     /// Propagate pending offset to this Interval's direct children
@@ -915,7 +912,8 @@ where
 
         while let Some(current_node) = stack.pop() {
             match current_node {
-                EditTree::Pair { interval } => {
+                EditTree::Pair { mut interval } => {
+                    interval.propagate_offset();
                     stack.push(*interval.right);
                     stack.push(*interval.left);
                 }
@@ -982,6 +980,7 @@ where
     /// Folds this interval with its right child, returning the left child
     fn fold_with_right(&mut self) -> EditTree<P, D> {
         assert!(!self.is_block());
+        self.as_pair().propagate_offset();
 
         let mut left_child = EditTree::empty_block();
         std::mem::swap(self.as_pair().left.as_mut(), &mut left_child);
@@ -996,6 +995,7 @@ where
     /// Folds this interval with its left child, returning the right child
     fn fold_with_left(&mut self) -> EditTree<P, D> {
         assert!(!self.is_block());
+        self.as_pair().propagate_offset();
 
         let mut right_child = EditTree::empty_block();
         std::mem::swap(self.as_pair().right.as_mut(), &mut right_child);
@@ -1013,6 +1013,7 @@ where
         assert!(!self.is_block());
 
         let interval = self.as_pair();
+        interval.propagate_offset();
 
         assert!(interval.right.is_block());
         assert!(interval.left.range_end() == interval.right.range_start());
@@ -1038,6 +1039,8 @@ where
         // special case: we're the parent of leftmost, we fold
         assert!(!self.is_block());
 
+        self.as_pair().propagate_offset();
+
         if self.as_pair().left.is_block() {
             // deal separately with this
             self.fold_with_right()
@@ -1046,6 +1049,7 @@ where
             let mut depth = 1; // we already descended by one by taking self.left.as_pair()
 
             while !last_node.as_pair().left.is_block() {
+                last_node.as_pair().propagate_offset();
                 last_node = last_node.as_pair().left.as_mut();
                 depth += 1;
             }
@@ -1072,8 +1076,11 @@ where
             return self;
         }
 
+        self.as_pair().propagate_offset();
+
         let mut cur_leaf = self.as_pair().right.as_mut();
         while !cur_leaf.is_block() {
+            cur_leaf.as_pair().propagate_offset();
             cur_leaf = cur_leaf.as_pair().right.as_mut();
         }
         cur_leaf
@@ -1087,10 +1094,13 @@ where
             return;
         }
 
+        self.as_pair().propagate_offset();
+
         let mut range_end = self.range_end();
 
         let mut cur_leaf = self.as_pair().right.as_mut();
         while !cur_leaf.is_block() {
+            cur_leaf.as_pair().propagate_offset();
             cur_leaf = cur_leaf.as_pair().right.as_mut();
         }
 
@@ -1122,6 +1132,7 @@ where
 
         let mut current_left = self;
         while !current_left.is_block() {
+            current_left.as_pair().propagate_offset();
             current_left.as_pair().range_start = edit.start();
             current_left = current_left.as_pair().left.as_mut();
         }
@@ -1146,6 +1157,7 @@ where
 
         let mut current_right = self;
         while !current_right.is_block() {
+            current_right.as_pair().propagate_offset();
             current_right.as_pair().range_end = edit.end();
             current_right = current_right.as_pair().right.as_mut();
         }
@@ -1275,6 +1287,8 @@ where
             I::Joint => {
                 // it's an interval !
                 let interval = self.as_pair();
+                interval.propagate_offset();
+
                 let left_child = interval.left.as_mut();
                 let right_child = interval.right.as_mut();
 
