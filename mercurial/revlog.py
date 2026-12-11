@@ -4596,8 +4596,10 @@ class revlog:
             # account. Use raw entry from index.
             flags = entry[0] & 0xFFFF
             linkrev = entry[4]
-            p1 = index[entry[5]][7]
-            p2 = index[entry[6]][7]
+            p1_rev = entry[5]
+            p1 = index[p1_rev][7]
+            p2_rev = entry[6]
+            p2 = index[p2_rev][7]
             node = entry[7]
 
             if hasmeta_change == HM_DOWN and flags & REVIDX_HASMETA:
@@ -4638,7 +4640,7 @@ class revlog:
 
                 # We no longer use parent ordering as a trick, so order them
                 # back to something less surprising.
-                if p1 == nullrev and p2 != nullrev:
+                if p1_rev == nullrev and p2_rev != nullrev:
                     p1, p2 = p2, p1
 
             # We will let the encoding decide what is a snapshot

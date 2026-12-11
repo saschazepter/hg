@@ -675,8 +675,7 @@ The upgrade moves the real parent to the first place.
   delta-info-revlog
      rev linkrev       nodeid    p1-nodeid    p2-nodeid
        0       2 37d9b5d994ea 000000000000 000000000000
-       1       3 e46d763cfd31 000000000000 37d9b5d994ea (known-bad-output !)
-       1       3 e46d763cfd31 37d9b5d994ea 000000000000 (missing-correct-output !)
+       1       3 e46d763cfd31 37d9b5d994ea 000000000000
   $ hg debugrename -r 3 b
   b renamed from a:a6fa03f9bf64401ad3d1ff52ddfbc3eeb3c0428d
   $ hg status --copies --rev 1 --rev 3
@@ -691,22 +690,19 @@ The upgrade moves the real parent to the first place.
   delta-info-revlog
      rev linkrev       nodeid    p1-nodeid    p2-nodeid
        0       2 37d9b5d994ea 000000000000 000000000000
-       1       3 e46d763cfd31 000000000000 37d9b5d994ea (known-bad-output !)
-       1       3 e46d763cfd31 37d9b5d994ea 000000000000 (missing-correct-output !)
+       1       3 e46d763cfd31 37d9b5d994ea 000000000000
 
 The downgrade puts the null parent back, so the rename is kept.
 
   $ convert no
      rev linkrev       nodeid    p1-nodeid    p2-nodeid
        0       2 37d9b5d994ea 000000000000 000000000000
-       1       3 e46d763cfd31 37d9b5d994ea 000000000000 (known-bad-output !)
-       1       3 e46d763cfd31 000000000000 37d9b5d994ea (missing-correct-output !)
+       1       3 e46d763cfd31 000000000000 37d9b5d994ea
   $ hg debugrename -r 3 b
-  b not renamed (known-bad-output !)
-  b renamed from a:a6fa03f9bf64401ad3d1ff52ddfbc3eeb3c0428d (missing-correct-output !)
+  b renamed from a:a6fa03f9bf64401ad3d1ff52ddfbc3eeb3c0428d
   $ hg status --copies --rev 1 --rev 3
   A b
-    a (missing-correct-output !)
+    a
   R a
 #endif
   $ hg verify -q

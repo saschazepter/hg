@@ -31,7 +31,13 @@ Mercurial XXX.
   Files that the destination did not touch used to be recorded as descending
   from the second parent only, making annotate incorrect.
 
+* delta-info: an upgrade to the delta-info format with debugupgraderepo now
+  orders the parents of file revisions as a new repository does. A later
+  downgrade used to lose the copy source of a file renamed on one side of a
+  merge.
+
 == Backwards Compatibility Changes ==
+
 
 == Internal API Changes ==
 
