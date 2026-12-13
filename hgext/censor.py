@@ -69,7 +69,7 @@ testedwith = b'ships-with-hg-core'
         ),
         (b't', b'tombstone', b'', _(b'replacement tombstone data'), _(b'TEXT')),
     ],
-    _(b'-r REV [-t TEXT] [FILE]'),
+    _(b'-r REV [-t TEXT] FILE'),
     helpcategory=command.CATEGORY_MAINTENANCE,
 )
 def censor(ui, repo, path, rev=(), tombstone=b'', check_heads=True, **opts):
