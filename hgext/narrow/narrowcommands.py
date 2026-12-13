@@ -507,7 +507,7 @@ def trackedcmd(ui, repo, remotepath=None, *pats, **opts):
     Excluding files that were never included has no effect.
 
     Each included or excluded entry is in the format described by
-    'hg help patterns'.
+    :hg:`help patterns`.
 
     The options allow you to add or remove included and excluded expressions.
 

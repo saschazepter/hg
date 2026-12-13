@@ -17,10 +17,10 @@ Typical uses for censor are due to security or legal requirements, including::
  * Licensed data/code/libraries for which the license has expired
  * Personally Identifiable Information or other private data
 
-Censored nodes can interrupt mercurial's typical operation whenever the excised
-data needs to be materialized. Some commands, like ``hg cat``/``hg revert``,
-simply fail when asked to produce censored data. Others, like ``hg verify`` and
-``hg update``, must be capable of tolerating censored data to continue to
+Censored nodes can interrupt Mercurial's typical operation whenever the excised
+data needs to be materialized. Some commands, like :hg:`cat`/:hg:`revert`,
+simply fail when asked to produce censored data. Others, like :hg:`verify` and
+:hg:`update`, must be capable of tolerating censored data to continue to
 function in a meaningful way. Such commands only tolerate censored file
 As having a censored version in a checkout is impractical. The current head
 revisions of the repository are checked. If the revision to be censored is in

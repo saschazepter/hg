@@ -62,7 +62,7 @@ The ``[track]`` section specifies which files are stored as LFS (or
 not). Each line is keyed by a file pattern, with a predicate value.
 The first file pattern match is used, so put more specific patterns
 first.  The available predicates are ``all()``, ``none()``, and
-``size()``. See "hg help filesets.size" for the latter.
+``size()``. See :hg:`help filesets.size` for the latter.
 
 Example versioned ``.hglfs`` file::
 
