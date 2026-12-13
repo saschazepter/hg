@@ -50,7 +50,7 @@ configured central server.  No LFS files are transferred on
 :hg:`pull` or :hg:`clone`.  Instead, the files are downloaded on
 demand as they need to be read, if a cached copy cannot be found
 locally.  Both committing and downloading an LFS file will link the
-file to a usercache, to speed up future access.  See the `usercache`
+file to a usercache, to speed up future access.  See the ``usercache``
 config setting described below.
 
 The extension reads its configuration from a versioned ``.hglfs``

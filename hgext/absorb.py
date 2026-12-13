@@ -1142,7 +1142,7 @@ def absorbcmd(ui, repo, *pats, **opts):
     observed by :hg:`status` or :hg:`diff` afterwards. In other words,
     absorb does not write to the working directory.
 
-    Changesets outside the revset `::. and not public() and not merge()` will
+    Changesets outside the revset ``::. and not public() and not merge()`` will
     not be changed.
 
     Changesets that become empty after applying the changes will be deleted.
