@@ -14,7 +14,7 @@
   - Mercurial [hg]
   - CVS [cvs]
   - Darcs [darcs]
-  - git [git]
+  - Git [git]
   - Subversion [svn]
   - Monotone [mtn]
   - GNU Arch [gnuarch]
@@ -365,7 +365,7 @@
                 records the given string as a 'convert_source' extra value on
                 each commit made in the target repository. The default is None.
   convert.hg.preserve-hash
-                only works with mercurial sources. Make convert prevent
+                only works with Mercurial sources. Make convert prevent
                 performance improvement to the list of modified files in commits
                 when such an improvement would cause the hash of a commit to
                 change. The default is False.

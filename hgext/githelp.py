@@ -4,9 +4,9 @@
 #
 # This software may be used and distributed according to the terms of the
 # GNU General Public License version 2 or any later version.
-"""try mapping git commands to Mercurial commands
+"""try mapping Git commands to Mercurial commands
 
-Tries to map a given git command to a Mercurial command:
+Tries to map a given Git command to a Mercurial command::
 
   $ hg githelp -- git checkout master
   hg update master
@@ -59,7 +59,7 @@ def convert(s):
     helpbasic=True,
 )
 def githelp(ui, repo, *args, **kwargs):
-    """suggests the Mercurial equivalent of the given git command
+    """suggests the Mercurial equivalent of the given Git command
 
     Usage: hg githelp -- <git command>
     """
@@ -510,7 +510,7 @@ def commit(ui, repo, *args, **kwargs):
 def deprecated(ui, repo, *args, **kwargs):
     ui.warn(
         _(
-            b'this command has been deprecated in the git project, '
+            b'this command has been deprecated in the Git project, '
             b'thus isn\'t supported by this tool\n\n'
         )
     )

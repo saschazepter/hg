@@ -237,7 +237,7 @@ githelp for stash clear
 
 githelp for whatchanged should show deprecated message
   $ hg githelp -- whatchanged -p
-  this command has been deprecated in the git project, thus isn't supported by this tool
+  this command has been deprecated in the Git project, thus isn't supported by this tool
   
 
 githelp for git branch -m renaming
