@@ -5,7 +5,14 @@
 # This software may be used and distributed according to the terms of the
 # GNU General Public License version 2 or any later version.
 
-'''adds a new flag extras to commit (ADVANCED)'''
+'''adds a new flag --extra to :hg:`commit` (ADVANCED)
+
+The data provided should be in KEY=VALUE format where KEY can only contain
+ASCII letters, digits, '_' and '-'.
+
+This extension will refuse to modify commit extras that are used internally by
+Mercurial.
+'''
 
 from __future__ import annotations
 
