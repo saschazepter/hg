@@ -75,20 +75,20 @@ Given the following store, representing all files ever known to the repository::
               ├── confidential-file1
               └── confidential-file2
 
-One could define the following shards::
+One could define the following shards:
 
   * ``foo``, that includes ``foo``
   * ``foo.confidential``, that includes ``foo/bar/confidential``
 
-This would mean that shard ``foo`` contains::
+This would mean that shard ``foo`` contains:
 
-    * ``foo/bar/baz/file1``
-    * ``foo/bar/baz/file2``
+  * ``foo/bar/baz/file1``
+  * ``foo/bar/baz/file2``
 
-And shard ``foo.confidential`` contains::
+And shard ``foo.confidential`` contains:
 
-    * ``foo/bar/confidential/confidential-file1``
-    * ``foo/bar/confidential/confidential-file2``
+  * ``foo/bar/confidential/confidential-file1``
+  * ``foo/bar/confidential/confidential-file2``
 
 In this example, ``file1`` and ``file2`` are not contained in any explicitly
 defined shard. As a result, they are contained by the implicit ``base`` shard.
@@ -108,17 +108,17 @@ explicit dependencies between shards. In our above example, we could define a
 subtree.
 
 Note that the set of paths in the current working copy may only be a subset of
-the the store. In our example, we can imagine that
+the store. In our example, we can imagine that
 ``foo/bar/confidential-module`` has been split into the files in
 ``foo/bar/confidential`` and removed from the working copy.
 
 In addition to the implicit ``base`` shard, there is also the implicit
-``.hg-files`` shard, which contains special paths used by Mercurial::
+``.hg-files`` shard, which contains special paths used by Mercurial:
 
-    * ``.hgignore``
-    * ``.hgtags``
-    * ``.hgsub``
-    * ``.hgsubstate``
+  * ``.hgignore``
+  * ``.hgtags``
+  * ``.hgsub``
+  * ``.hgsubstate``
 
 This shard will be automatically included in every ``Shape`` to make sure
 Mercurial has the data it needs to operate on each revision.
@@ -153,7 +153,7 @@ Unless this flexibility becomes really important for someone in the future,
 the current direction is to deprecate the narrowspec usage and remove its
 support entirely in later versions in favor of store shapes.
 
-Here the advantages of store shapes::
+Here are the advantages of store shapes:
 
   * We can define clonebundles for usual patterns
   * We can nest and generally compose includes and excludes
@@ -179,7 +179,7 @@ created and modified directly by the narrow server's administrators.
 become mandatory in future releases, once such a command exists,
 as changing shapes can lead to (sometimes surprising) client breakage.
 
-The current (experimental!) format is the following::
+The current (experimental!) format is the following:
 
   * ``version`` (required): its value must be ``0``
   * ``shards`` (required): a list of <shardconfig>
@@ -192,7 +192,7 @@ The current (experimental!) format is the following::
         shard depends on.
     * ``shape`` (optional): If ``true``, this as a user-accessible shape.
 
-Constraints::
+Constraints:
 
   * Shard names must be unique within the config
   * Shard names must only contain bytes that are either lowercase alphanumeric

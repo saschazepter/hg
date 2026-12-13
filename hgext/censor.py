@@ -11,7 +11,7 @@ revision *without updating the changeset hash.* This allows existing history to
 remain valid while preventing future clones/pulls from receiving the erased
 data.
 
-Typical uses for censor are due to security or legal requirements, including::
+Typical uses for censor are due to security or legal requirements, including:
 
  * Passwords, private keys, cryptographic material
  * Licensed data/code/libraries for which the license has expired

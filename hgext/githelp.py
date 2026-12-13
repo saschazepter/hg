@@ -61,7 +61,9 @@ def convert(s):
 def githelp(ui, repo, *args, **kwargs):
     """suggests the Mercurial equivalent of the given Git command
 
-    Usage: hg githelp -- <git command>
+    Usage::
+
+      hg githelp -- <git command>
     """
 
     if len(args) == 0 or (len(args) == 1 and args[0] == b'git'):
