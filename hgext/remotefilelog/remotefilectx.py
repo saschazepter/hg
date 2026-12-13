@@ -25,6 +25,7 @@ from mercurial import (
 from mercurial.interfaces import (
     repository,
 )
+from mercurial.utils import stringutil
 from . import (
     fileserverclient,
     shallowutil,
@@ -359,7 +360,8 @@ class remotefilectx(context.filectx):
             logmsg = b'remotefilelog prefetching not found'
             return None
         except Exception as e:
-            logmsg = b'remotefilelog prefetching failed (%s)' % e
+            logmsg = b'remotefilelog prefetching failed (%s)'
+            logmsg %= stringutil.forcebytestr(e)
             return None
         finally:
             elapsed = time.time() - start
