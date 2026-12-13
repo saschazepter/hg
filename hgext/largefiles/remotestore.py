@@ -82,7 +82,11 @@ class remotestore(basestore.basestore):
             # keep trying with the other files... they will probably
             # all fail too.
             raise error.Abort(
-                b'%s: %s' % (urlutil.hidepassword(self.url), e.reason)
+                b'%s: %s'
+                % (
+                    urlutil.hidepassword(self.url),
+                    stringutil.forcebytestr(e.reason),
+                )
             )
         except OSError as e:
             raise basestore.StoreError(

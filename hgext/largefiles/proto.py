@@ -18,6 +18,7 @@ from mercurial import (
     wireprotov1peer,
     wireprotov1server,
 )
+from mercurial.utils import stringutil
 
 from . import lfutil
 
@@ -52,7 +53,7 @@ def putlfile(repo, proto, sha):
         except OSError as e:
             repo.ui.warn(
                 _(b'largefiles: failed to put %s into store: %s\n')
-                % (sha, e.strerror)
+                % (sha, stringutil.forcebytestr(e.strerror))
             )
             return wireprototypes.pushres(
                 1, output.getvalue() if output else b''
