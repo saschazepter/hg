@@ -797,7 +797,8 @@ class transaction(util.transactional, itxn.ITransaction):
                         raise
                     # Abort may be raise by read only opener
                     self._report(
-                        b"couldn't remove %s: %s\n" % (vfs.join(b), inst)
+                        b"couldn't remove %s: %s\n"
+                        % (vfs.join(b), stringutil.forcebytestr(inst))
                     )
         self._offsetmap = {}
         self._newfiles = set()
@@ -825,7 +826,8 @@ class transaction(util.transactional, itxn.ITransaction):
                         raise
                     # Abort may be raise by read only opener
                     self._report(
-                        b"couldn't remove %s: %s\n" % (vfs.join(b), inst)
+                        b"couldn't remove %s: %s\n"
+                        % (vfs.join(b), stringutil.forcebytestr(inst))
                     )
         self._backupentries = []
         self._journal = None
