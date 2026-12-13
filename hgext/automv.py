@@ -9,6 +9,9 @@
 This extension checks at commit/amend time if any of the committed files
 comes from an unrecorded mv.
 
+This extension adds --no-automv flag to :hg:`commit` command to avoid
+automatically recording the moves.
+
 The threshold at which a file is considered a move can be set with the
 ``automv.similarity`` config option. This option takes a percentage between 0
 (disabled) and 100 (files must be identical), the default is 95.
