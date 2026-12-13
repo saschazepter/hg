@@ -273,7 +273,9 @@ def _urlerrorreason(urlerror):
     if isinstance(urlerror.reason, Exception):
         inst = urlerror.reason
 
-    if hasattr(inst, 'reason'):
+    # ssl.SSLError.reason is None when OpenSSL reports no error code, for
+    # example on an unexpected EOF before OpenSSL 3.0.
+    if getattr(inst, 'reason', None) is not None:
         try:  # usually it is in the form (errno, strerror)
             reason = inst.reason.args[1]
         except (AttributeError, IndexError):
@@ -282,7 +284,7 @@ def _urlerrorreason(urlerror):
         if isinstance(reason, str):
             # SSLError of Python 2.7.9 contains a unicode
             reason = encoding.unitolocal(reason)
-        return reason
+        return stringutil.forcebytestr(reason)
     elif getattr(inst, "strerror", None):
         return encoding.strtolocal(inst.strerror)
     else:
