@@ -73,6 +73,10 @@ testedwith = b'ships-with-hg-core'
     helpcategory=command.CATEGORY_MAINTENANCE,
 )
 def censor(ui, repo, path, rev=(), tombstone=b'', check_heads=True, **opts):
+    """erase file contents without updating the changeset hash
+
+    See :hg:`help -e censor` for details.
+    """
     with repo.wlock(), repo.lock():
         return _docensor(
             ui,
