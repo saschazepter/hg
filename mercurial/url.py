@@ -778,7 +778,7 @@ def wrapresponse(resp):
                 )
             except httplib.HTTPException as e:
                 raise error.PeerTransportError(
-                    _(b'HTTP request error (%s)') % e,
+                    _(b'HTTP request error (%s)') % stringutil.forcebytestr(e),
                     hint=_(
                         b'this may be an intermittent network failure; '
                         b'if the error persists, consider contacting the '
