@@ -298,9 +298,10 @@ def _walkstreamfiles(
     obsolescence: bool = False,
 ):
     entries = repo.store.walk(matcher, phase=phase, obsolescence=obsolescence)
+    audit = repo.nofsauditor
     for e in entries:
         if e.is_filelog:
-            repo.svfs.audit(e.target_id)
+            audit(e.target_id)
         yield e
 
 

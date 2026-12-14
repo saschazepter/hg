@@ -354,36 +354,20 @@ The same goes for commands that run while the store is locked. A stream clone
 locks the store of its source.
 
   $ hg clone --quiet --stream --noupdate . ../store-lock-name-stream
-  abort: path 'lock/elephant' traverses symbolic link 'lock' (known-bad-output !)
-  [255]
   $ hg bundle --quiet --all --type none-streamv2 ../store-lock-name.hg
-  abort: path 'lock/elephant' traverses symbolic link 'lock' (known-bad-output !)
-  [255]
 
 A hook of a commit runs while the store is locked.
 
   $ echo celeste > lock/elephant
   $ hg commit -m 'cat lock/elephant' \
   >     --config hooks.pretxncommit.cat='hg cat -r 0 lock/elephant'
-  babar (missing-correct-output !)
-  abort: path 'lock/elephant' traverses symbolic link 'lock' (known-bad-output !)
-  transaction abort! (known-bad-output !)
-  rollback completed (known-bad-output !)
-  abort: pretxncommit.cat hook exited with status 255 (known-bad-output !)
-  [40]
+  babar
 
   $ echo arthur > lock/elephant
   $ hg commit -m 'archive lock/elephant' \
   >     --config hooks.pretxncommit.archive='hg archive -r 0 ../archive'
-  abort: path 'lock/elephant' traverses symbolic link 'lock' (known-bad-output !)
-  transaction abort! (known-bad-output !)
-  rollback completed (known-bad-output !)
-  abort: pretxncommit.archive hook exited with status 255 (known-bad-output !)
-  [40]
   $ cat ../archive/lock/elephant
-  babar (missing-correct-output !)
-  cat: ../archive/lock/elephant: $ENOENT$ (known-bad-output !)
-  [1]
+  babar
 
   $ cd ..
 

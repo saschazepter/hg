@@ -426,8 +426,9 @@ def archive(
     symlinks = []
     if total:
         files.sort()
+        audit = repo.nofsauditor
         for f in files:
-            repo.svfs.audit(f)
+            audit(f)
         scmutil.prefetchfiles(
             repo, [(ctx.rev(), scmutil.matchfiles(repo, files))]
         )
