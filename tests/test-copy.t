@@ -618,3 +618,96 @@ changegroup4 as well.
   $ hg --cwd overwrite-cg4 debug-repair-issue6528 --dry-run
   no affected revisions were found
 #endif
+
+A full upgrade orders the parents of a merge that carries a rename
+------------------------------------------------------------------
+
+A file is renamed on one branch and modified on the other. The merge keeps the
+new name, with the modification. The file revision made by the merge has both a
+copy source and a parent of its own. Without the "hasmeta" flag, a null first
+parent signals the copy source. With the flag, the real parent comes first.
+
+  $ hg init round-trip
+  $ cd round-trip
+  $ echo a > a
+  $ hg commit -qAm 'root'
+  $ echo a2 >> a
+  $ hg commit -qm 'change a'
+  $ hg update -q 0
+  $ hg move a b
+  $ hg commit -qm 'move a'
+  $ hg merge -q
+  $ hg commit -qm 'merge'
+#if meta-flag
+  $ hg debugindex b
+     rev linkrev       nodeid    p1-nodeid    p2-nodeid
+       0       2 37d9b5d994ea 000000000000 000000000000
+       1       3 e46d763cfd31 37d9b5d994ea 000000000000
+#else
+  $ hg debugindex b
+     rev linkrev       nodeid    p1-nodeid    p2-nodeid
+       0       2 37d9b5d994ea 000000000000 000000000000
+       1       3 e46d763cfd31 000000000000 37d9b5d994ea
+#endif
+
+`debugupgraderepo` can move a repository to the other storage format. The file
+revision made by the merge must then get the parents it has in a repository
+created in that format. The downgrade relies on that order to put the null
+parent back in the first place.
+
+We move the repository to the other format and back.
+
+  $ convert() {
+  >   hg debugupgraderepo --run --quiet \
+  >     --config format.use-delta-info-flags=$1 > /dev/null
+  >   hg debugrequires | grep delta-info
+  >   hg debugindex b
+  > }
+#if meta-flag
+  $ convert no
+     rev linkrev       nodeid    p1-nodeid    p2-nodeid
+       0       2 37d9b5d994ea 000000000000 000000000000
+       1       3 e46d763cfd31 000000000000 37d9b5d994ea
+
+The upgrade moves the real parent to the first place.
+
+  $ convert yes
+  delta-info-revlog
+     rev linkrev       nodeid    p1-nodeid    p2-nodeid
+       0       2 37d9b5d994ea 000000000000 000000000000
+       1       3 e46d763cfd31 000000000000 37d9b5d994ea (known-bad-output !)
+       1       3 e46d763cfd31 37d9b5d994ea 000000000000 (missing-correct-output !)
+  $ hg debugrename -r 3 b
+  b renamed from a:a6fa03f9bf64401ad3d1ff52ddfbc3eeb3c0428d
+  $ hg status --copies --rev 1 --rev 3
+  A b
+    a
+  R a
+#else
+
+The upgrade moves the real parent to the first place.
+
+  $ convert yes
+  delta-info-revlog
+     rev linkrev       nodeid    p1-nodeid    p2-nodeid
+       0       2 37d9b5d994ea 000000000000 000000000000
+       1       3 e46d763cfd31 000000000000 37d9b5d994ea (known-bad-output !)
+       1       3 e46d763cfd31 37d9b5d994ea 000000000000 (missing-correct-output !)
+
+The downgrade puts the null parent back, so the rename is kept.
+
+  $ convert no
+     rev linkrev       nodeid    p1-nodeid    p2-nodeid
+       0       2 37d9b5d994ea 000000000000 000000000000
+       1       3 e46d763cfd31 37d9b5d994ea 000000000000 (known-bad-output !)
+       1       3 e46d763cfd31 000000000000 37d9b5d994ea (missing-correct-output !)
+  $ hg debugrename -r 3 b
+  b not renamed (known-bad-output !)
+  b renamed from a:a6fa03f9bf64401ad3d1ff52ddfbc3eeb3c0428d (missing-correct-output !)
+  $ hg status --copies --rev 1 --rev 3
+  A b
+    a (missing-correct-output !)
+  R a
+#endif
+  $ hg verify -q
+  $ cd ..
