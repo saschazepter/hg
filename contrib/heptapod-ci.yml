@@ -1292,8 +1292,32 @@ upload-wheel-nightly:
     TWINE_USERNAME: gitlab-ci-token
     TWINE_PASSWORD: $CI_JOB_TOKEN
   script:
-    - twine
-      upload
-      --verbose
-      --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi
-      dist/*.whl
+    # The registry refuses a wheel that is already uploaded, and twine's
+    # `--skip-existing` does not support it. So a pipeline running again on the
+    # same changeset only uploads the wheels the registry does not list yet: in
+    # its PEP 503 index, the text of each link is the name of an uploaded file.
+    #
+    # If the index cannot be read (it answers 404 until a first wheel is
+    # uploaded), everything is uploaded and twine reports any actual problem.
+    - index=$(curl --fail --silent --show-error
+        --user "$TWINE_USERNAME:$TWINE_PASSWORD"
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi/simple/mercurial/"
+        || true)
+    - >-
+      to_upload="";
+      for wheel in dist/*.whl; do
+      name=$(basename "$wheel");
+      case "$index" in
+      *">$name</a>"*) echo "already uploaded, skipping: $wheel";;
+      *) to_upload="$to_upload $wheel";;
+      esac;
+      done
+    - if [ -z "$to_upload" ]; then
+        echo "every wheel is already uploaded";
+      else
+        twine
+        upload
+        --verbose
+        --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi
+        $to_upload;
+      fi
