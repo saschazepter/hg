@@ -403,6 +403,16 @@ def show_component(ui: uimod.ui, repo) -> None:
             raise error.ProgrammingError(b'unknown rctype: %s' % t)
 
 
+def _is_secret(section: bytes, name: bytes) -> bool:
+    """True if the config item holds a password"""
+    if section == b'auth':
+        return name.endswith(b'.password')
+    return (section, name) in {
+        (b'http_proxy', b'passwd'),
+        (b'smtp', b'password'),
+    }
+
+
 def show_config(
     ui: uimod.ui,
     repo,
@@ -411,6 +421,7 @@ def show_config(
     untrusted: bool = False,
     all_known: bool = False,
     show_source: bool = False,
+    show_secrets: bool = False,
 ) -> bool:
     """Display config value to the user
 
@@ -433,8 +444,12 @@ def show_config(
 
     :show_source:
         Show where each value has been defined.
+
+    :show_secrets:
+        Display the secret values (passwords) that the plain output masks.
     """
     fm = ui.formatter(b'config', formatter_options)
+    hide_secrets = fm.isplain() and not show_secrets
     selsections = selentries = []
     filtered = False
     if value_filters:
@@ -457,6 +472,12 @@ def show_config(
         entryname = section + b'.' + name
         if filtered and not (section in selsections or entryname in selentries):
             continue
+        if (
+            hide_secrets
+            and entryname not in selentries
+            and _is_secret(section, name)
+        ):
+            value = b'***'
         fm.startitem()
         fm.condwrite(show_source, b'source', b'%s: ', source)
         if uniquesel:

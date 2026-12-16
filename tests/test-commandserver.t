@@ -1191,12 +1191,12 @@ imports).
   *** runcommand config auth --config-file config-file.rc
   auth.temporary.schemes=https
   auth.temporary.prefix=server.org
-  auth.temporary.password=password
+  auth.temporary.password=***
   auth.temporary.username=user
   *** runcommand config auth --config-file config-file.rc --config auth.temporary.username=cli-user
   auth.temporary.schemes=https
   auth.temporary.prefix=server.org
-  auth.temporary.password=password
+  auth.temporary.password=***
   auth.temporary.username=cli-user
   *** runcommand config auth
    [1]

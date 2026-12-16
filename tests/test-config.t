@@ -663,3 +663,61 @@ the config for now.
   abort: missing file "non-existent-file.rc" for --config-file
   (this file is resolved before --cwd is processed)
   [255]
+
+Masking passwords
+-----------------
+
+  $ cat > secrets.rc <<EOF
+  > [auth]
+  > foo.prefix = example.org
+  > foo.username = alice
+  > foo.password = hunter2
+  > [http_proxy]
+  > passwd = proxy-secret
+  > [smtp]
+  > password = smtp-secret
+  > EOF
+
+Listing the whole config or a section masks the passwords
+
+  $ hg config --config-file secrets.rc | grep -E '^(auth|http_proxy|smtp)\.'
+  auth.foo.prefix=example.org
+  auth.foo.username=alice
+  auth.foo.password=***
+  http_proxy.passwd=***
+  smtp.password=***
+  $ hg config --config-file secrets.rc auth smtp
+  auth.foo.prefix=example.org
+  auth.foo.username=alice
+  auth.foo.password=***
+  smtp.password=***
+
+Asking for a password by its full name shows it
+
+  $ hg config --config-file secrets.rc auth.foo.password
+  hunter2
+  $ hg config --config-file secrets.rc auth.foo.password smtp.password
+  auth.foo.password=hunter2
+  smtp.password=smtp-secret
+
+A section filter does not unmask the items it shares with an entry filter
+
+  $ hg config --config-file secrets.rc auth smtp.password
+  auth.foo.prefix=example.org
+  auth.foo.username=alice
+  auth.foo.password=***
+  smtp.password=smtp-secret
+
+--show-secrets shows all the passwords
+
+  $ hg config --config-file secrets.rc --show-secrets auth http_proxy smtp
+  auth.foo.prefix=example.org
+  auth.foo.username=alice
+  auth.foo.password=hunter2
+  http_proxy.passwd=proxy-secret
+  smtp.password=smtp-secret
+
+Machine-readable output is not masked, like `hg paths`
+
+  $ hg config --config-file secrets.rc smtp -T '{name}={value}\n'
+  smtp.password=smtp-secret

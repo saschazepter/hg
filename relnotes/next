@@ -15,6 +15,8 @@
   `HGMODULEPOLICY=rust+c` is set. See `hg help rust`.
 * config: added `--set` and `--del` flags to programmatically handle
   configuration. See `hg help config` for details.
+* config: `hg config` now displays passwords as `***`. Pass `--show-secrets`
+  to display them.
 
 == Default Format Change ==
 

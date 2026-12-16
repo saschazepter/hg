@@ -2165,6 +2165,7 @@ def _docommit(ui, repo, *pats, **opts):
         (b'e', b'edit', None, _(b'edit user config')),
         (b'l', b'local', None, _(b'edit repository config')),
         (b'', b'source', None, _(b'show source of configuration value')),
+        (b'', b'show-secrets', None, _(b'show passwords instead of masking')),
         (
             b'',
             b'shared',
@@ -2203,6 +2204,10 @@ def config(ui, repo, *values, **opts):
 
     With --source, the source (filename and line number) is printed
     for each config item.
+
+    Passwords (for example, ``auth.*.password``) are displayed as ``***``.
+    They are displayed in full when the item is requested by its full
+    section.name, with --show-secrets, or with --template.
 
     See :hg:`help config` for more information about config files.
 
@@ -2256,6 +2261,7 @@ def config(ui, repo, *values, **opts):
         untrusted=bool(opts.get('untrusted')),
         all_known=bool(opts.get('exp_all_known')),
         show_source=bool(ui.debugflag or opts.get('source')),
+        show_secrets=bool(opts.get('show_secrets')),
     )
     if matched:
         return 0
