@@ -403,16 +403,6 @@ def show_component(ui: uimod.ui, repo) -> None:
             raise error.ProgrammingError(b'unknown rctype: %s' % t)
 
 
-def _is_secret(section: bytes, name: bytes) -> bool:
-    """True if the config item holds a password"""
-    if section == b'auth':
-        return name.endswith(b'.password')
-    return (section, name) in {
-        (b'http_proxy', b'passwd'),
-        (b'smtp', b'password'),
-    }
-
-
 def show_config(
     ui: uimod.ui,
     repo,
@@ -472,12 +462,10 @@ def show_config(
         entryname = section + b'.' + name
         if filtered and not (section in selsections or entryname in selentries):
             continue
-        if (
-            hide_secrets
-            and entryname not in selentries
-            and _is_secret(section, name)
-        ):
-            value = b'***'
+        if hide_secrets and entryname not in selentries:
+            item = ui._knownconfig.get(section, {}).get(name)
+            if item is not None and item.secret:
+                value = b'***'
         fm.startitem()
         fm.condwrite(show_source, b'source', b'%s: ', source)
         if uniquesel:

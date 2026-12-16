@@ -41,6 +41,8 @@
 #       mercurial/helptext/config.txt with ``:config-doc:``
 # - in_core_extension: string
 #     - name of the extension, if the config option is for a core extension
+# - secret: boolean
+#     - True if the value is a secret, and should be masked when printed
 #
 # ## Template
 #
@@ -65,6 +67,12 @@ generic = true
 [[items]]
 section = "auth"
 name = "cookiefile"
+
+[[items]]
+section = "auth"
+name = '.*\.password'
+generic = true
+secret = true
 
 # bookmarks.pushing: internal hack for discovery
 [[items]]
@@ -1885,6 +1893,7 @@ default-type = "list_type"
 [[items]]
 section = "http_proxy"
 name = "passwd"
+secret = true
 
 [[items]]
 section = "http_proxy"
@@ -2690,6 +2699,7 @@ name = "local_hostname"
 [[items]]
 section = "smtp"
 name = "password"
+secret = true
 
 [[items]]
 section = "smtp"

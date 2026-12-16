@@ -48,6 +48,7 @@ class configitem:
     :default: default value for this item,
     :alias: optional list of tuples as alternatives,
     :generic: this is a generic definition, match name using regular expression.
+    :secret: the value is a secret, and should be masked when printed.
     """
 
     def __init__(
@@ -61,6 +62,7 @@ class configitem:
         experimental=False,
         documentation=b"",
         in_core_extension=None,
+        secret=False,
     ):
         self.section = section
         self.name = name
@@ -72,6 +74,7 @@ class configitem:
         self.experimental = experimental
         self._re = None
         self.in_core_extension = in_core_extension
+        self.secret = secret
         if generic:
             self._re = re.compile(self.name)
 
