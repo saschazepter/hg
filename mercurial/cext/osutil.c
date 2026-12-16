@@ -34,6 +34,10 @@
 #include <sys/mount.h>
 #include <sys/param.h>
 #endif
+#ifdef HAVE_GNU_STATFS
+#include <hurd/hurd_types.h>
+#include <sys/vfs.h>
+#endif
 #endif
 
 #ifndef _WIN32
@@ -1142,9 +1146,132 @@ static const char *describefstype(const struct statfs *pbuf)
 	/* End of Linux filesystems */
 	return NULL;
 }
-#endif /* def HAVE_LINUX_STATFS */
+#elif defined(HAVE_GNU_STATFS)
+static const char *describefstype(const struct statfs *pbuf)
+{
+	/* Begin of GNU/Hurd filesystems */
+#ifdef FSTYPE_UFS
+	if (pbuf->f_type == FSTYPE_UFS)
+		return "ufs";
+#endif
+#ifdef FSTYPE_NFS
+	if (pbuf->f_type == FSTYPE_NFS)
+		return "nfs";
+#endif
+#ifdef FSTYPE_GFS
+	if (pbuf->f_type == FSTYPE_GFS)
+		return "gfs";
+#endif
+#ifdef FSTYPE_LFS
+	if (pbuf->f_type == FSTYPE_LFS)
+		return "lfs";
+#endif
+#ifdef FSTYPE_SYSV
+	if (pbuf->f_type == FSTYPE_SYSV)
+		return "sysv";
+#endif
+#ifdef FSTYPE_FTP
+	if (pbuf->f_type == FSTYPE_FTP)
+		return "ftp";
+#endif
+#ifdef FSTYPE_TAR
+	if (pbuf->f_type == FSTYPE_TAR)
+		return "tar";
+#endif
+#ifdef FSTYPE_AR
+	if (pbuf->f_type == FSTYPE_AR)
+		return "ar";
+#endif
+#ifdef FSTYPE_CPIO
+	if (pbuf->f_type == FSTYPE_CPIO)
+		return "cpio";
+#endif
+#ifdef FSTYPE_MSLOSS
+	if (pbuf->f_type == FSTYPE_MSLOSS)
+		return "msdos";
+#endif
+#ifdef FSTYPE_CPM
+	if (pbuf->f_type == FSTYPE_CPM)
+		return "cpm";
+#endif
+#ifdef FSTYPE_HFS
+	if (pbuf->f_type == FSTYPE_HFS)
+		return "hfs";
+#endif
+#ifdef FSTYPE_DTFS
+	if (pbuf->f_type == FSTYPE_DTFS)
+		return "dtfs";
+#endif
+#ifdef FSTYPE_GRFS
+	if (pbuf->f_type == FSTYPE_GRFS)
+		return "grfs";
+#endif
+#ifdef FSTYPE_TERM
+	if (pbuf->f_type == FSTYPE_TERM)
+		return "term";
+#endif
+#ifdef FSTYPE_DEV
+	if (pbuf->f_type == FSTYPE_DEV)
+		return "dev";
+#endif
+#ifdef FSTYPE_PROC
+	if (pbuf->f_type == FSTYPE_PROC)
+		return "proc";
+#endif
+#ifdef FSTYPE_IFSOCK
+	if (pbuf->f_type == FSTYPE_IFSOCK)
+		return "ifsock";
+#endif
+#ifdef FSTYPE_AFS
+	if (pbuf->f_type == FSTYPE_AFS)
+		return "afs";
+#endif
+#ifdef FSTYPE_DFS
+	if (pbuf->f_type == FSTYPE_DFS)
+		return "dfs";
+#endif
+#ifdef FSTYPE_PROC9
+	if (pbuf->f_type == FSTYPE_PROC9)
+		return "proc9";
+#endif
+#ifdef FSTYPE_SOCKET
+	if (pbuf->f_type == FSTYPE_SOCKET)
+		return "socket";
+#endif
+#ifdef FSTYPE_MISC
+	if (pbuf->f_type == FSTYPE_MISC)
+		return "misc";
+#endif
+#ifdef FSTYPE_EXT2FS
+	if (pbuf->f_type == FSTYPE_EXT2FS)
+		return "ext2";
+#endif
+#ifdef FSTYPE_HTTP
+	if (pbuf->f_type == FSTYPE_HTTP)
+		return "http";
+#endif
+#ifdef FSTYPE_MEMFS
+	if (pbuf->f_type == FSTYPE_MEMFS)
+		return "memfs";
+#endif
+#ifdef FSTYPE_ISO9660
+	if (pbuf->f_type == FSTYPE_ISO9660)
+		return "isofs";
+#endif
+#ifdef FSTYPE_PCI
+	if (pbuf->f_type == FSTYPE_PCI)
+		return "pci";
+#endif
+#ifdef FSTYPE_ACPI
+	if (pbuf->f_type == FSTYPE_ACPI)
+		return "acpi";
+#endif
+	/* End of GNU/Hurd filesystems */
+	return NULL;
+}
+#endif /* def HAVE_GNU_STATFS */
 
-#if defined(HAVE_BSD_STATFS) || defined(HAVE_LINUX_STATFS)
+#if defined(HAVE_BSD_STATFS) || defined(HAVE_LINUX_STATFS) || defined(HAVE_GNU_STATFS)
 /* given a directory path, return filesystem type name (best-effort) */
 static PyObject *getfstype(PyObject *self, PyObject *args)
 {
@@ -1160,7 +1287,7 @@ static PyObject *getfstype(PyObject *self, PyObject *args)
 		return PyErr_SetFromErrno(PyExc_OSError);
 	return Py_BuildValue("y", describefstype(&buf));
 }
-#endif /* defined(HAVE_LINUX_STATFS) || defined(HAVE_BSD_STATFS) */
+#endif /* defined(HAVE_LINUX_STATFS) || defined(HAVE_BSD_STATFS) || defined(HAVE_GNU_STATFS) */
 
 #if defined(HAVE_BSD_STATFS)
 /* given a directory path, return filesystem mount point (best-effort) */
@@ -1398,7 +1525,7 @@ static PyMethodDef methods[] = {
 	{"setprocname", (PyCFunction)setprocname, METH_VARARGS,
 	 "set process title (best-effort)\n"},
 #endif
-#if defined(HAVE_BSD_STATFS) || defined(HAVE_LINUX_STATFS)
+#if defined(HAVE_BSD_STATFS) || defined(HAVE_LINUX_STATFS) || defined(HAVE_GNU_STATFS)
 	{"getfstype", (PyCFunction)getfstype, METH_VARARGS,
 	 "get filesystem type (best-effort)\n"},
 #endif

@@ -1066,6 +1066,15 @@ for plat, macro, code in [
      int main() { struct statfs s; return sizeof(s.f_type); }
      ''',
     ),
+    (
+        'gnu0',
+        'GNU_STATFS',
+        '''
+     #include <hurd/hurd_types.h>
+     #include <sys/vfs.h>
+     int main() { struct statfs s; return sizeof(s.f_type); }
+     ''',
+    ),
 ]:
     if re.search(plat, sys.platform) and cancompile(new_compiler(), code):
         osutil_cflags.append('-DHAVE_%s' % macro)
