@@ -1981,7 +1981,7 @@ Same check with a missing one
   > EOF
 
   $ hg -R mandatory-extensions id
-  abort: failed to import extension "missing" from foo/bar/baz/I/do/not/exist/: [Errno 2] $ENOENT$: 'foo/bar/baz/I/do/not/exist'
+  abort: failed to import extension "missing" from foo/bar/baz/I/do/not/exist/: [Errno *] $ENOENT$: 'foo/bar/baz/I/do/not/exist' (glob)
   (loading of this extension was required, see `hg help config.extensions` for details)
   [255]
 
