@@ -156,7 +156,7 @@ Windows and Solaris is not affected
   $ ls -A $TESTTMP/hghistedit/somedir
   foo
   $ ls -A || true
-  ls: .: $ENOENT$ (?)
+  ls: (\.|cannot open directory '\.'): \$ENOENT\$ (re) (?)
 #endif
 
 Get out of the doomed directory
