@@ -414,7 +414,7 @@ Initial setup
 Create a large base
 (10K lines of "base")
 
-  $ "$PYTHON" -c "print('\n'.join('line %d base' % i for i in range(10000)))" > f
+  $ "$PYTHON" -c "open('f', 'wb').write(b''.join(b'line %d base\n' % i for i in range(10000)))"
   $ hg add f
   $ hg commit -qm base
 
@@ -423,7 +423,7 @@ Add a child with some change content
 
 (1K lines of "one"; 9K lines of "base")
 
-  $ "$PYTHON" -c "print('\n'.join('line %d %s' % (i, 'one' if i < 1000 else 'base') for i in range(10000)))" > f
+  $ "$PYTHON" -c "open('f', 'wb').write(b''.join(b'line %d %s\n' % (i, b'one' if i < 1000 else b'base') for i in range(10000)))"
   $ hg commit -qm one
 
 Add a child with some other change content
@@ -431,12 +431,12 @@ Add a child with some other change content
 (9.5K lines of "base"; 500 lines of "two")
 
   $ hg update -q 'desc(base)'
-  $ "$PYTHON" -c "print('\n'.join('line %d %s' % (i, 'base' if i < 9500 else 'two') for i in range(10000)))" > f
+  $ "$PYTHON" -c "open('f', 'wb').write(b''.join(b'line %d %s\n' % (i, b'base' if i < 9500 else b'two') for i in range(10000)))"
   $ hg commit -qm two
 
 (9.5K lines of "base"; 400 lines of "two"; 100 lines of "three")
 
-  $ "$PYTHON" -c "print('\n'.join('line %d %s' % (i, 'base' if i < 9500 else ('two' if i < 9900 else 'three')) for i in range(10000)))" > f
+  $ "$PYTHON" -c "open('f', 'wb').write(b''.join(b'line %d %s\n' % (i, b'base' if i < 9500 else (b'two' if i < 9900 else b'three')) for i in range(10000)))"
   $ hg commit -qm three
 
 Add a merge keeping the content of the first parent, so we have a new revision
@@ -452,7 +452,7 @@ That would fold well through the merge parent.
 
 (9.5K lines of "base"; 300 lines of "two"; 200 lines of "four")
 
-  $ "$PYTHON" -c "print('\n'.join('line %d %s' % (i, 'base' if i < 9500 else ('two' if i < 9800 else 'four')) for i in range(10000)))" > f
+  $ "$PYTHON" -c "open('f', 'wb').write(b''.join(b'line %d %s\n' % (i, b'base' if i < 9500 else (b'two' if i < 9800 else b'four')) for i in range(10000)))"
   $ hg commit -qm four
 
   $ hg log -G -T '{rev} {desc}\n'
