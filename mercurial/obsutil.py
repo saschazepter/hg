@@ -536,8 +536,7 @@ class _succs(list[NodeIdT]):
 
     @util.propertycache
     def _set(self):
-        # immutable
-        return set(self)
+        return frozenset(self)
 
     def canmerge(self, other):
         return self._set.issubset(other._set)
