@@ -538,6 +538,23 @@ class _succs(list[NodeIdT]):
     def _set(self):
         return frozenset(self)
 
+    def with_suffix(self, other: _succs) -> _succs:
+        """create new successor set combining this one with a suffix
+
+        No nodeid in the successors set get duplicateds, pre-existing entry
+        wins.
+        """
+        prior_nodes = self._set
+        new = self.copy()
+        new.markers.update(other.markers)
+
+        for part in other:
+            # do not duplicated entry in successors set
+            # first entry wins.
+            if part not in prior_nodes:
+                new.append(part)
+        return new
+
     def canmerge(self, other):
         return self._set.issubset(other._set)
 
@@ -744,13 +761,7 @@ def successorssets(repo, initialnode, closest=False, cache=None):
                         productresult: list[_succs] = []
                         for prefix in markss:
                             for suffix in cache[suc]:
-                                newss = prefix.copy()
-                                newss.markers.update(suffix.markers)
-                                for part in suffix:
-                                    # do not duplicated entry in successors set
-                                    # first entry wins.
-                                    if part not in newss:
-                                        newss.append(part)
+                                newss = prefix.with_suffix(suffix)
                                 productresult.append(newss)
                         if productresult:
                             markss = productresult
