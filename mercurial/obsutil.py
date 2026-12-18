@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import re
 
+from .interfaces.types import (
+    NodeIdT,
+)
 from .i18n import _
 from .node import (
     hex,
@@ -519,7 +522,7 @@ def getobsoleted(repo, tr=None, changes=None):
     return obsoleted
 
 
-class _succs(list):
+class _succs(list[NodeIdT]):
     """small class to represent a successors with some metadata about it"""
 
     def __init__(self, *args, **kwargs):
@@ -731,15 +734,15 @@ def successorssets(repo, initialnode, closest=False, cache=None):
                 # At the end we post-process successors sets to remove
                 # duplicated entry and successors set that are strict subset of
                 # another one.
-                succssets = []
+                succssets: list[_succs] = []
                 for mark in sortedmarkers(succmarkers[current]):
                     # successors sets contributed by this marker
                     base = _succs()
                     base.markers.add(mark)
-                    markss = [base]
+                    markss: list[_succs] = [base]
                     for suc in mark[1]:
                         # cardinal product with previous successors
-                        productresult = []
+                        productresult: list[_succs] = []
                         for prefix in markss:
                             for suffix in cache[suc]:
                                 newss = prefix.copy()
