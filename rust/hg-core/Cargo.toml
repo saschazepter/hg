@@ -22,6 +22,8 @@ required-features = ["bench"]
 full-tracing = []
 # Exposes some internals to the benchmarks in `benches/`.
 bench = []
+# Experimental `EditTree` delta folding, still in development.
+edit-tree = []
 
 [dependencies]
 imara-diff = "0.2.0"

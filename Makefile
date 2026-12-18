@@ -212,7 +212,7 @@ testpy-%:
 rust-tests:
 	cd $(HGROOT)/rust \
 		&& $(CARGO) test --quiet --workspace \
-		   --features "full-tracing" --no-default-features \
+		   --features "full-tracing edit-tree" --no-default-features \
 		&&  $(CARGO) test --quiet --workspace --no-default-features
 
 .PHONY: rust-benchmark
