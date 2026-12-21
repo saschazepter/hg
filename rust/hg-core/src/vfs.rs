@@ -1007,7 +1007,8 @@ pub(crate) fn is_file(path: impl AsRef<Path>) -> Result<bool, HgError> {
     Ok(fs_metadata(path)?.is_some_and(|meta| meta.is_file()))
 }
 
-/// Returns whether the given `path` is on a network file system.
+/// Returns whether the given `path` is on a network file system, or on a file
+/// system we cannot determine.
 /// Taken from `cargo`'s codebase.
 #[cfg(target_os = "linux")]
 pub(crate) fn is_on_nfs_mount(path: impl AsRef<Path>) -> bool {
@@ -1017,14 +1018,14 @@ pub(crate) fn is_on_nfs_mount(path: impl AsRef<Path>) -> bool {
 
     let path = match CString::new(path.as_ref().as_os_str().as_bytes()) {
         Ok(path) => path,
-        Err(_) => return false,
+        Err(_) => return true,
     };
 
     unsafe {
         let mut buf: libc::statfs = mem::zeroed();
         let r = libc::statfs(path.as_ptr(), &mut buf);
 
-        r == 0 && buf.f_type as u32 == libc::NFS_SUPER_MAGIC as u32
+        r != 0 || buf.f_type as u32 == libc::NFS_SUPER_MAGIC as u32
     }
 }
 
