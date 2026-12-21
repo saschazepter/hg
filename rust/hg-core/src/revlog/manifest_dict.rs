@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::io::Write;
 use std::ops::Deref;
-use std::ops::Range;
 use std::sync::Arc;
 
 use memchr::memchr_iter;
@@ -227,12 +226,13 @@ impl ManifestDict {
         mut predicate: impl FnMut(&HgPath) -> Result<bool, E>,
     ) -> Result<Self, E> {
         let mut data = Vec::new();
-        let mut lines = Vec::new();
+        let mut writer = TextWriter::new(&mut data, 0);
         for entry in self.raw_iter() {
             if predicate(entry.path(&self.data))? {
-                write_entry(entry, &self.data, &mut data, &mut lines);
+                writer.write_entry(entry, &self.data);
             }
         }
+        let lines = writer.finish();
         let num_entries = lines.len();
         let num_bytes = data.len();
         Ok(Self {
@@ -461,7 +461,7 @@ impl ManifestDict {
             return &self.data;
         }
         let mut new_data = Vec::with_capacity(self.num_bytes);
-        let mut new_lines = Vec::with_capacity(self.num_entries);
+        let mut writer = TextWriter::new(&mut new_data, self.num_entries);
         let mut old_line_cursor = 0;
         // Edits are sorted by path. Where several share an index, the inserts
         // come first (because their paths sort before the existing line) and at
@@ -469,16 +469,13 @@ impl ManifestDict {
         for (path, &Edit { index, operation }) in &self.edits {
             if old_line_cursor < index {
                 // Copy untouched lines before the edit.
-                self.copy_lines(
-                    old_line_cursor..index,
-                    &mut new_data,
-                    &mut new_lines,
-                );
+                let lines = &self.lines[old_line_cursor..index];
+                writer.copy_lines(lines, &self.data);
                 old_line_cursor = index;
             }
             match operation {
                 Operation::Insert(state) | Operation::Update(state) => {
-                    write_line(path, state, &mut new_data, &mut new_lines);
+                    writer.write_line(path, state);
                 }
                 Operation::Remove => {}
             }
@@ -494,38 +491,15 @@ impl ManifestDict {
         }
         if old_line_cursor < self.lines.len() {
             // Copy the rest of the untouched lines.
-            self.copy_lines(
-                old_line_cursor..self.lines.len(),
-                &mut new_data,
-                &mut new_lines,
-            );
+            writer.copy_lines(&self.lines[old_line_cursor..], &self.data);
         }
+        let new_lines = writer.finish();
         self.data = Arc::new(DynBytes::new(Box::new(new_data)));
         self.lines = Arc::new(new_lines);
         self.edits.clear();
         assert_eq!(self.data.len(), self.num_bytes);
         assert_eq!(self.lines.len(), self.num_entries);
         &self.data
-    }
-
-    /// Copies the lines in `range` (must be nonempty) from [`Self::data`] to
-    /// `new_data`, and appends their new positions to `new_lines`.
-    fn copy_lines(
-        &self,
-        range: Range<usize>,
-        new_data: &mut Vec<u8>,
-        new_lines: &mut Vec<Line>,
-    ) {
-        debug_assert!(!range.is_empty());
-        let first = self.lines[range.start];
-        let last = self.lines[range.end - 1];
-        let start = u32_u(first.offset);
-        let end = u32_u(last.offset) + last.len();
-        for &line in &self.lines[range] {
-            let offset = new_data.len() + u32_u(line.offset) - start;
-            new_lines.push(Line { offset: u_u32(offset), ..line });
-        }
-        new_data.extend_from_slice(&self.data[start..end]);
     }
 }
 
@@ -535,43 +509,63 @@ fn line_len(path_len: usize, flags: ManifestFlags) -> usize {
     path_len + NULL_SIZE + HEX_NODE_LENGTH + flag_size + NEWLINE_SIZE
 }
 
-/// Appends a line to `new_data` and appends its position to `new_lines`.
-fn write_line(
-    path: &HgPath,
-    state: FileState,
-    new_data: &mut Vec<u8>,
-    new_lines: &mut Vec<Line>,
-) {
-    let offset = new_data.len();
-    let flags = state.flags;
-    new_data.extend_from_slice(path.as_bytes());
-    new_data.push(b'\0');
-    write!(new_data, "{:x}", state.node).expect("writing to a Vec never fails");
-    if let Some(byte) = flags.as_byte() {
-        new_data.push(byte);
-    }
-    new_data.push(b'\n');
-    let path_len = u_u16(path.len());
-    new_lines.push(Line { offset: u_u32(offset), path_len, flags });
+/// Writes manifest text and builds its line table.
+struct TextWriter<'a> {
+    /// The text written so far.
+    out: &'a mut Vec<u8>,
+    /// The position of each line in [`Self::out`].
+    lines: Vec<Line>,
 }
 
-/// Appends an entry to `new_data`, and its position to `new_lines`.
-fn write_entry(
-    entry: RawEntry<'_>,
-    data: &[u8],
-    new_data: &mut Vec<u8>,
-    new_lines: &mut Vec<Line>,
-) {
-    match entry {
-        RawEntry::Line(line) => {
-            let offset = u32_u(line.offset);
-            let new_offset = new_data.len();
-            new_data.extend_from_slice(&data[offset..][..line.len()]);
-            new_lines.push(Line { offset: u_u32(new_offset), ..line });
+impl<'a> TextWriter<'a> {
+    /// Creates a writer that appends to `out`, with room for `capacity` lines
+    /// in the line table.
+    fn new(out: &'a mut Vec<u8>, capacity: usize) -> Self {
+        Self { out, lines: Vec::with_capacity(capacity) }
+    }
+
+    /// Writes the line for `path` in state `state`.
+    fn write_line(&mut self, path: &HgPath, state: FileState) {
+        let offset = self.out.len();
+        let flags = state.flags;
+        self.out.extend_from_slice(path.as_bytes());
+        self.out.push(b'\0');
+        write!(self.out, "{:x}", state.node)
+            .expect("writing to a Vec never fails");
+        if let Some(byte) = flags.as_byte() {
+            self.out.push(byte);
         }
-        RawEntry::Edited(path, state) => {
-            write_line(path, state, new_data, new_lines)
+        self.out.push(b'\n');
+        let path_len = u_u16(path.len());
+        self.lines.push(Line { offset: u_u32(offset), path_len, flags });
+    }
+
+    /// Copies `lines` (must be nonempty and contiguous) out of `data`, the
+    /// text they come from.
+    fn copy_lines(&mut self, lines: &[Line], data: &[u8]) {
+        debug_assert!(!lines.is_empty());
+        let first = lines[0];
+        let last = lines[lines.len() - 1];
+        let start = u32_u(first.offset);
+        let end = u32_u(last.offset) + last.len();
+        for &line in lines {
+            let offset = self.out.len() + u32_u(line.offset) - start;
+            self.lines.push(Line { offset: u_u32(offset), ..line });
         }
+        self.out.extend_from_slice(&data[start..end]);
+    }
+
+    /// Writes `entry`, copying its line out of `data` if it comes from there.
+    fn write_entry(&mut self, entry: RawEntry<'_>, data: &[u8]) {
+        match entry {
+            RawEntry::Line(line) => self.copy_lines(&[line], data),
+            RawEntry::Edited(path, state) => self.write_line(path, state),
+        }
+    }
+
+    /// Returns the line table of the text written.
+    fn finish(self) -> Vec<Line> {
+        self.lines
     }
 }
 
