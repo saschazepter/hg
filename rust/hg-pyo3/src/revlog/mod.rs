@@ -141,8 +141,9 @@ impl WritingContextManager {
         let inner_bound = slf.inner_revlog.bind(slf.py());
         let shareable = &inner_bound.borrow_mut().irl;
         // Safety: the owner is correct and we won't use `share()` anyway
-        let mut core_irl =
-            unsafe { shareable.borrow_with_owner(inner_bound) }.write();
+        let mut core_irl = unsafe { shareable.borrow_with_owner(inner_bound) }
+            .try_write()
+            .map_err(map_try_lock_error)?;
         core_irl
             .enter_writing_context(
                 &mut *slf
@@ -158,12 +159,19 @@ impl WritingContextManager {
     }
 
     #[pyo3(signature = (*_args))]
-    fn __exit__(slf: PyRef<'_, Self>, _args: &Bound<'_, PyTuple>) {
+    fn __exit__(
+        slf: PyRef<'_, Self>,
+        _args: &Bound<'_, PyTuple>,
+    ) -> PyResult<()> {
         let inner_bound = slf.inner_revlog.bind(slf.py());
         let shareable = &inner_bound.borrow().irl;
         // Safety: the owner is correct and we won't use `share()` anyway
         let core_irl_ref = unsafe { shareable.borrow_with_owner(inner_bound) };
-        core_irl_ref.write().exit_writing_context();
+        core_irl_ref
+            .try_write()
+            .map_err(map_try_lock_error)?
+            .exit_writing_context();
+        Ok(())
     }
 }
 
@@ -1793,8 +1801,8 @@ impl NodeTree {
         // Safety: the owner is the actual one and we do not leak any
         // internal reference.
         let index = unsafe {
-            shareable_irl.share_map(&py_irl, |irl| (&irl.index).into())
-        };
+            shareable_irl.try_share_map(&py_irl, |irl| (&irl.index).into())
+        }?;
         let nt = CoreNodeTree::default(); // in-RAM, fully mutable
 
         Ok(Self { nt: nt.into(), index })
