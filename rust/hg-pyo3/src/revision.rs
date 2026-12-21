@@ -5,10 +5,11 @@ use hg::UncheckedRevision;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use pyo3::types::PySet;
+use pyo3_sharedref::SharedByPyObject;
 
 use crate::exceptions::rev_not_in_index;
 use crate::exceptions::GraphError;
-use crate::utils::py_rust_index_to_graph;
+use crate::revlog::PySharedIndex;
 
 /// Revision as exposed to/from the Python layer.
 ///
@@ -74,17 +75,16 @@ where
     })
 }
 
-pub fn rev_pyiter_collect_with_py_index<C>(
+pub fn rev_pyiter_collect_with_shared_index<C>(
     revs: &Bound<'_, PyAny>,
-    proxy_index: &Bound<'_, PyAny>,
+    shared_idx: &SharedByPyObject<PySharedIndex>,
 ) -> PyResult<C>
 where
     C: FromIterator<Revision>,
 {
-    let shared_idx = py_rust_index_to_graph(proxy_index)?;
     // Safety: the borrowed index does not outlive the borrow, which keeps
     // the index from being mutated while Python iterates `revs`.
-    let index = unsafe { shared_idx.try_borrow(proxy_index.py())? };
+    let index = unsafe { shared_idx.try_borrow(revs.py())? };
     rev_pyiter_collect(revs, &*index)
 }
 
