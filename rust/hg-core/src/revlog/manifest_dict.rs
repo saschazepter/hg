@@ -467,7 +467,19 @@ impl ManifestDict {
             return &self.data;
         }
         let mut new_data = Vec::with_capacity(self.num_bytes);
-        let mut writer = TextWriter::new(&mut new_data, self.num_entries);
+        let new_lines = self.write_text(&mut new_data);
+        self.data = Arc::new(DynBytes::new(Box::new(new_data)));
+        self.lines = Arc::new(new_lines);
+        self.edits.clear();
+        assert_eq!(self.data.len(), self.num_bytes);
+        assert_eq!(self.lines.len(), self.num_entries);
+        &self.data
+    }
+
+    /// Writes the manifest text, with in-memory changes applied, to `out`.
+    /// Returns the line table of what it wrote.
+    fn write_text(&self, out: &mut Vec<u8>) -> Vec<Line> {
+        let mut writer = TextWriter::new(out, self.num_entries);
         let mut old_line_cursor = 0;
         // Edits are sorted by path. Where several share an index, the inserts
         // come first (because their paths sort before the existing line) and at
@@ -499,13 +511,7 @@ impl ManifestDict {
             // Copy the rest of the untouched lines.
             writer.copy_lines(&self.lines[old_line_cursor..], &self.data);
         }
-        let new_lines = writer.finish();
-        self.data = Arc::new(DynBytes::new(Box::new(new_data)));
-        self.lines = Arc::new(new_lines);
-        self.edits.clear();
-        assert_eq!(self.data.len(), self.num_bytes);
-        assert_eq!(self.lines.len(), self.num_entries);
-        &self.data
+        writer.finish()
     }
 }
 
