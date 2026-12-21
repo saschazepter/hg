@@ -21,7 +21,7 @@ fn get_vec_of_non_empty_chunks(
             if chunk.len_bytes() == 0 {
                 Ok(None)
             } else {
-                Ok(Some(PyBufferDeref::new(chunk)))
+                Ok(Some(PyBufferDeref::new(chunk)?))
             }
         },
     )
@@ -43,7 +43,8 @@ fn get_iter_of_rev_chunk_pairs<'a>(
                 chunk_py
                     .extract()
                     .expect("failed to convert chunk to PyBuffer"),
-            ),
+            )
+            .expect("chunk has an invalid memory representation"),
         )
     }))
 }

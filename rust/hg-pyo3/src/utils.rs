@@ -246,8 +246,10 @@ unsafe fn get_buffer(buf: &PyBuffer<u8>) -> PyResult<*const [u8]> {
 }
 
 impl PyBufferDeref {
-    pub fn new(buf: PyBuffer<u8>) -> Self {
-        Self { data: unsafe { get_buffer(&buf).unwrap() }, keep_alive: buf }
+    pub fn new(buf: PyBuffer<u8>) -> PyResult<Self> {
+        // Safety: the new value keeps `buf` alive as long as the slice.
+        // Whether Python code can modify the buffer is up to the callers.
+        Ok(Self { data: unsafe { get_buffer(&buf)? }, keep_alive: buf })
     }
 }
 
