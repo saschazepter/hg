@@ -427,7 +427,8 @@ impl PyManifestDict {
 }
 
 py_shared_iterator!(
-    PyPathIter,
+    // Safety: the functions convert the items to new Python objects
+    unsafe PyPathIter,
     PyBytes,
     PyManifestDict,
     inner,
@@ -444,7 +445,8 @@ fn convert_path_iter_item(
 }
 
 py_shared_iterator!(
-    PyTupleIter,
+    // Safety: the functions convert the items to new Python objects
+    unsafe PyTupleIter,
     PyTuple,
     PyManifestDict,
     inner,
@@ -467,7 +469,8 @@ fn convert_tuple_iter_item(
 }
 
 py_shared_iterator!(
-    PyItemIter,
+    // Safety: the functions convert the items to new Python objects
+    unsafe PyItemIter,
     PyTuple,
     PyManifestDict,
     inner,

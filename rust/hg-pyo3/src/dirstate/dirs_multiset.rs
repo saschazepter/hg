@@ -97,7 +97,8 @@ impl Dirs {
 }
 
 py_shared_iterator!(
-    DirsMultisetKeysIterator,
+    // Safety: the functions convert the items to new Python objects
+    unsafe DirsMultisetKeysIterator,
     PyBytes,
     Dirs,
     inner,

@@ -166,7 +166,8 @@ impl CopyMap {
 }
 
 py_shared_iterator!(
-    CopyMapKeysIterator,
+    // Safety: the functions convert the items to new Python objects
+    unsafe CopyMapKeysIterator,
     PyBytes,
     DirstateMap,
     inner,
@@ -176,7 +177,8 @@ py_shared_iterator!(
 );
 
 py_shared_iterator!(
-    CopyMapItemsIterator,
+    // Safety: the functions convert the items to new Python objects
+    unsafe CopyMapItemsIterator,
     PyTuple,
     DirstateMap,
     inner,

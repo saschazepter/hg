@@ -775,9 +775,10 @@ impl<T: ?Sized> DerefMut for SharedByPyObjectRefMut<'_, T> {
 ///
 /// # Safety
 ///
-/// `$success_func` may take a reference, whose lifetime may be articial.
-/// Do not copy it out of the function call (this would be possible only
-/// with inner mutability).
+/// The invocation starts with `unsafe` to show that the caller upholds this:
+/// `$iter_func` and `$result_func` get references with an artificial
+/// `'static` lifetime. `$iter_func` must not keep them anywhere but in the
+/// iterator it returns, and `$result_func` must not keep them at all.
 ///
 /// # Example
 ///
@@ -811,7 +812,8 @@ impl<T: ?Sized> DerefMut for SharedByPyObjectRefMut<'_, T> {
 /// }
 ///
 /// py_shared_iterator!(
-///    SetIterator,
+///    // Safety: the functions only copy the integers out
+///    unsafe SetIterator,
 ///    PyInt,
 ///    Set,
 ///    rust_set,
@@ -833,7 +835,7 @@ impl<T: ?Sized> DerefMut for SharedByPyObjectRefMut<'_, T> {
 ///
 /// ```ignore
 /// py_shared_iterator!(
-///    SetIterator,
+///    unsafe SetIterator,
 ///    PyInt,
 ///    Set,
 ///    rust_set,
@@ -845,7 +847,7 @@ impl<T: ?Sized> DerefMut for SharedByPyObjectRefMut<'_, T> {
 #[macro_export]
 macro_rules! py_shared_iterator {
     (
-        $name: ident,
+        unsafe $name: ident,
         $success_type: ty,
         $owner_type: ident,
         $owner_attr: ident,
@@ -863,7 +865,8 @@ macro_rules! py_shared_iterator {
             #[new]
             fn new(owner: &Bound<'_, $owner_type>) -> PyResult<Self> {
                 let inner = &owner.borrow().$owner_attr;
-                // Safety: the data is indeed owned by `owner`
+                // Safety: the data is indeed owned by `owner`, and the caller
+                // of the macro vouches for `$iter_func`
                 let shared_iter = unsafe { inner.share_map(owner, $iter_func) };
                 Ok(Self { inner: shared_iter })
             }
@@ -877,8 +880,8 @@ macro_rules! py_shared_iterator {
             ) -> PyResult<Option<Py<$success_type>>> {
                 let py = slf.py();
                 let shared = &mut slf.inner;
-                // Safety: we do not leak references derived from the internal
-                // 'static reference.
+                // Safety: the caller of the macro vouches for `$result_func`,
+                // the only user of the references derived from the item
                 let mut inner = unsafe { shared.try_borrow_mut(py) }?;
                 match inner.next() {
                     None => Ok(None),

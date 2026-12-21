@@ -341,7 +341,8 @@ impl PyFileIndexWriteClosure {
 }
 
 py_shared_iterator!(
-    PyPathIter,
+    // Safety: the functions convert the items to new Python objects
+    unsafe PyPathIter,
     PyBytes,
     PyFileIndex,
     inner,
@@ -359,7 +360,8 @@ fn convert_path_iter_item(
 }
 
 py_shared_iterator!(
-    PyPathTokenIter,
+    // Safety: the functions convert the items to new Python objects
+    unsafe PyPathTokenIter,
     PyTuple,
     PyFileIndex,
     inner,
@@ -377,7 +379,8 @@ fn convert_path_token_iter_item(
 }
 
 py_shared_iterator!(
-    PyDebugTreeNodeIter,
+    // Safety: the functions convert the items to new Python objects
+    unsafe PyDebugTreeNodeIter,
     PyTuple,
     PyFileIndex,
     inner,

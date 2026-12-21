@@ -507,7 +507,8 @@ impl DirstateMap {
 }
 
 py_shared_iterator!(
-    DirstateMapKeysIterator,
+    // Safety: the functions convert the items to new Python objects
+    unsafe DirstateMapKeysIterator,
     PyBytes,
     DirstateMap,
     inner,
@@ -517,7 +518,8 @@ py_shared_iterator!(
 );
 
 py_shared_iterator!(
-    DirstateMapItemsIterator,
+    // Safety: the functions convert the items to new Python objects
+    unsafe DirstateMapItemsIterator,
     PyTuple,
     DirstateMap,
     inner,
