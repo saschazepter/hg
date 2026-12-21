@@ -21,6 +21,10 @@
 // IN THE SOFTWARE.
 
 //! Utility to share Rust reference across Python objects.
+//!
+//! The borrow checks rely on the GIL: modules using this crate must declare
+//! `gil_used = true`, and are unsound on a free-threaded Python that runs
+//! with `PYTHON_GIL=0` anyway.
 
 use std::ops::Deref;
 use std::ops::DerefMut;
