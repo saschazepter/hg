@@ -154,12 +154,7 @@ pub unsafe fn take_buffer_with_slice(
 
     // Build a slice from the buffer data
     let cbuf = buf.buf_ptr();
-    let bytes = if std::mem::size_of::<u8>() == buf.item_size()
-        && buf.is_c_contiguous()
-        && u8::is_compatible_format(buf.format())
-        && buf.dimensions() == 1
-        && buf.readonly()
-    {
+    let bytes = if is_byte_array(&buf) && buf.readonly() {
         unsafe { std::slice::from_raw_parts(cbuf as *const u8, len) }
     } else {
         return Err(PyValueError::new_err(
@@ -193,6 +188,15 @@ pub fn check_immutable_buffer(data: &Bound<'_, PyAny>) -> PyResult<()> {
     } else {
         Err(PyValueError::new_err("buffer must come from `bytes` or an mmap"))
     }
+}
+
+/// Returns true if `buf` is a one-dimensional, contiguous array of bytes, so
+/// that its memory can be read as a `&[u8]`.
+pub fn is_byte_array(buf: &PyBuffer<u8>) -> bool {
+    std::mem::size_of::<u8>() == buf.item_size()
+        && buf.is_c_contiguous()
+        && u8::is_compatible_format(buf.format())
+        && buf.dimensions() == 1
 }
 
 /// Takes an initialization function `init` which writes bytes to a
