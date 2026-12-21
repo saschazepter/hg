@@ -102,14 +102,15 @@ impl PartialDiscovery {
     ) -> PyResult<Py<PyAny>> {
         let mut missing: Vec<Revision> = vec![];
         let mut common: Vec<Revision> = vec![];
+        // Safety: we don't leak any reference derived from the "faked" one in
+        // `SharedByPyObject`
+        let index = unsafe { self.idx.try_borrow(py)? };
         for info in sample.try_iter()? {
             // info is a pair (Revision, bool)
             let info = info?;
             let info = info.cast::<PyTuple>()?;
             let rev: PyRevision = info.get_item(0)?.extract()?;
-            // This is fine since we're just using revisions as integers
-            // for the purposes of discovery
-            let rev = Revision(rev.0);
+            let rev = crate::revision::check_revision(&*index, rev)?;
             let known: bool = info.get_item(1)?.extract()?;
             if known {
                 common.push(rev);
