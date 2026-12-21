@@ -231,8 +231,6 @@ impl PyFileHandle {
 pub(crate) struct InnerRevlog {
     pub(crate) irl: PyShareable<CoreInnerRevlog>,
     docket: Option<Py<PyAny>>,
-    // Holds a reference to the mmap'ed persistent nodemap data
-    nodemap_mmap: Option<PyBuffer<u8>>,
     // Holds a reference to the mmap'ed persistent index data
     index_mmap: Option<PyBuffer<u8>>,
     revision_cache: Option<Py<PyAny>>,
@@ -321,7 +319,6 @@ impl InnerRevlog {
         Ok(Self {
             irl: core.into(),
             docket: None,
-            nodemap_mmap: None,
             index_mmap: buf.into(),
             head_revs_py_list: None,
             head_node_ids_py_list: None,
@@ -1012,10 +1009,6 @@ impl InnerRevlog {
             Ok(())
         })?;
 
-        // Very important to drop this in addition to the `nodemap_mmap`,
-        // otherwise the nodemap in core would point to a dangling mmap.
-        // TODO this shows that our way of holding on to mmap buffers is unsafe
-        // since safe code can trigger UB by messing up drop ordering.
         Self::with_core_write(slf, |_, mut irl| {
             let index_file = irl.canonical_index_file();
             irl.nodemap_set(None, index_file);
@@ -1023,7 +1016,6 @@ impl InnerRevlog {
         })?;
         let mut self_ref = slf.borrow_mut();
         self_ref.docket.take();
-        self_ref.nodemap_mmap.take();
         self_ref.head_revs_py_list.take();
         self_ref.head_node_ids_py_list.take();
         Ok(())
@@ -1406,13 +1398,14 @@ impl InnerRevlog {
         docket: &Bound<'_, PyAny>,
         nm_data: &Bound<'_, PyAny>,
     ) -> PyResult<Py<PyAny>> {
-        // Safety: we keep the buffer around inside the class as `nodemap_mmap`
-        let (buf, bytes) = unsafe { take_buffer_with_slice(nm_data)? };
-        let len = buf.item_count();
+        // The node tree owns the buffer, so that the buffer cannot be
+        // released while the node tree still uses it.
+        let buf = crate::utils::PyBufferDeref::new(PyBuffer::get(nm_data)?)?;
+        let len = buf.len();
         let data_tip =
             docket.getattr("tip_rev")?.extract::<BaseRevision>()?.into();
 
-        let mut nt = CoreNodeTree::load_bytes(bytes, len);
+        let mut nt = CoreNodeTree::load_bytes(Box::new(buf), len);
 
         Self::with_index_read(slf, |idx| {
             let data_tip = idx.check_revision(data_tip).ok_or_else(|| {
@@ -1428,7 +1421,6 @@ impl InnerRevlog {
         {
             let mut self_ref = slf.borrow_mut();
             self_ref.docket.replace(docket.clone().unbind());
-            self_ref.nodemap_mmap = Some(buf);
         }
         Self::with_core_write(slf, |_, mut irl| {
             let index_file = irl.canonical_index_file();

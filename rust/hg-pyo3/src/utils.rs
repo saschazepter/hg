@@ -276,6 +276,10 @@ fn static_assert_pybuffer_is_send() {
 // valid.
 unsafe impl Send for PyBufferDeref {}
 
+// Safety: PyBuffer is Sync, and the raw pointer is only used to read the
+// buffer through `Deref`.
+unsafe impl Sync for PyBufferDeref {}
+
 /// Safe abstraction over a `PyBytes` together with the `&[u8]` slice
 /// that borrows it. Implements `Deref<Target = [u8]>`.
 ///
