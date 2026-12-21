@@ -14,6 +14,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use pyo3::types::PyDict;
 use pyo3::types::PyList;
+use pyo3::types::PyMemoryView;
 use pyo3_sharedref::SharedByPyObject;
 use stable_deref_trait::StableDeref;
 
@@ -155,6 +156,31 @@ pub unsafe fn take_buffer_with_slice(
     };
 
     Ok((buf, Box::new(bytes)))
+}
+
+/// Checks that the memory exported by `data` cannot be modified by Python
+/// code, so that it can stay borrowed while Python code runs.
+///
+/// The read-only flag of a buffer is not enough: a read-only `memoryview` of
+/// a `bytearray` stays writable through the `bytearray`. We accept `bytes`
+/// and `mmap.mmap` objects, possibly behind `memoryview` objects. An mmap can
+/// still change if its file does, which we accept as for any mmap.
+pub fn check_immutable_buffer(data: &Bound<'_, PyAny>) -> PyResult<()> {
+    let py = data.py();
+    let mut exporter = data.clone();
+    while let Ok(view) = exporter.cast::<PyMemoryView>() {
+        exporter = view.getattr(intern!(py, "obj"))?;
+    }
+    let mmap_type = py.import("mmap")?.getattr("mmap")?;
+    // Exact types: subclasses could export another object's buffer
+    if exporter.is_exact_instance_of::<PyBytes>()
+        || (exporter.get_type().is(&mmap_type)
+            && PyBuffer::<u8>::get(&exporter)?.readonly())
+    {
+        Ok(())
+    } else {
+        Err(PyValueError::new_err("buffer must come from `bytes` or an mmap"))
+    }
 }
 
 /// Takes an initialization function `init` which writes bytes to a

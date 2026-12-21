@@ -289,6 +289,7 @@ impl InnerRevlog {
             feature_config,
         );
 
+        crate::utils::check_immutable_buffer(index_data)?;
         // Safety: we keep the buffer around inside the returned instance as
         // `index_mmap`
         let (buf, bytes) = unsafe { take_buffer_with_slice(index_data)? };
@@ -1408,6 +1409,7 @@ impl InnerRevlog {
     ) -> PyResult<Py<PyAny>> {
         // The node tree owns the buffer, so that the buffer cannot be
         // released while the node tree still uses it.
+        crate::utils::check_immutable_buffer(nm_data)?;
         let buf = crate::utils::PyBufferDeref::new(PyBuffer::get(nm_data)?)?;
         let len = buf.len();
         let data_tip =
