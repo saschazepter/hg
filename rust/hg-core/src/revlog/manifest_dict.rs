@@ -233,15 +233,21 @@ impl ManifestDict {
             }
         }
         let lines = writer.finish();
+        Ok(Self::from_written_text(data, lines))
+    }
+
+    /// Creates a manifest with no pending edits from text and its line
+    /// table, as [`TextWriter`] wrote them.
+    fn from_written_text(data: Vec<u8>, lines: Vec<Line>) -> Self {
         let num_entries = lines.len();
         let num_bytes = data.len();
-        Ok(Self {
+        Self {
             data: Arc::new(DynBytes::new(Box::new(data))),
             lines: Arc::new(lines),
             edits: BTreeMap::new(),
             num_entries,
             num_bytes,
-        })
+        }
     }
 
     /// Returns an iterator over the differences from `self` to `other`.
