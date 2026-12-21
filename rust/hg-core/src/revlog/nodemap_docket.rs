@@ -33,6 +33,9 @@ struct DocketHeader {
     tip_node_size: unaligned::U64Be,
 }
 
+/// The data of a persistent nodemap, mapped or read in memory
+type NodeMapData = Box<dyn std::ops::Deref<Target = [u8]> + Send + Sync>;
+
 impl NodeMapDocket {
     /// Return `Ok(None)` when the caller should proceed without a persistent
     /// nodemap:
@@ -46,7 +49,7 @@ impl NodeMapDocket {
     pub fn read_from_file(
         store_vfs: &VfsImpl,
         index_path: &Path,
-    ) -> Result<Option<(Self, Mmap)>, HgError> {
+    ) -> Result<Option<(Self, NodeMapData)>, HgError> {
         let docket_path = index_path.with_extension("n");
         let docket_bytes = if let Some(bytes) =
             store_vfs.read(&docket_path).io_not_found_as_none()?
@@ -86,11 +89,19 @@ impl NodeMapDocket {
         let data_path = rawdata_path(&docket_path, uid);
         // TODO: use `vfs.read()` here when the `persistent-nodemap.mmap`
         // config is false?
-        if let Some(mmap) =
-            store_vfs.mmap_open(data_path).io_not_found_as_none()?
-        {
-            if mmap.len() >= data_length {
-                Ok(Some((docket, mmap)))
+        let data: Option<NodeMapData> =
+            if crate::vfs::is_on_nfs_mount(store_vfs.join(&data_path)) {
+                // Don't mmap on NFS to prevent `SIGBUS` error on deletion
+                let data = store_vfs.read(&data_path).io_not_found_as_none()?;
+                data.map(|data| Box::new(data) as NodeMapData)
+            } else {
+                let mmap: Option<Mmap> =
+                    store_vfs.mmap_open(&data_path).io_not_found_as_none()?;
+                mmap.map(|mmap| Box::new(mmap) as NodeMapData)
+            };
+        if let Some(data) = data {
+            if data.len() >= data_length {
+                Ok(Some((docket, data)))
             } else {
                 Err(HgError::corrupted("persistent nodemap too short"))
             }

@@ -319,8 +319,7 @@ pub(super) fn read_persistent_nodemap(
     if let Some((docket, data)) =
         NodeMapDocket::read_from_file(store_vfs, index_path)?
     {
-        let mut nodemap =
-            NodeTree::load_bytes(Box::new(data), docket.data_length);
+        let mut nodemap = NodeTree::load_bytes(data, docket.data_length);
         if let Some(valid_tip_rev) = index.check_revision(docket.tip_rev) {
             let valid_node = index.node(valid_tip_rev) == &docket.tip_node;
             if valid_node && (valid_tip_rev.0 as usize) < index.len() {
