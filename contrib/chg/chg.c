@@ -549,6 +549,10 @@ static char *read_procfs_file(const char *path, size_t max_size)
  */
 int chg_main(int argc, const char *argv[])
 {
+	/* front-ends like the Rust runtime ignore SIGPIPE, which the commands
+	 * we run would inherit */
+	signal(SIGPIPE, SIG_DFL);
+
 	if (getenv("CHGDEBUG"))
 		enabledebugmsg();
 
