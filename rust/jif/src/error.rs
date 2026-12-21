@@ -94,6 +94,7 @@ impl ErrorKind {
                 }
                 HgError::InterruptReceived => ErrorCode::Interrupted,
                 HgError::AllocationFailed { .. } => ErrorCode::Abort,
+                HgError::InputTooLarge { .. } => ErrorCode::Abort,
                 HgError::Requirements(error) => match error.kind {
                     RequirementsErrorKind::ParseError => {
                         ErrorCode::CorruptedRepository
@@ -214,6 +215,12 @@ pub fn hg_message(error: &HgError) -> Message {
         HgError::AllocationFailed { function, .. } => {
             message!(
                 "{function} failed to allocate",
+                function = Utf8(*function)
+            )
+        }
+        HgError::InputTooLarge { function, .. } => {
+            message!(
+                "input too large for {function}",
                 function = Utf8(*function)
             )
         }

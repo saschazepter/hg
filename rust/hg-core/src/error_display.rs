@@ -138,6 +138,9 @@ fn write_hg_error(
         HgError::AllocationFailed { function, backtrace } => {
             write!(f, "{backtrace}{function} failed to allocate")
         }
+        HgError::InputTooLarge { function, backtrace } => {
+            write!(f, "{backtrace}input too large for {function}")
+        }
         HgError::ConfigValueParseError(error) => {
             write_config_value_parse_error(f, error)
         }

@@ -18,6 +18,13 @@ pub struct Lines<'a> {
 
 /// Splits `source` into lines that can be diffed.
 pub fn split_lines(source: &[u8]) -> Result<Lines<'_>, HgError> {
+    // bdiff.c counts up to one line per byte, plus a sentinel, in an `int`
+    if source.len() >= i32::MAX as usize {
+        return Err(HgError::InputTooLarge {
+            function: "bdiff_splitlines",
+            backtrace: HgBacktrace::capture(),
+        });
+    }
     let mut array = std::ptr::null_mut();
     // Safety: The pointer and length are valid since they both come from
     // `source`, and the out pointer is non-null.
@@ -123,6 +130,14 @@ pub struct HunkList {
 
 /// Returns a list of hunks that match in `a` and `b`.
 pub fn diff(a: &Lines, b: &Lines) -> Result<HunkList, HgError> {
+    // bdiff.c sizes its hash table with `int` arithmetic that overflows from
+    // this number of lines in `b`
+    if b.len >= 1 << 28 {
+        return Err(HgError::InputTooLarge {
+            function: "bdiff_diff",
+            backtrace: HgBacktrace::capture(),
+        });
+    }
     let mut out = ffi::bdiff_hunk {
         a1: 0,
         a2: 0,

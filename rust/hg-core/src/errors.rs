@@ -44,6 +44,9 @@ pub enum HgError {
     /// A memory allocation has failed in this foreign function
     AllocationFailed { function: &'static str, backtrace: HgBacktrace },
 
+    /// The input is too large for the integer types of this foreign function
+    InputTooLarge { function: &'static str, backtrace: HgBacktrace },
+
     /// A configuration value is not in the expected syntax.
     ///
     /// These errors can happen in many places in the code because values are
