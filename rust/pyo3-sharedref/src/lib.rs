@@ -398,11 +398,21 @@ struct PySharedState {
     generation: AtomicUsize,
 }
 
+/// Source of the generation numbers, unique in the process.
+///
+/// A fresh [`PySharedState`] must not start at a generation that a share of
+/// another state may hold: when safe code replaces a [`PyShareable`] in its
+/// owner, the shares of the old one would otherwise validate against the new
+/// one, at the same address.
+static NEXT_GENERATION: AtomicUsize = AtomicUsize::new(0);
+
 impl PySharedState {
-    const fn new() -> PySharedState {
+    fn new() -> PySharedState {
         PySharedState {
             borrow_count: AtomicUsize::new(0),
-            generation: AtomicUsize::new(0),
+            generation: AtomicUsize::new(
+                NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
+            ),
         }
     }
 
@@ -427,9 +437,10 @@ impl PySharedState {
 
     fn increment_generation(&self, py: Python) {
         assert_eq!(self.current_borrow_count(py), 0);
-        // this wraps around to the same value if mutably borrowed
-        // usize::MAX times, which wouldn't happen in practice.
-        self.generation.fetch_add(1, Ordering::Relaxed);
+        // this wraps around to the same value after usize::MAX mutations in
+        // the process, which wouldn't happen in practice on 64-bit platforms.
+        let generation = NEXT_GENERATION.fetch_add(1, Ordering::Relaxed);
+        self.generation.store(generation, Ordering::Relaxed);
     }
 }
 
