@@ -10,14 +10,25 @@ static UMASK: OnceLock<AtomicU32> = OnceLock::new();
 /// Call this during process initialization, before spawning threads or
 /// performing concurrent filesystem operations.
 pub fn initialize() {
-    let _ = UMASK.get_or_init(|| unsafe {
-        // TODO is there any way of getting the umask without temporarily
-        // setting it? Doesn't this affect all threads in this tiny window?
-        let mask = libc::umask(0);
-        libc::umask(mask);
+    let _ = UMASK.get_or_init(|| {
+        if let Some(mask) = umask_from_proc() {
+            return AtomicU32::new(mask & 0o777);
+        }
+        // Safety: `umask` cannot fail. Files created by other threads while
+        // the umask is 0 get too permissive a mode, hence `umask_from_proc`.
+        let mask = unsafe { libc::umask(0) };
+        unsafe { libc::umask(mask) };
         #[allow(clippy::useless_conversion)]
         AtomicU32::new(u32::from(mask) & 0o777)
     });
+}
+
+/// Reads the umask without changing it, which only Linux (4.7 and later)
+/// allows.
+fn umask_from_proc() -> Option<u32> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let mask = status.lines().find_map(|line| line.strip_prefix("Umask:"))?;
+    u32::from_str_radix(mask.trim(), 8).ok()
 }
 
 /// Update the cached umask. Used by the chg server, whose clients each have
