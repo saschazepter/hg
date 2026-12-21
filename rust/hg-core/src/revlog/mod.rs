@@ -356,6 +356,9 @@ impl From<(NodeMapError, String)> for RevlogError {
             NodeMapError::RevisionNotInIndex(rev) => RevlogError::corrupted(
                 format!("nodemap point to revision {} not in index", rev),
             ),
+            NodeMapError::BlockNotInNodeTree(block) => RevlogError::corrupted(
+                format!("nodemap point to block {} not in nodemap", block),
+            ),
         }
     }
 }

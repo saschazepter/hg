@@ -1728,6 +1728,9 @@ fn nodemap_error_to_revlog_error(
         NodeMapError::RevisionNotInIndex(rev) => {
             RevlogError::InvalidRevision(rev.to_string())
         }
+        NodeMapError::BlockNotInNodeTree(block) => RevlogError::corrupted(
+            format!("nodemap point to block {} not in nodemap", block),
+        ),
     }
 }
 

@@ -92,6 +92,12 @@ pub fn nodemap_error(err: NodeMapError) -> PyErr {
                 rev
             ))
         }
+        NodeMapError::BlockNotInNodeTree(block) => {
+            PyValueError::new_err(format!(
+                "Inconsistency: Block {} found in nodemap is not in nodemap",
+                block
+            ))
+        }
     }
 }
 
