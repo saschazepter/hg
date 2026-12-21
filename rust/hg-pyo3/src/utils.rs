@@ -13,6 +13,7 @@ use hg::revlog::inner_revlog::RevisionBuffer;
 use hg::utils::docket::DocketError;
 use hg::utils::docket::DocketErrorKind;
 use hg::utils::files::get_bytes_from_path;
+use hg::utils::hg_path::HgPathErrorKind;
 use hg::warnings::HgWarningContext;
 use hg::warnings::format::write_warning;
 use pyo3::buffer::Element;
@@ -476,6 +477,17 @@ pub fn hg_err_to_py_err<E: Into<HgError>>(py: Python<'_>, e: E) -> PyErr {
             ..
         }) => {
             unreachable!("must not surface to the user")
+        }
+        // Only directory multisets report this, and the C and Python ones
+        // raise `ValueError` for it.
+        HgError::Path(path_error)
+            if matches!(
+                path_error.kind,
+                HgPathErrorKind::ConsecutiveSlashes { .. }
+            ) =>
+        {
+            let msg = hg_path_error_to_bytes(&path_error, None);
+            PyValueError::new_err(lossy_string(&msg))
         }
         HgError::Path(path_error) => {
             let msg =
