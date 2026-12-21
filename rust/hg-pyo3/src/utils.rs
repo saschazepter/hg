@@ -70,8 +70,9 @@ pub fn py_rust_index_to_graph(
 
     // Safety: the owner is the actual one and we do not leak any
     // internal reference.
-    let index =
-        unsafe { shareable_irl.share_map(&py_irl, |irl| (&irl.index).into()) };
+    let index = unsafe {
+        shareable_irl.try_share_map(&py_irl, |irl| (&irl.index).into())
+    }?;
     Ok(index)
 }
 

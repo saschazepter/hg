@@ -271,6 +271,12 @@ impl<T> From<TryLockError<T>> for TryShareError {
     }
 }
 
+impl From<TryShareError> for PyErr {
+    fn from(e: TryShareError) -> Self {
+        PyRuntimeError::new_err(format!("Cannot share reference: {e:?}"))
+    }
+}
+
 /// A reference to [`PyShareable`] and its legit owner Python object.
 ///
 /// This is a lifetime-bound reference to the [PyShareable] data field,
@@ -857,7 +863,8 @@ macro_rules! py_shared_iterator {
             fn new(owner: &Bound<'_, $owner_type>) -> PyResult<Self> {
                 let inner = &owner.borrow().$owner_attr;
                 // Safety: the data is indeed owned by `owner`
-                let shared_iter = unsafe { inner.share_map(owner, $iter_func) };
+                let shared_iter =
+                    unsafe { inner.try_share_map(owner, $iter_func) }?;
                 Ok(Self { inner: shared_iter })
             }
 
