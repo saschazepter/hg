@@ -411,6 +411,8 @@ pub enum RevlogError {
     },
     /// The index header is too small to parse
     TooLittleDataForHeader { backtrace: HgBacktrace },
+    /// A block index stored in the persistent nodemap is outside of it
+    NodemapBlockOutOfRange { block: usize, backtrace: HgBacktrace },
     /// We have encountered a censored revision
     CensoredRevision { node: Node, backtrace: HgBacktrace },
     /// An error about the docket of the persistent nodemap

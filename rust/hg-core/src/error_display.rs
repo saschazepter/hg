@@ -330,6 +330,12 @@ fn write_hg_error(
             RevlogError::TooLittleDataForHeader { backtrace } => {
                 write!(f, "{backtrace}too little data for revlog header")
             }
+            RevlogError::NodemapBlockOutOfRange { block, backtrace } => {
+                write!(
+                    f,
+                    "{backtrace}nodemap points to block {block} outside of it"
+                )
+            }
             RevlogError::CensoredRevision { node, backtrace } => {
                 write!(
                     f,

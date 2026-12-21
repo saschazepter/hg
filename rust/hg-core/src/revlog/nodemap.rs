@@ -472,7 +472,7 @@ impl NodeTree {
         prefix: NodePrefix,
     ) -> Result<(Option<UncheckedRevision>, usize), RevlogError> {
         for (i, visit_item) in self.visit(prefix).enumerate() {
-            if let Some(opt) = visit_item.final_revision() {
+            if let Some(opt) = visit_item?.final_revision() {
                 return Ok((opt, i + 1));
             }
         }
@@ -547,7 +547,9 @@ impl NodeTree {
     ) -> Result<(), RevlogError> {
         let ro_len = &self.readonly.len();
 
-        visit_steps.extend(self.visit(node.into()));
+        for visit_item in self.visit(node.into()) {
+            visit_steps.push(visit_item?);
+        }
         let read_nybbles = visit_steps.len();
         // visit_steps cannot be empty, since we always visit the root block
         let deepest = visit_steps.pop().unwrap();
@@ -730,7 +732,7 @@ struct NodeTreeVisitItem {
 }
 
 impl Iterator for NodeTreeVisitor<'_> {
-    type Item = NodeTreeVisitItem;
+    type Item = Result<NodeTreeVisitItem, RevlogError>;
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.done || self.nybble_idx >= self.prefix.nybbles_len() {
@@ -743,12 +745,19 @@ impl Iterator for NodeTreeVisitor<'_> {
         let visit = self.visit;
         let element = self.nt[visit].get(nybble);
         if let Element::Block(idx) = element {
+            if idx >= self.nt.len() {
+                self.done = true;
+                return Some(Err(RevlogError::NodemapBlockOutOfRange {
+                    block: idx,
+                    backtrace: HgBacktrace::capture(),
+                }));
+            }
             self.visit = idx;
         } else {
             self.done = true;
         }
 
-        Some(NodeTreeVisitItem { block_idx: visit, nybble, element })
+        Some(Ok(NodeTreeVisitItem { block_idx: visit, nybble, element }))
     }
 }
 
