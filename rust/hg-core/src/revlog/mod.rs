@@ -821,7 +821,12 @@ pub fn open_index(
                 options.data_config.raw_mmap_index_threshold
             {
                 let size = store_vfs.file_size(&file)?;
-                if size >= threshold {
+                // Don't mmap on NFS to prevent `SIGBUS` error on deletion
+                if size >= threshold
+                    && !crate::vfs::is_on_nfs_mount(
+                        store_vfs.base().join(index_path),
+                    )
+                {
                     // TODO madvise populate read in a background thread
                     let mut mmap_options = MmapOptions::new();
                     if !can_advise_populate_read() {
