@@ -19,7 +19,7 @@ use crate::exceptions::GraphError;
 use crate::revision::rev_pyiter_collect;
 use crate::revision::PyRevision;
 use crate::utils::new_submodule;
-use crate::utils::proxy_index_extract;
+use crate::utils::py_rust_index_to_graph;
 
 /// Using the the `index_proxy`, return heads out of any Python iterable of
 /// Revisions
@@ -30,10 +30,12 @@ pub fn headrevs(
     index_proxy: &Bound<'_, PyAny>,
     revs: &Bound<'_, PyAny>,
 ) -> PyResult<HashSet<PyRevision>> {
-    // Safety: we don't leak the "faked" reference out of `SharedByPyObject`
-    let index = unsafe { proxy_index_extract(index_proxy)? };
-    let mut as_set: HashSet<Revision> = rev_pyiter_collect(revs, index)?;
-    dagops::retain_heads(index, &mut as_set).map_err(GraphError::from_hg)?;
+    let shared_idx = py_rust_index_to_graph(index_proxy)?;
+    // Safety: the borrowed index does not outlive the borrow, which keeps
+    // the index from being mutated while Python iterates `revs`.
+    let index = unsafe { shared_idx.try_borrow(index_proxy.py())? };
+    let mut as_set: HashSet<Revision> = rev_pyiter_collect(revs, &*index)?;
+    dagops::retain_heads(&*index, &mut as_set).map_err(GraphError::from_hg)?;
     Ok(as_set.into_iter().map(Into::into).collect())
 }
 

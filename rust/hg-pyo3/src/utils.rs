@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use hg::errors::HgError;
-use hg::revlog::index::Index as CoreIndex;
 use hg::revlog::inner_revlog::RevisionBuffer;
 use hg::warnings::format::write_warning;
 use hg::warnings::HgWarningContext;
@@ -106,22 +105,6 @@ pub(crate) fn py_shared_or_map_err<T, E: std::fmt::Debug + Copy>(
             res.expect("Error case should have already be treated")
         })
     })
-}
-
-/// Full extraction of the proxy index object as received in PyO3 to a
-/// [`CoreIndex`] reference.
-///
-/// # Safety
-///
-/// The invariants to maintain are those of the underlying
-/// [`SharedByPyObject::try_borrow`]: the caller must not leak the inner
-/// reference.
-pub(crate) unsafe fn proxy_index_extract<'py>(
-    index_proxy: &Bound<'py, PyAny>,
-) -> PyResult<&'py CoreIndex> {
-    let py_shared = py_rust_index_to_graph(index_proxy)?;
-    let py_shared = &*unsafe { py_shared.try_borrow(index_proxy.py())? };
-    Ok(unsafe { py_shared.static_inner() })
 }
 
 /// Type shortcut for the kind of bytes slice trait objects that are used in

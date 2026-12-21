@@ -8,7 +8,7 @@ use pyo3::types::PySet;
 
 use crate::exceptions::rev_not_in_index;
 use crate::exceptions::GraphError;
-use crate::utils::proxy_index_extract;
+use crate::utils::py_rust_index_to_graph;
 
 /// Revision as exposed to/from the Python layer.
 ///
@@ -81,9 +81,11 @@ pub fn rev_pyiter_collect_with_py_index<C>(
 where
     C: FromIterator<Revision>,
 {
-    // Safety: we don't leak the "faked" reference out of `UnsafePyLeaked`
-    let borrowed_idx = unsafe { proxy_index_extract(proxy_index)? };
-    rev_pyiter_collect(revs, borrowed_idx)
+    let shared_idx = py_rust_index_to_graph(proxy_index)?;
+    // Safety: the borrowed index does not outlive the borrow, which keeps
+    // the index from being mutated while Python iterates `revs`.
+    let index = unsafe { shared_idx.try_borrow(proxy_index.py())? };
+    rev_pyiter_collect(revs, &*index)
 }
 
 /// Same as [`rev_pyiter_collect`], giving control on returned errors
