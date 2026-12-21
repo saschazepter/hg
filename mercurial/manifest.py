@@ -821,15 +821,17 @@ def _addlistdelta(
     # than repeatedly modifying the existing one
     currentposition = 0
     newaddlist = bytearray()
+    # Slicing `addlist` itself would copy each slice before appending it.
+    view = memoryview(addlist)
 
     for start, end, content in x:
-        newaddlist += addlist[currentposition:start]
+        newaddlist += view[currentposition:start]
         if content:
             newaddlist += bytearray(content)
 
         currentposition = end
 
-    newaddlist += addlist[currentposition:]
+    newaddlist += view[currentposition:]
 
     deltatext = b"".join(
         struct.pack(b">lll", start, end, len(content)) + content
