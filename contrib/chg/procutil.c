@@ -183,6 +183,12 @@ void restoresignalhandler(void)
 	if (sigaction(SIGWINCH, &sa, NULL) < 0) {
 		goto error;
 	}
+	if (sigaction(SIGUSR1, &sa, NULL) < 0) {
+		goto error;
+	}
+	if (sigaction(SIGUSR2, &sa, NULL) < 0) {
+		goto error;
+	}
 	if (sigaction(SIGCONT, &sa, NULL) < 0) {
 		goto error;
 	}
