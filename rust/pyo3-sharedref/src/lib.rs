@@ -701,6 +701,8 @@ impl<T> SharedByPyObject<T> {
         // In order to make this function safe, maybe we'll need a way to
         // temporarily restrict the lifetime of self.data and translate the
         // returned object back to Something<'static>.
+        // The borrow keeps `f` from mutating the data through Python code.
+        let _borrow = BorrowPyShared::new(py, self.state);
         let new_data = f(self.data);
         SharedByPyObject {
             owner: self.owner,
