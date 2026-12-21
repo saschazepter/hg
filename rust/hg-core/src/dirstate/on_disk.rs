@@ -284,7 +284,8 @@ impl Docket<'_> {
     }
 
     pub fn data_filename(&self) -> String {
-        String::from_utf8(format_bytes!(b"dirstate.{}", self.uuid)).unwrap()
+        String::from_utf8(format_bytes!(b"dirstate.{}", self.uuid))
+            .expect("the uuid is checked to be ASCII by `read_docket`")
     }
 }
 
@@ -293,6 +294,10 @@ pub fn read_docket(on_disk: &[u8]) -> Result<Docket<'_>, DirstateV2ParseError> {
         DirstateV2ParseError::new(format!("when reading docket, {}", e))
     })?;
     let uuid_size = header.uuid_size as usize;
+    if !uuid.iter().all(u8::is_ascii_alphanumeric) {
+        // The uuid names the data file, which must stay inside `.hg`
+        return Err(DirstateV2ParseError::new("invalid uuid"));
+    }
     if header.marker == *V2_FORMAT_MARKER && uuid.len() == uuid_size {
         Ok(Docket { header, uuid })
     } else {
