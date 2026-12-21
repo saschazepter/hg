@@ -290,7 +290,8 @@ impl Docket<'_> {
     }
 
     pub fn data_filename(&self) -> String {
-        String::from_utf8(format_bytes!(b"dirstate.{}", self.uuid)).unwrap()
+        String::from_utf8(format_bytes!(b"dirstate.{}", self.uuid))
+            .expect("the uuid is checked to be ASCII by `read_docket`")
     }
 }
 
@@ -298,6 +299,12 @@ pub fn read_docket(on_disk: &[u8]) -> Result<Docket<'_>, HgError> {
     let (header, uuid) = DocketHeader::from_bytes(on_disk).map_err(|_| {
         DocketError::new("dirstate", DocketErrorKind::Corrupted)
     })?;
+    if !uuid.iter().all(u8::is_ascii_alphanumeric) {
+        // The uuid names the data file, which must stay inside `.hg`
+        return Err(
+            DocketError::new("dirstate", DocketErrorKind::Corrupted).into()
+        );
+    }
     if header.marker != *V2_FORMAT_MARKER {
         return Err(DocketError::new(
             "dirstate",
