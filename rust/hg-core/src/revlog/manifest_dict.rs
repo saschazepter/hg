@@ -293,8 +293,14 @@ impl ManifestDict {
     /// Returns an iterator over manifest entries, without decoding.
     fn raw_iter(&self) -> RawIter<'_> {
         let mut iter_edits = self.edits.iter();
-        let next_edit = iter_edits.next().map(|t| (t.0.as_ref(), *t.1));
-        RawIter { inner: self, index: 0, iter_edits, next_edit }
+        let next_edit = iter_edits.next().map(|t| (t.0.as_ref(), t.1));
+        RawIter {
+            data: &self.data,
+            lines: &self.lines,
+            index: 0,
+            iter_edits,
+            next_edit,
+        }
     }
 
     /// Returns a new manifest containing entries whose path satisfies
@@ -466,7 +472,7 @@ impl ManifestDict {
         // Use get_key_value to make the lifetime attached to the path in the
         // ManifestDict, not the lifetime of the path parameter.
         if let Some((path, edit)) = self.edits.get_key_value(path) {
-            return match edit.operation {
+            return match &edit.operation {
                 Operation::Insert(state) | Operation::Update(state) => {
                     Some(RawEntry::Edited(path, state))
                 }
@@ -873,7 +879,7 @@ impl<'a, B: RevisionBuffer + ?Sized> TextWriter<'a, B> {
     fn write_entry(&mut self, entry: RawEntry<'_>, data: &[u8]) {
         match entry {
             RawEntry::Line(line) => self.copy_lines(&[line], data),
-            RawEntry::Edited(path, state) => self.write_line(path, state),
+            RawEntry::Edited(path, state) => self.write_line(path, *state),
         }
     }
 
@@ -889,7 +895,7 @@ enum RawEntry<'a> {
     /// An entry from [`ManifestDict::data`].
     Line(Line),
     /// An entry from [`ManifestDict::edits`].
-    Edited(&'a HgPath, FileState),
+    Edited(&'a HgPath, &'a FileState),
 }
 
 impl<'a> RawEntry<'a> {
@@ -936,25 +942,32 @@ impl<'a> RawEntry<'a> {
 }
 
 /// An iterator over manifest entries, without decoding.
+///
+/// This borrows the fields that it needs directly because going through the
+/// `Arc`s of a [`ManifestDict`] for each entry is noticeably slower.
 struct RawIter<'a> {
-    inner: &'a ManifestDict,
+    /// The text that [`RawEntry::Line`]s point into.
+    data: &'a [u8],
+    /// The lines of [`Self::data`].
+    lines: &'a [Line],
+    /// Index of the next line.
     index: usize,
+    /// The edits after [`Self::next_edit`].
     iter_edits: std::collections::btree_map::Iter<'a, HgPathBuf, Edit>,
-    next_edit: Option<(&'a HgPath, Edit)>,
+    /// The first edit that is not applied yet, and its path.
+    next_edit: Option<(&'a HgPath, &'a Edit)>,
 }
 
 impl<'a> Iterator for RawIter<'a> {
     type Item = RawEntry<'a>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let len = self.inner.lines.len();
         loop {
-            let i = self.index;
             if let Some((path, Edit { index, operation })) = self.next_edit
-                && i == index
+                && self.index == *index
             {
                 self.next_edit =
-                    self.iter_edits.next().map(|t| (t.0.as_ref(), *t.1));
+                    self.iter_edits.next().map(|t| (t.0.as_ref(), t.1));
                 match operation {
                     Operation::Insert(state) => {
                         return Some(RawEntry::Edited(path, state));
@@ -969,13 +982,10 @@ impl<'a> Iterator for RawIter<'a> {
                     }
                 }
             }
-            if i == len {
-                break;
-            }
+            let line = self.lines.get(self.index)?;
             self.index += 1;
-            return Some(RawEntry::Line(self.inner.lines[i]));
+            return Some(RawEntry::Line(*line));
         }
-        None
     }
 }
 
@@ -989,7 +999,7 @@ impl<'a> Iterator for ManifestDictPathIter<'a> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let entry = self.raw.next()?;
-        Some(entry.path(&self.raw.inner.data))
+        Some(entry.path(self.raw.data))
     }
 }
 
@@ -1003,7 +1013,7 @@ impl<'a> Iterator for ManifestDictIter<'a> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let entry = self.raw.next()?;
-        Some(entry.decode(&self.raw.inner.data))
+        Some(entry.decode(self.raw.data))
     }
 }
 
@@ -1038,12 +1048,12 @@ pub struct ManifestDictDiffIter<'a> {
 impl<'a> ManifestDictDiffIter<'a> {
     /// Returns the text that the entries of [`Self::left`] point into.
     fn left_data(&self) -> &'a [u8] {
-        &self.left.inner.data
+        self.left.data
     }
 
     /// Returns the text that the entries of [`Self::right`] point into.
     fn right_data(&self) -> &'a [u8] {
-        &self.right.inner.data
+        self.right.data
     }
 
     /// Compares two entries that have the same path. Returns `None` if they
