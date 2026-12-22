@@ -432,29 +432,6 @@ impl PyManifestDict {
         let files = files.iter().map(|f| PyBytes::new(py, f.as_bytes()));
         PySet::new(py, files)
     }
-
-    fn filtercopy(
-        slf: &Bound<'_, Self>,
-        matchfn: &Bound<'_, PyAny>,
-    ) -> PyResult<PyManifestDict> {
-        if !matchfn.is_callable() {
-            return Err(PyTypeError::new_err("matchfn must be callable"));
-        }
-        // Convert to a Rust matcher if possible.
-        let matcher = extract_matcher(matchfn).ok();
-        Self::with_inner_read(slf, |_self_ref, inner| {
-            let inner = match &matcher {
-                Some(matcher) => {
-                    inner.filter(|path| Ok::<_, PyErr>(matcher.matches(path)))
-                }
-                None => inner.filter(|path| {
-                    let path = PyBytes::new(slf.py(), path.as_bytes());
-                    matchfn.call1((path,))?.is_truthy()
-                }),
-            }?;
-            Ok(Self { inner: inner.into() })
-        })
-    }
 }
 
 impl PyManifestDict {

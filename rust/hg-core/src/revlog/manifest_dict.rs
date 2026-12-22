@@ -277,7 +277,7 @@ impl ManifestDict {
 
     /// Returns a new manifest containing entries whose path satisfies
     /// `predicate`.
-    pub fn filter<E>(
+    fn filter<E>(
         &self,
         mut predicate: impl FnMut(&HgPath) -> Result<bool, E>,
     ) -> Result<Self, E> {
