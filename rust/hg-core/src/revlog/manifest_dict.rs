@@ -404,7 +404,8 @@ impl ManifestDict {
 
     /// Creates a manifest with no pending edits from text and its line
     /// table, as [`TextWriter`] wrote them.
-    fn from_written_text(data: Vec<u8>, lines: Vec<Line>) -> Self {
+    fn from_written_text(data: Vec<u8>, lines: TextLines) -> Self {
+        let TextLines(lines) = lines;
         let num_entries = lines.len();
         let num_bytes = data.len();
         Self {
@@ -711,17 +712,28 @@ impl ManifestDict {
         let mut new_data = CoreRevisionBuffer::new();
         new_data.resize(self.num_bytes);
         let new_lines = self.write_text(&mut new_data);
-        self.data = Arc::new(DynBytes::new(Box::new(new_data.finish())));
-        self.lines = Arc::new(new_lines);
+        self.adopt_text(new_data.finish(), new_lines);
+        &self.data
+    }
+
+    /// Replaces the manifest text with `data` and `lines`, which must be what
+    /// [`Self::write_text`] wrote and returned.
+    fn adopt_text(
+        &mut self,
+        data: impl Deref<Target = [u8]> + Send + Sync + 'static,
+        lines: TextLines,
+    ) {
+        let TextLines(lines) = lines;
+        self.data = Arc::new(DynBytes::new(Box::new(data)));
+        self.lines = Arc::new(lines);
         self.edits.clear();
         assert_eq!(self.data.len(), self.num_bytes);
         assert_eq!(self.lines.len(), self.num_entries);
-        &self.data
     }
 
     /// Writes the manifest text, with in-memory changes applied, to `out`.
     /// Returns the line table of what it wrote.
-    fn write_text(&self, out: &mut CoreRevisionBuffer) -> Vec<Line> {
+    fn write_text(&self, out: &mut CoreRevisionBuffer) -> TextLines {
         let mut writer = TextWriter::new(out, self.num_entries);
         let mut old_line_cursor = 0;
         // Edits are sorted by path. Where several share an index, the inserts
@@ -763,6 +775,10 @@ fn line_len(path_len: usize, flags: ManifestFlags) -> usize {
     let flag_size = if flags.is_empty() { 0 } else { FLAG_SIZE };
     path_len + NULL_SIZE + HEX_NODE_LENGTH + flag_size + NEWLINE_SIZE
 }
+
+/// The line table of text that [`ManifestDict::write_text`] wrote, to hand
+/// back to [`ManifestDict::adopt_text`].
+pub struct TextLines(Vec<Line>);
 
 /// Writes manifest text and builds its line table.
 struct TextWriter<'a, B: ?Sized> {
@@ -825,8 +841,8 @@ impl<'a, B: RevisionBuffer + ?Sized> TextWriter<'a, B> {
     }
 
     /// Returns the line table of the text written.
-    fn finish(self) -> Vec<Line> {
-        self.lines
+    fn finish(self) -> TextLines {
+        TextLines(self.lines)
     }
 }
 
