@@ -253,7 +253,7 @@ impl ManifestDict {
     /// This does not necessarily mean that [`Self::compact`] will be different
     /// from the original manifest, since overwriting a path with the same
     /// `(node, flags)` as it had before still makes it dirty.
-    fn is_dirty(&self) -> bool {
+    pub fn is_dirty(&self) -> bool {
         !self.edits.is_empty()
     }
 

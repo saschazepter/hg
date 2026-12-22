@@ -3,6 +3,7 @@
 //!
 //! From Python, this will be seen as `mercurial.pyo3_rustext.manifest`
 
+use std::sync::Mutex;
 use std::sync::RwLockReadGuard;
 use std::sync::RwLockWriteGuard;
 
@@ -65,6 +66,9 @@ use crate::utils::new_submodule;
 #[pyclass(name = "ManifestDict", mapping, frozen)]
 struct PyManifestDict {
     inner: PyShareable<ManifestDict>,
+    /// The `bytes` holding the text, so that `text` hands back the same
+    /// object instead of copying. Cleared by every change.
+    text: Mutex<Option<Py<PyBytes>>>,
 }
 
 #[pymethods]
@@ -76,15 +80,18 @@ impl PyManifestDict {
         nodelen: usize,
         data: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
+        let mut text = None;
         let manifest_dict = match data {
             None => ManifestDict::new(nodelen, Vec::new()),
             // Borrow if it's `bytes`, but make a copy for any other type,
             // since it could change underneath us.
             Some(data) => match data.cast::<PyBytes>() {
-                Ok(bytes) => ManifestDict::new(
-                    nodelen,
-                    PyBytesDeref::new(py, bytes.clone().unbind()),
-                ),
+                Ok(bytes) => {
+                    let bytes = bytes.clone().unbind();
+                    // `text` hands it back until the manifest changes.
+                    text = Some(bytes.clone_ref(py));
+                    ManifestDict::new(nodelen, PyBytesDeref::new(py, bytes))
+                }
                 Err(_) => ManifestDict::new(
                     nodelen,
                     PyBuffer::<u8>::get(data)?.to_vec(py)?,
@@ -119,7 +126,7 @@ impl PyManifestDict {
                 }
             })
         })?;
-        Ok(Self { inner: manifest_dict.into() })
+        Ok(Self { inner: manifest_dict.into(), text: Mutex::new(text) })
     }
 
     fn __len__(slf: &Bound<'_, Self>) -> PyResult<usize> {
@@ -315,8 +322,8 @@ impl PyManifestDict {
     }
 
     fn text(slf: &Bound<'_, Self>) -> PyResult<Py<PyBytes>> {
-        Self::with_inner_write(slf, |_self_ref, mut inner| {
-            Ok(PyBytes::new(slf.py(), inner.compact()).unbind())
+        Self::with_inner_write(slf, |self_ref, mut inner| {
+            self_ref.text_inner(slf.py(), &mut inner)
         })
     }
 
@@ -340,8 +347,9 @@ impl PyManifestDict {
     }
 
     fn copy(slf: &Bound<'_, Self>) -> PyResult<PyManifestDict> {
-        Self::with_inner_read(slf, |_self_ref, inner| {
-            Ok(Self { inner: inner.clone().into() })
+        Self::with_inner_read(slf, |self_ref, inner| {
+            let text = self_ref.cached_text(slf.py());
+            Ok(Self { inner: inner.clone().into(), text: Mutex::new(text) })
         })
     }
 
@@ -376,7 +384,7 @@ impl PyManifestDict {
         let matcher = PyManifestMatcher::new(r#match)?;
         Self::with_inner_read(slf, |_self_ref, inner| {
             let inner = inner.matching(&matcher)?;
-            Ok(Self { inner: inner.into() })
+            Ok(Self { inner: inner.into(), text: Mutex::new(None) })
         })
     }
 
@@ -447,6 +455,35 @@ impl PyManifestDict {
         f(self_ref, guard)
     }
 
+    /// Returns the manifest text, writing it into a new `bytes` if the
+    /// manifest has changed since the last call.
+    fn text_inner(
+        &self,
+        py: Python<'_>,
+        inner: &mut ManifestDict,
+    ) -> PyResult<Py<PyBytes>> {
+        if let Some(text) = self.cached_text(py) {
+            return Ok(text);
+        }
+        let text = PyBytes::new(py, inner.compact()).unbind();
+        *self
+            .text
+            .lock()
+            .expect("nothing panics while holding the text lock") =
+            Some(text.clone_ref(py));
+        Ok(text)
+    }
+
+    /// Returns the cached text, if the manifest has not changed since it was
+    /// cached.
+    fn cached_text(&self, py: Python<'_>) -> Option<Py<PyBytes>> {
+        let cache = self
+            .text
+            .lock()
+            .expect("nothing panics while holding the text lock");
+        cache.as_ref().map(|text| text.clone_ref(py))
+    }
+
     /// Helper to get read-write access to [`Self::inner`].
     fn with_inner_write<T, F>(slf: &Bound<'_, Self>, f: F) -> PyResult<T>
     where
@@ -455,8 +492,21 @@ impl PyManifestDict {
         let self_ref = slf.get();
         // Safety: We are the owner.
         let shareable_ref = unsafe { self_ref.inner.borrow_with_owner(slf) };
-        let guard = shareable_ref.try_write().map_err(map_try_lock_error)?;
-        f(self_ref, guard)
+        let result = {
+            let guard =
+                shareable_ref.try_write().map_err(map_try_lock_error)?;
+            f(self_ref, guard)
+        };
+        // Any change to the manifest makes it dirty, which makes the
+        // cached text stale.
+        let dirty = shareable_ref.try_read().map_err(map_try_lock_error)?;
+        if dirty.is_dirty() {
+            *self_ref
+                .text
+                .lock()
+                .expect("nothing panics while holding the text lock") = None;
+        }
+        result
     }
 
     /// Helper to get read-only access to the [`Self::inner`] of two

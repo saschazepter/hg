@@ -504,6 +504,18 @@ class testmanifestdict(unittest.TestCase, basemanifesttests):
         self.assertEqual([b'', b'bar', b'bar/baz'], sorted(iter(m.dirs())))
         self.assertTrue(m.hasdir(b''))
 
+    def testTextIsStable(self):
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+
+        self.assertEqual(A_SHORT_MANIFEST, m.text())
+        self.assertIs(m.text(), m.text())
+
+        m[b'a'] = BIN_HASH_1
+        self.assertEqual(b'a\0' + HASH_1 + b'\n' + A_SHORT_MANIFEST, m.text())
+        self.assertIs(m.text(), m.text())
+        del m[b'a']
+        self.assertEqual(A_SHORT_MANIFEST, m.text())
+
     def testPathsThatArePrefixes(self):
         # A path can be a prefix of another, and '/' sorts after '\0'.
         paths = [b'a', b'a-b', b'a.b', b'a/b', b'a/b/c', b'a0', b'ab']
