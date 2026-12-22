@@ -598,6 +598,12 @@ class testrustmanifestdict(testmanifestdict):
         data[0:3] = b'zzz'
         self.assertEqual(A_SHORT_MANIFEST, m.text())
 
+    def testFastDeltaReturnsText(self):
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+        m[b'a'] = BIN_HASH_1
+        text, _ = m.fastdelta(bytearray(A_SHORT_MANIFEST), [(b'a', False)])
+        self.assertIs(m.text(), text)
+
     def testPathTooLong(self):
         # The Rust line table limits paths to 65492 bytes, far more than file
         # systems allow, and the C implementation does not limit them.

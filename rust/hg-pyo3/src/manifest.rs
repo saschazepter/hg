@@ -40,7 +40,6 @@ use pyo3::exceptions::PyValueError;
 use pyo3::pyclass;
 use pyo3::pymethods;
 use pyo3::types::PyAnyMethods;
-use pyo3::types::PyByteArray;
 use pyo3::types::PyBytes;
 use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
@@ -337,12 +336,12 @@ impl PyManifestDict {
         py: Python<'py>,
         base: &Bound<'py, PyAny>,
         changes: &Bound<'py, PyAny>,
-    ) -> PyResult<(Bound<'py, PyByteArray>, Bound<'py, PyBytes>)> {
+    ) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
         let _ = changes;
-        Self::with_inner_write(slf, |_self_ref, mut inner| {
-            let text = inner.compact();
-            let delta = delta_from_base(base, text)?;
-            Ok((PyByteArray::new(py, text), PyBytes::new(py, &delta)))
+        Self::with_inner_write(slf, |self_ref, mut inner| {
+            let text = self_ref.text_inner(py, &mut inner)?;
+            let delta = delta_from_base(base, text.as_bytes(py))?;
+            Ok((text, PyBytes::new(py, &delta).unbind()))
         })
     }
 
