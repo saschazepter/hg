@@ -266,9 +266,12 @@ impl PyManifestDict {
         })
     }
 
+    /// Removes `key`, raising `KeyError` if it is absent.
     fn __delitem__(slf: &Bound<'_, Self>, key: &[u8]) -> PyResult<()> {
         Self::with_inner_write(slf, |_self_ref, mut inner| {
-            let _ = inner.remove(HgPath::new(key));
+            if !inner.remove(HgPath::new(key)) {
+                return Err(PyKeyError::new_err(key.to_vec()));
+            }
             Ok(())
         })
     }
