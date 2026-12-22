@@ -546,6 +546,96 @@ class testmanifestdict(unittest.TestCase, basemanifesttests):
             self.parsemanifest(20, data)
 
 
+@unittest.skipIf(
+    manifestmod.rustmod is None, 'Rust manifest extension not available'
+)
+class testrustmanifestdict(testmanifestdict):
+    def parsemanifest(self, nodelen, text):
+        return manifestmod.rustmod.ManifestDict(nodelen, text)
+
+    @unittest.skip('the Rust manifest only supports 20-byte nodes')
+    def testManifestLongHashes(self):
+        pass
+
+    def testBadValues(self):
+        # The pure Python manifestdict does not check what it stores.
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+
+        for node in (b'', b'a' * 19, b'a' * 21, b'a' * 32):
+            with self.assertRaises(TypeError):
+                m.set(b'foo', node, b'')
+            with self.assertRaises(TypeError):
+                m[b'foo'] = node
+        for flag in (b'q', b'xx', b'lx'):
+            with self.assertRaises(TypeError):
+                m.set(b'foo', BIN_HASH_1, flag)
+            with self.assertRaises(TypeError):
+                m.setflag(b'foo', flag)
+        # As in C, longer flags get their own message.
+        with self.assertRaisesRegex(TypeError, 'flags must a 0 or 1 bytes'):
+            m.set(b'foo', BIN_HASH_1, b'xx')
+
+    def testConstructor(self):
+        self.assertEqual(b'', manifestmod.rustmod.ManifestDict(20).text())
+
+        # A read-only view does not stop the bytearray under it from
+        # changing, so the manifest has to copy it.
+        data = bytearray(A_SHORT_MANIFEST)
+        view = memoryview(data).toreadonly()
+        m = manifestmod.rustmod.ManifestDict(20, view)
+        data[0:3] = b'zzz'
+        self.assertEqual(A_SHORT_MANIFEST, m.text())
+
+    def testPathTooLong(self):
+        # The Rust line table limits paths to 65492 bytes, far more than file
+        # systems allow, and the C implementation does not limit them.
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+        longest = b'a' * 65492
+        m.set(longest, BIN_HASH_1, b'x')
+        self.assertIn(longest + b'\0' + HASH_1 + b'x\n', m.text())
+
+        for path in (b'a' * 65493, b'b' * 100000):
+            with self.assertRaises(ValueError):
+                m.set(path, BIN_HASH_1, b'')
+            with self.assertRaises(ValueError):
+                m[path] = BIN_HASH_1
+        with self.assertRaises(ValueError):
+            self.parsemanifest(20, b'a' * 65493 + b'\0' + HASH_1 + b'\n')
+
+    def testDirsAfterChanges(self):
+        # Python's manifestdict caches `dirs` and never invalidates it, so
+        # this only holds for the Rust one.
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+        self.assertTrue(m.hasdir(b'bar/baz'))
+
+        # Removing the only file in a directory drops the directory.
+        del m[b'bar/baz/qux.py']
+        self.assertFalse(m.hasdir(b'bar'))
+        self.assertFalse(m.hasdir(b'bar/baz'))
+
+        # Adding a file in a new directory brings it back.
+        m[b'bar/baz/other.py'] = BIN_HASH_1
+        self.assertTrue(m.hasdir(b'bar'))
+        self.assertTrue(m.hasdir(b'bar/baz'))
+
+    def testMatchException(self):
+        m = self.parsemanifest(20, A_SHORT_MANIFEST)
+        match = matchmod.match(util.localpath(b'/repo'), b'', [b're:.*'])
+
+        def filt(path):
+            if path == b'foo':
+                assert False
+            return True
+
+        match.matchfn = filt
+        # Unlike the base test, the matcher has to say it was tampered with.
+        # Otherwise the Rust code uses its own equivalent of the matcher and
+        # never calls `filt`.
+        match._was_tampered_with = True
+        with self.assertRaises(AssertionError):
+            m._matches(match)
+
+
 class testtreemanifest(unittest.TestCase, basemanifesttests):
     def parsemanifest(self, nodelen, text):
         return manifestmod.treemanifest(sha1nodeconstants, b'', text)

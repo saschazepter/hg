@@ -526,6 +526,14 @@ impl ManifestDict {
         old_size.is_some()
     }
 
+    /// Maps `path` to `node`, keeping the flags it already had (or empty if it
+    /// was not in the manifest). Returns true if it overwrote an existing
+    /// path.
+    pub fn set_node(&mut self, path: &HgPath, node: Node) -> bool {
+        let flags = self.flags(path);
+        self.set(path, node, flags)
+    }
+
     /// Sets the flags for `path`, keeping the node it already had.
     /// Returns false if `path` is not in the manifest.
     pub fn set_flags(
@@ -1649,6 +1657,37 @@ mod tests {
         assert_eq!(manifest.len(), 1);
         assert!(!manifest.is_empty());
         assert_eq!(manifest.get(entry.path).unwrap(), Some(entry));
+    }
+
+    /// Test that setting a node keeps the flags of an existing path.
+    #[test]
+    fn test_set_node() {
+        let text = b"file.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5l\n";
+        let mut manifest = new(text);
+
+        let new_node = node(b"cccccccccccccccccccccccccccccccccccccccc");
+
+        // Setting the node of an existing path keeps its flags.
+        assert!(manifest.set_node(path(b"file.txt"), new_node));
+        assert_eq!(
+            manifest.get(path(b"file.txt")).unwrap(),
+            Some(DecodedManifestEntry {
+                path: path(b"file.txt"),
+                node: new_node,
+                flags: ManifestFlags::LINK,
+            })
+        );
+
+        // Setting the node of a new path leaves its flags empty.
+        assert!(!manifest.set_node(path(b"other.txt"), new_node));
+        assert_eq!(
+            manifest.get(path(b"other.txt")).unwrap(),
+            Some(DecodedManifestEntry {
+                path: path(b"other.txt"),
+                node: new_node,
+                flags: ManifestFlags::EMPTY,
+            })
+        );
     }
 
     /// Test that setting flags keeps the node, and does not add paths.

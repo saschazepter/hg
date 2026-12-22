@@ -176,14 +176,15 @@ impl PyManifestDict {
         })
     }
 
+    /// Returns the node for `key`, raising `KeyError` if it is absent.
     fn __getitem__(
         slf: &Bound<'_, Self>,
         py: Python<'_>,
         key: &[u8],
-    ) -> PyResult<Py<PyTuple>> {
+    ) -> PyResult<Py<PyBytes>> {
         Self::with_inner_read(slf, |_self_ref, inner| {
             let entry = Self::get_entry(py, &inner, key)?;
-            Ok(node_and_flags(py, &entry)?.unbind())
+            Ok(PyBytes::new(py, entry.node.as_bytes()).unbind())
         })
     }
 
@@ -270,17 +271,16 @@ impl PyManifestDict {
         })
     }
 
+    /// Maps `key` to `node`, keeping the flags it already had.
     fn __setitem__(
         slf: &Bound<'_, Self>,
         key: &[u8],
-        value: (&[u8], &[u8]),
+        node: &[u8],
     ) -> PyResult<()> {
         let path = extract_path(key)?;
-        let (node, flags) = value;
         let node = extract_node(node)?;
-        let flags = extract_flags(flags)?;
         Self::with_inner_write(slf, |_self_ref, mut inner| {
-            let _ = inner.set(path, node, flags);
+            let _ = inner.set_node(path, node);
             Ok(())
         })
     }
@@ -345,14 +345,25 @@ impl PyManifestDict {
         })
     }
 
-    #[pyo3(signature = (m2, clean = false))]
+    /// Returns the differences from this manifest to `m2` as a dict. If
+    /// `match` is given, only entries it matches are compared. If `clean` is
+    /// true, entries that are the same in both are included with a value of
+    /// `None`.
+    #[pyo3(signature = (m2, r#match = None, clean = false))]
     fn diff(
         slf: &Bound<'_, Self>,
         m2: &Bound<'_, Self>,
+        r#match: Option<&Bound<'_, PyAny>>,
         clean: bool,
     ) -> PyResult<Py<PyDict>> {
         Self::with_two_inner_read(slf, m2, |inner, inner2| {
-            Self::diff_inner(slf.py(), inner, inner2, clean)
+            let Some(r#match) = r#match else {
+                return Self::diff_inner(slf.py(), inner, inner2, clean);
+            };
+            let matcher = PyManifestMatcher::new(r#match)?;
+            let m1 = inner.matching(&matcher)?;
+            let m2 = inner2.matching(&matcher)?;
+            Self::diff_inner(slf.py(), &m1, &m2, clean)
         })
     }
 

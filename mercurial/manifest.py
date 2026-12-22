@@ -519,9 +519,9 @@ def enable_rust_manifest():
     This function exists because the Rust manifest code is in an experimental
     stage. Once it is finished, this function will go away.
     """
-    global _lazymanifest
+    global manifestdict
     if rustmod is not None:
-        _lazymanifest = rustmod.ManifestDict
+        manifestdict = rustmod.ManifestDict
 
 
 class manifestdict(repository.imanifestdict):
