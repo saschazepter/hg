@@ -111,7 +111,14 @@ impl PyManifestDict {
         Self::with_inner_read(slf, |_self_ref, inner| Ok(!inner.is_empty()))
     }
 
-    fn __contains__(slf: &Bound<'_, Self>, key: &[u8]) -> PyResult<bool> {
+    fn __contains__(
+        slf: &Bound<'_, Self>,
+        key: &Bound<'_, PyAny>,
+    ) -> PyResult<bool> {
+        // Like the C implementation, keys that are not bytes are absent.
+        let Ok(key) = key.extract::<&[u8]>() else {
+            return Ok(false);
+        };
         Self::with_inner_read(slf, |_self_ref, inner| {
             Ok(inner.contains(HgPath::new(key)))
         })

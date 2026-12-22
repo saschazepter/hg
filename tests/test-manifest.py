@@ -492,6 +492,7 @@ class testmanifestdict(unittest.TestCase, basemanifesttests):
     def testMissingKey(self):
         m = self.parsemanifest(20, A_SHORT_MANIFEST)
 
+        self.assertNotIn(None, m)
         with self.assertRaises(KeyError):
             del m[b'wat']
         with self.assertRaises(KeyError):
