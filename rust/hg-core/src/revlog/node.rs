@@ -122,30 +122,28 @@ impl fmt::LowerHex for Node {
 #[derive(Debug)]
 pub struct FromHexError;
 
-/// The value that [`HEX_DIGIT_VALUES`] has for bytes that are not
+/// The value that [`hex_digit_value`] returns for bytes that are not
 /// hexadecimal digits. Any value with a bit set above the low four would do.
 const NOT_A_HEX_DIGIT: u8 = 0xff;
 
-/// Maps a byte to the value of the hexadecimal digit it spells, or to
+/// Returns the value of the hexadecimal digit that `byte` spells, or
 /// [`NOT_A_HEX_DIGIT`].
 ///
-/// A table decodes the random digits of a hash faster than a `match`, whose
-/// branches the processor cannot predict.
-const HEX_DIGIT_VALUES: [u8; 256] = {
-    let mut digits = [NOT_A_HEX_DIGIT; 256];
-    let mut i = 0;
-    while i < 10 {
-        digits[b'0' as usize + i] = i as u8;
-        i += 1;
+/// This compares ranges, rather than using a `match` on each digit or a table,
+/// so that the compiler can decode many digits at once with vector
+/// instructions.
+fn hex_digit_value(byte: u8) -> u8 {
+    let decimal = byte.wrapping_sub(b'0');
+    // Setting this bit turns uppercase letters into lowercase ones.
+    let letter = (byte | 0x20).wrapping_sub(b'a');
+    if decimal < 10 {
+        decimal
+    } else if letter < 6 {
+        letter + 10
+    } else {
+        NOT_A_HEX_DIGIT
     }
-    let mut i = 0;
-    while i < 6 {
-        digits[b'a' as usize + i] = 10 + i as u8;
-        digits[b'A' as usize + i] = 10 + i as u8;
-        i += 1;
-    }
-    digits
-};
+}
 
 /// Low level utility function, also for prefixes
 fn get_nybble(s: &[u8], i: usize) -> u8 {
@@ -179,15 +177,21 @@ impl Node {
     pub fn from_hex(hex: impl AsRef<[u8]>) -> Result<Node, FromHexError> {
         let hex: &[u8; HEX_NODE_LENGTH] =
             hex.as_ref().try_into().map_err(|_| FromHexError)?;
+        // Decode everything before looking for invalid digits, as returning
+        // from the loop would prevent the compiler from vectorizing it.
+        let mut digits = [0; HEX_NODE_LENGTH];
+        let mut all_bits = 0;
+        for (digit, &byte) in digits.iter_mut().zip(hex) {
+            *digit = hex_digit_value(byte);
+            all_bits |= *digit;
+        }
+        // Non-digits are `NOT_A_HEX_DIGIT`, which has its high bits set.
+        if all_bits > 0xf {
+            return Err(FromHexError);
+        }
         let mut data = [0; NODE_BYTES_LENGTH];
-        let (pairs, _) = hex.as_chunks::<2>();
+        let (pairs, _) = digits.as_chunks::<2>();
         for (byte, &[high, low]) in data.iter_mut().zip(pairs) {
-            let high = HEX_DIGIT_VALUES[usize::from(high)];
-            let low = HEX_DIGIT_VALUES[usize::from(low)];
-            // Non-digits are `NOT_A_HEX_DIGIT`, which has its high bits set.
-            if (high | low) > 0xf {
-                return Err(FromHexError);
-            }
             *byte = (high << 4) | low;
         }
         Ok(Self { data })
@@ -263,7 +267,7 @@ impl NodePrefix {
         let mut data = [0; NODE_BYTES_LENGTH];
         let mut nybbles_len = 0;
         for &ascii_byte in hex {
-            let nybble = HEX_DIGIT_VALUES[usize::from(ascii_byte)];
+            let nybble = hex_digit_value(ascii_byte);
             if nybble == NOT_A_HEX_DIGIT {
                 return Err(FromHexError);
             }
