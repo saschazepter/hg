@@ -107,10 +107,6 @@ impl PyManifestDict {
         Self::with_inner_read(slf, |_self_ref, inner| Ok(inner.len()))
     }
 
-    fn __nonzero__(slf: &Bound<'_, Self>) -> PyResult<bool> {
-        Self::with_inner_read(slf, |_self_ref, inner| Ok(!inner.is_empty()))
-    }
-
     fn __bool__(slf: &Bound<'_, Self>) -> PyResult<bool> {
         Self::with_inner_read(slf, |_self_ref, inner| Ok(!inner.is_empty()))
     }
