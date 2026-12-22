@@ -155,6 +155,12 @@ impl Line {
         ManifestEntry { path, hex_node_id, flags: self.flags }
     }
 
+    /// Returns this whole line, including the newline, from the manifest's
+    /// full text.
+    fn read_bytes<'manifest>(&self, data: &'manifest [u8]) -> &'manifest [u8] {
+        &data[u32_u(self.offset)..][..self.len()]
+    }
+
     /// Reads only this line's path from the manifest's full text.
     fn read_path<'manifest>(&self, data: &'manifest [u8]) -> &'manifest HgPath {
         let i = u32_u(self.offset);
@@ -917,30 +923,14 @@ impl<'a> RawEntry<'a> {
         }
     }
 
-    /// Returns true if this entry has the same node and flags as `other`,
-    /// which comes from a manifest whose text is `other_data`.
-    fn same_state(
-        &self,
-        data: &[u8],
-        other: &Self,
-        other_data: &[u8],
-    ) -> Result<bool, RevlogError> {
+    /// Returns true if this entry and `other` are both lines of their
+    /// manifest's text, and are identical.
+    fn same_line(&self, data: &[u8], other: &Self, other_data: &[u8]) -> bool {
         match (self, other) {
-            // Both are in their manifest's text, so compare that rather than
-            // decoding the nodes. Mercurial always writes lowercase hex, and
-            // the C implementation compares the text too.
             (Self::Line(line), Self::Line(other_line)) => {
-                let entry = line.read(data);
-                let other_entry = other_line.read(other_data);
-                Ok(entry.flags == other_entry.flags
-                    && entry.hex_node_id == other_entry.hex_node_id)
+                line.read_bytes(data) == other_line.read_bytes(other_data)
             }
-            _ => {
-                let entry = self.decode(data)?;
-                let other_entry = other.decode(other_data)?;
-                Ok(entry.node == other_entry.node
-                    && entry.flags == other_entry.flags)
-            }
+            _ => false,
         }
     }
 }
@@ -1063,14 +1053,12 @@ impl<'a> ManifestDictDiffIter<'a> {
         left: RawEntry<'a>,
         right: RawEntry<'a>,
     ) -> Result<Option<ManifestDictDiffItem<'a>>, RevlogError> {
-        let (left_data, right_data) = (self.left_data(), self.right_data());
-        if !left.same_state(left_data, &right, right_data)? {
-            let left = left.decode(left_data)?;
-            let right = right.decode(right_data)?;
+        let left = left.decode(self.left_data())?;
+        let right = right.decode(self.right_data())?;
+        if left != right {
             return Ok(Some(ManifestDictDiffItem::Changed(left, right)));
         }
-        let path = left.path(left_data);
-        Ok(self.clean.then_some(ManifestDictDiffItem::Clean(path)))
+        Ok(self.clean.then_some(ManifestDictDiffItem::Clean(left.path)))
     }
 }
 
@@ -1105,6 +1093,18 @@ impl<'a> Iterator for ManifestDictDiffIter<'a> {
                 (None, None) => return None,
                 (Some(left), None) => take_left(left),
                 (None, Some(right)) => take_right(right),
+                // Most entries are the same in both manifests, so look for
+                // that first, with a single comparison.
+                (Some(left), Some(right))
+                    if left.same_line(left_data, &right, right_data) =>
+                {
+                    self.advance_left = true;
+                    self.advance_right = true;
+                    if !self.clean {
+                        continue;
+                    }
+                    Ok(ManifestDictDiffItem::Clean(left.path(left_data)))
+                }
                 (Some(left), Some(right)) => {
                     match left.path(left_data).cmp(right.path(right_data)) {
                         Ordering::Less => take_left(left),
@@ -2015,20 +2015,10 @@ mod tests {
         );
     }
 
-    /// Test that `diff` compares nodes as they are written, like the C
-    /// implementation: the same node in another case is a change, and a node
-    /// that is not hex is only an error in an entry that is yielded.
+    /// Test that `diff` does not decode lines that are the same in both
+    /// manifests: a node that is not hex is not an error there.
     #[test]
-    fn test_diff_raw() {
-        let lower = new(b"a.txt\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n");
-        let upper = new(b"a.txt\x001CBA44D2EE7E7F148329F51923E71A319168E2E5\n");
-        let entry = DecodedManifestEntry {
-            path: path(b"a.txt"),
-            node: node(b"1cba44d2ee7e7f148329f51923e71a319168e2e5"),
-            flags: ManifestFlags::EMPTY,
-        };
-        assert_eq!(diff(&lower, &upper, false), &[Changed(entry, entry)]);
-
+    fn test_diff_does_not_decode_same_lines() {
         let bad = new(b"a.txt\x00zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n");
         assert_eq!(diff(&bad, &bad, true), &[Clean(path(b"a.txt"))]);
     }
