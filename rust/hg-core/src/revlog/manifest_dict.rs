@@ -19,6 +19,8 @@ use crate::Node;
 use crate::dirstate::dirs_multiset::DirsMultiset;
 use crate::dyn_bytes::DynBytes;
 use crate::revlog::RevlogError;
+use crate::revlog::inner_revlog::CoreRevisionBuffer;
+use crate::revlog::inner_revlog::RevisionBuffer;
 use crate::revlog::manifest::DecodedManifestEntry;
 use crate::revlog::manifest::ManifestEntry;
 use crate::revlog::manifest::ManifestFlags;
@@ -281,7 +283,7 @@ impl ManifestDict {
         &self,
         mut predicate: impl FnMut(&HgPath) -> Result<bool, E>,
     ) -> Result<Self, E> {
-        let mut data = Vec::new();
+        let mut data = CoreRevisionBuffer::new();
         let mut writer = TextWriter::new(&mut data, 0);
         for entry in self.raw_iter() {
             if predicate(entry.path(&self.data))? {
@@ -289,14 +291,14 @@ impl ManifestDict {
             }
         }
         let lines = writer.finish();
-        Ok(Self::from_written_text(data, lines))
+        Ok(Self::from_written_text(data.finish(), lines))
     }
 
     /// Returns a copy containing only the entries for `paths`, which must be
     /// sorted and deduplicated. Paths that are not in the manifest are
     /// skipped.
     fn subset<'a>(&self, paths: impl IntoIterator<Item = &'a HgPath>) -> Self {
-        let mut data = Vec::new();
+        let mut data = CoreRevisionBuffer::new();
         let mut writer = TextWriter::new(&mut data, 0);
         for path in paths {
             if let Some(entry) = self.raw_get(path) {
@@ -304,7 +306,7 @@ impl ManifestDict {
             }
         }
         let lines = writer.finish();
-        Self::from_written_text(data, lines)
+        Self::from_written_text(data.finish(), lines)
     }
 
     /// Returns a copy containing only entries that `matcher` matches.
@@ -706,9 +708,10 @@ impl ManifestDict {
         if !self.is_dirty() {
             return &self.data;
         }
-        let mut new_data = Vec::with_capacity(self.num_bytes);
+        let mut new_data = CoreRevisionBuffer::new();
+        new_data.resize(self.num_bytes);
         let new_lines = self.write_text(&mut new_data);
-        self.data = Arc::new(DynBytes::new(Box::new(new_data)));
+        self.data = Arc::new(DynBytes::new(Box::new(new_data.finish())));
         self.lines = Arc::new(new_lines);
         self.edits.clear();
         assert_eq!(self.data.len(), self.num_bytes);
@@ -718,7 +721,7 @@ impl ManifestDict {
 
     /// Writes the manifest text, with in-memory changes applied, to `out`.
     /// Returns the line table of what it wrote.
-    fn write_text(&self, out: &mut Vec<u8>) -> Vec<Line> {
+    fn write_text(&self, out: &mut CoreRevisionBuffer) -> Vec<Line> {
         let mut writer = TextWriter::new(out, self.num_entries);
         let mut old_line_cursor = 0;
         // Edits are sorted by path. Where several share an index, the inserts
@@ -762,34 +765,39 @@ fn line_len(path_len: usize, flags: ManifestFlags) -> usize {
 }
 
 /// Writes manifest text and builds its line table.
-struct TextWriter<'a> {
-    /// The text written so far.
-    out: &'a mut Vec<u8>,
+struct TextWriter<'a, B: ?Sized> {
+    /// Where the text goes.
+    out: &'a mut B,
+    /// How many bytes were written to [`Self::out`].
+    offset: usize,
     /// The position of each line in [`Self::out`].
     lines: Vec<Line>,
 }
 
-impl<'a> TextWriter<'a> {
-    /// Creates a writer that appends to `out`, with room for `capacity` lines
-    /// in the line table.
-    fn new(out: &'a mut Vec<u8>, capacity: usize) -> Self {
-        Self { out, lines: Vec::with_capacity(capacity) }
+impl<'a, B: RevisionBuffer + ?Sized> TextWriter<'a, B> {
+    /// Creates a writer that writes to `out`, which must be empty, with room
+    /// for `capacity` lines in the line table.
+    fn new(out: &'a mut B, capacity: usize) -> Self {
+        Self { out, offset: 0, lines: Vec::with_capacity(capacity) }
     }
 
     /// Writes the line for `path` in state `state`.
     fn write_line(&mut self, path: &HgPath, state: FileState) {
-        let offset = self.out.len();
         let flags = state.flags;
+        let mut hex = [0; HEX_NODE_LENGTH];
+        write!(&mut hex[..], "{:x}", state.node)
+            .expect("a node is HEX_NODE_LENGTH hex digits");
         self.out.extend_from_slice(path.as_bytes());
-        self.out.push(b'\0');
-        write!(self.out, "{:x}", state.node)
-            .expect("writing to a Vec never fails");
+        self.out.extend_from_slice(b"\0");
+        self.out.extend_from_slice(&hex);
         if let Some(byte) = flags.as_byte() {
-            self.out.push(byte);
+            self.out.extend_from_slice(&[byte]);
         }
-        self.out.push(b'\n');
+        self.out.extend_from_slice(b"\n");
         let path_len = u_u16(path.len());
-        self.lines.push(Line { offset: u_u32(offset), path_len, flags });
+        let line = Line { offset: u_u32(self.offset), path_len, flags };
+        self.lines.push(line);
+        self.offset += line.len();
     }
 
     /// Copies `lines` (must be nonempty and contiguous) out of `data`, the
@@ -801,10 +809,11 @@ impl<'a> TextWriter<'a> {
         let start = u32_u(first.offset);
         let end = u32_u(last.offset) + last.len();
         for &line in lines {
-            let offset = self.out.len() + u32_u(line.offset) - start;
+            let offset = self.offset + u32_u(line.offset) - start;
             self.lines.push(Line { offset: u_u32(offset), ..line });
         }
         self.out.extend_from_slice(&data[start..end]);
+        self.offset += end - start;
     }
 
     /// Writes `entry`, copying its line out of `data` if it comes from there.
