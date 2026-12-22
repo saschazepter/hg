@@ -714,7 +714,20 @@ impl ManifestDict {
         data: &[u8],
         path: &HgPath,
     ) -> Result<usize, usize> {
-        lines.binary_search_by(|e| e.read_path(data).cmp(path))
+        // We don't use `binary_search_by` because it selects each half without
+        // branching, so the processor has to wait for a comparison before it
+        // can load the next line and its path, which are rarely in its cache.
+        // With a branch, it guesses the result and starts loading.
+        let (mut start, mut end) = (0, lines.len());
+        while start < end {
+            let middle = start.midpoint(end);
+            match lines[middle].read_path(data).cmp(path) {
+                Ordering::Less => start = middle + 1,
+                Ordering::Equal => return Ok(middle),
+                Ordering::Greater => end = middle,
+            }
+        }
+        Err(start)
     }
 
     /// If necessary, rewrites the manifest with changes applied.
