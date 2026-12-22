@@ -259,6 +259,20 @@ impl ManifestDict {
         !self.edits.is_empty()
     }
 
+    /// Returns the manifest text, or `None` if [`Self::is_dirty`].
+    pub fn clean_text(&self) -> Option<&[u8]> {
+        if self.is_dirty() {
+            None
+        } else {
+            Some(&self.data)
+        }
+    }
+
+    /// Returns how many bytes [`Self::write_text`] writes.
+    pub fn text_len(&self) -> usize {
+        self.num_bytes
+    }
+
     /// Returns an iterator over manifest entries.
     pub fn iter(&self) -> ManifestDictIter<'_> {
         ManifestDictIter { raw: self.raw_iter() }
@@ -718,7 +732,7 @@ impl ManifestDict {
 
     /// Replaces the manifest text with `data` and `lines`, which must be what
     /// [`Self::write_text`] wrote and returned.
-    fn adopt_text(
+    pub fn adopt_text(
         &mut self,
         data: impl Deref<Target = [u8]> + Send + Sync + 'static,
         lines: TextLines,
@@ -731,9 +745,13 @@ impl ManifestDict {
         assert_eq!(self.lines.len(), self.num_entries);
     }
 
-    /// Writes the manifest text, with in-memory changes applied, to `out`.
-    /// Returns the line table of what it wrote.
-    fn write_text(&self, out: &mut CoreRevisionBuffer) -> TextLines {
+    /// Writes the manifest text, with in-memory changes applied, to `out`,
+    /// which must be empty and receives [`Self::text_len`] bytes. Returns the
+    /// line table of what it wrote.
+    pub fn write_text<B: RevisionBuffer + ?Sized>(
+        &self,
+        out: &mut B,
+    ) -> TextLines {
         let mut writer = TextWriter::new(out, self.num_entries);
         let mut old_line_cursor = 0;
         // Edits are sorted by path. Where several share an index, the inserts

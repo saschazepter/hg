@@ -60,6 +60,7 @@ use crate::utils::HgPyErrExt;
 use crate::utils::PyBytesDeref;
 use crate::utils::is_byte_array;
 use crate::utils::new_submodule;
+use crate::utils::with_pybytes_buffer;
 
 /// PyO3 wrapper class for [`ManifestDict`].
 #[pyclass(name = "ManifestDict", mapping, frozen)]
@@ -464,7 +465,24 @@ impl PyManifestDict {
         if let Some(text) = self.cached_text(py) {
             return Ok(text);
         }
-        let text = PyBytes::new(py, inner.compact()).unbind();
+        let text = match inner.clean_text() {
+            Some(text) => PyBytes::new(py, text).unbind(),
+            // Write the text straight into the `bytes` so that it is only
+            // written once, and let the manifest go on borrowing from it.
+            None => {
+                let mut lines = None;
+                let text =
+                    with_pybytes_buffer(py, inner.text_len(), |buffer| {
+                        lines = Some(inner.write_text(buffer));
+                        Ok(())
+                    })
+                    .into_pyerr(py)?;
+                let lines = lines.expect("the closure ran");
+                let data = PyBytesDeref::new(py, text.clone_ref(py));
+                inner.adopt_text(data, lines);
+                text
+            }
+        };
         *self
             .text
             .lock()
