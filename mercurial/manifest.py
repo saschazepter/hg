@@ -637,14 +637,14 @@ class manifestdict(repository.imanifestdict):
             return self.copy()
 
         if self._filesfastpath(match):
-            m = manifestdict(self._nodelen)
+            m = _pymanifestdict(self._nodelen)
             lm = self._lm
             for fn in match.files():
                 if fn in lm:
                     m._lm[fn] = lm[fn]
             return m
 
-        m = manifestdict(self._nodelen)
+        m = _pymanifestdict(self._nodelen)
         m._lm = self._lm.filtercopy(match)
         return m
 
@@ -695,7 +695,7 @@ class manifestdict(repository.imanifestdict):
             return b''
 
     def copy(self) -> manifestdict:
-        c = manifestdict(self._nodelen)
+        c = _pymanifestdict(self._nodelen)
         c._lm = self._lm.copy()
         return c
 
@@ -758,6 +758,11 @@ class manifestdict(repository.imanifestdict):
         # apply the delta to the base, and get a delta for addrevision
         deltatext, arraytext = _addlistdelta(base, delta)
         return arraytext, deltatext
+
+
+# Alias so that `manifestdict` can still refer to itself after
+# `enable_rust_manifest` rebinds the `manifestdict` name.
+_pymanifestdict = manifestdict
 
 
 def _msearch(
