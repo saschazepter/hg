@@ -70,9 +70,28 @@ struct PyManifestDict {
 #[pymethods]
 impl PyManifestDict {
     #[new]
-    fn new(nodelen: usize, data: Bound<'_, PyBytes>) -> PyResult<Self> {
-        let data = PyBytesDeref::new(data.py(), data.unbind());
-        let manifest_dict = ManifestDict::new(nodelen, data).map_err(|e| {
+    #[pyo3(signature = (nodelen, data = None))]
+    fn new(
+        py: Python<'_>,
+        nodelen: usize,
+        data: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
+        let manifest_dict = match data {
+            None => ManifestDict::new(nodelen, Vec::new()),
+            // Borrow if it's `bytes`, but make a copy for any other type,
+            // since it could change underneath us.
+            Some(data) => match data.cast::<PyBytes>() {
+                Ok(bytes) => ManifestDict::new(
+                    nodelen,
+                    PyBytesDeref::new(py, bytes.clone().unbind()),
+                ),
+                Err(_) => ManifestDict::new(
+                    nodelen,
+                    PyBuffer::<u8>::get(data)?.to_vec(py)?,
+                ),
+            },
+        }
+        .map_err(|e| {
             PyValueError::new_err(match e {
                 ManifestError::UnsupportedNodeLength(length) => {
                     format!("Unsupported node length ({length} bytes).")
