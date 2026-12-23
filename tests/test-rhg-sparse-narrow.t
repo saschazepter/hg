@@ -45,6 +45,15 @@ warns about it and carries on.
 
   $ cp -R repo-sparse repo-unknown-parent
   $ hg clone -q repo-sparse repo-ahead
+
+This test rely on a artificial copy of the `repo-ahead/` dirstate. That
+dirstate will record a size and mtime for the `show` file. Since the edit in
+`ahead` don't affect the size, we need to make sure the entry doesn't have an
+ambiguous mtime or the artificial test would have flaky behavior.
+
+So we make sure the two edit land on different second.
+
+  $ "$PYTHON" "$TESTDIR"/testlib/advance-fs-time.py --whole-second "$TESTTMP"/fs-time-marker
   $ echo b > repo-ahead/show
   $ hg -R repo-ahead commit -qm 'ahead'
   $ cp repo-ahead/.hg/dirstate* repo-unknown-parent/.hg/
