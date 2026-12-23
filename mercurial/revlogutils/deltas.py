@@ -1982,7 +1982,7 @@ class deltacomputer:
         for idx in range(len(chain) - 1, -1, -1):
             b = chain[idx]
             if b == target_base:
-                return chain[idx:]
+                return chain[idx + 1 :]
             elif b < target_base:
                 break
         return None
