@@ -348,9 +348,10 @@ def _walkstreamfiles(
         obsolescence=obsolescence,
         top_entries=narrow_info.match_top_level_entries,
     )
+    audit = repo.nofsauditor
     for e in entries:
         if e.is_filelog:
-            repo.svfs.audit(e.target_id)
+            audit(e.target_id)
         yield e
 
 

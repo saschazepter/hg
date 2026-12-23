@@ -157,6 +157,12 @@ int restoresignalhandler(void)
 	if (sigaction(SIGWINCH, &sa, NULL) < 0) {
 		return -1;
 	}
+	if (sigaction(SIGUSR1, &sa, NULL) < 0) {
+		return -1;
+	}
+	if (sigaction(SIGUSR2, &sa, NULL) < 0) {
+		return -1;
+	}
 	if (sigaction(SIGCONT, &sa, NULL) < 0) {
 		return -1;
 	}

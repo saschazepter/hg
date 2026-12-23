@@ -350,6 +350,25 @@ problem.
   $ hg files -r tip
   lock/elephant
 
+The same goes for commands that run while the store is locked. A stream clone
+locks the store of its source.
+
+  $ hg clone --quiet --stream --noupdate . ../store-lock-name-stream
+  $ hg bundle --quiet --all --type none-streamv2 ../store-lock-name.hg
+
+A hook of a commit runs while the store is locked.
+
+  $ echo celeste > lock/elephant
+  $ hg commit -m 'cat lock/elephant' \
+  >     --config hooks.pretxncommit.cat='hg cat -r 0 lock/elephant'
+  babar
+
+  $ echo arthur > lock/elephant
+  $ hg commit -m 'archive lock/elephant' \
+  >     --config hooks.pretxncommit.archive='hg archive -r 0 ../archive'
+  $ cat ../archive/lock/elephant
+  babar
+
   $ cd ..
 
 #endif

@@ -2010,7 +2010,7 @@ class deltacomputer:
             return None
         # TODO we could lazily detect the right subset (or lack of any chain)
         # as we go instead of getting the full chain.
-        chain = self.revlog._deltachain(higher_base)
+        chain, _stopped = self.revlog._deltachain(higher_base)
         for idx in range(len(chain) - 1, -1, -1):
             b = chain[idx]
             if b == target_base:

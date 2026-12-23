@@ -36,7 +36,10 @@ from . import (
     util,
     wireprotov1peer,
 )
-from .utils import urlutil
+from .utils import (
+    stringutil,
+    urlutil,
+)
 
 httplib = util.httplib
 urlerr = util.urlerr
@@ -579,7 +582,8 @@ class httppeer(wireprotov1peer.wirepeer):
             raise
         except OSError as err:
             if err.args[0] in (errno.ECONNRESET, errno.EPIPE):
-                raise error.Abort(_(b'push failed: %s') % err.args[1])
+                reason = stringutil.forcebytestr(err.args[1])
+                raise error.Abort(_(b'push failed: %s') % reason)
             raise error.Abort(err.args[1])
         finally:
             fp.close()

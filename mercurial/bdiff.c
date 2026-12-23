@@ -33,6 +33,12 @@ int bdiff_splitlines(const char *a, ssize_t len, struct bdiff_line **lr)
 	const char *const plast = a + len - 1;
 	struct bdiff_line *l;
 
+	/* the line count, one per byte at most plus a sentinel, is an int */
+	if (len >= INT_MAX) {
+		*lr = NULL;
+		return -1;
+	}
+
 	/* count the lines */
 	i = 1; /* extra line for sentinel */
 	for (p = a; p < plast; p++) {
@@ -281,6 +287,12 @@ int bdiff_diff(struct bdiff_line *a, int an, struct bdiff_line *b, int bn,
 	struct bdiff_hunk *curr;
 	struct pos *pos;
 	int t, count = 0;
+
+	/* the int arithmetic of equatelines and longest_match overflows past
+	 * these line counts */
+	if (an >= (1 << 30) || bn >= (1 << 28)) {
+		return -1;
+	}
 
 	/* allocate and fill arrays */
 	t = equatelines(a, an, b, bn);

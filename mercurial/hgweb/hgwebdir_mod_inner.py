@@ -51,7 +51,10 @@ from . import (
     wsgicgi_inner as wsgicgi,
 )
 from ..configuration import rcutil
-from ..utils import dateutil
+from ..utils import (
+    dateutil,
+    stringutil,
+)
 
 
 def cleannames(items):
@@ -208,7 +211,8 @@ def rawindexentries(ui, repos, req, subdir=b''):
             try:
                 u.readconfig(os.path.join(path, b'.hg', b'hgrc'))
             except Exception as e:
-                u.warn(_(b'error reading %s/.hg/hgrc: %s\n') % (path, e))
+                msg = _(b'error reading %s/.hg/hgrc: %s\n')
+                u.warn(msg % (path, stringutil.forcebytestr(e)))
                 continue
 
         def get(section, name, default=uimod._unset):

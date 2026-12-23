@@ -382,3 +382,253 @@ Even if requested to be used, some of the delta in the revlog cannot be stored o
   checking files
   checking dirstate
   checked 5 changesets with 5 changes to 1 files
+
+#if delta-info-flags
+
+Folding a delta over an empty delta
+===================================
+
+A revision identical to its delta base is stored as an empty delta.
+
+When folding a new delta down its delta chain, such an empty delta never
+increase the size of the resulting delta and should always "folded" over. The
+base of the empty delta is as good is always a better pick that its identical
+"delta child".
+
+(We make sure the file is large enough for the revlog not to be inlined as
+`debug-delta-find` is not working on inline revlog where this test is written.
+This could be relaxed in the 7.3 branch)
+
+Initial setup
+-------------
+
+  $ hg init --config format.revlog-compression=none fold-empty
+  $ cd fold-empty
+  $ cat << EOF >> .hg/hgrc
+  > [format]
+  > revlog-compression=none
+  > [debug]
+  > revlog.debug-delta=no
+  > EOF
+
+Create a large base
+(10K lines of "base")
+
+  $ "$PYTHON" -c "open('f', 'wb').write(b''.join(b'line %d base\n' % i for i in range(10000)))"
+  $ hg add f
+  $ hg commit -qm base
+
+
+Add a child with some change content
+
+(1K lines of "one"; 9K lines of "base")
+
+  $ "$PYTHON" -c "open('f', 'wb').write(b''.join(b'line %d %s\n' % (i, b'one' if i < 1000 else b'base') for i in range(10000)))"
+  $ hg commit -qm one
+
+Add a child with some other change content
+
+(9.5K lines of "base"; 500 lines of "two")
+
+  $ hg update -q 'desc(base)'
+  $ "$PYTHON" -c "open('f', 'wb').write(b''.join(b'line %d %s\n' % (i, b'base' if i < 9500 else b'two') for i in range(10000)))"
+  $ hg commit -qm two
+
+(9.5K lines of "base"; 400 lines of "two"; 100 lines of "three")
+
+  $ "$PYTHON" -c "open('f', 'wb').write(b''.join(b'line %d %s\n' % (i, b'base' if i < 9500 else (b'two' if i < 9900 else b'three')) for i in range(10000)))"
+  $ hg commit -qm three
+
+Add a merge keeping the content of the first parent, so we have a new revision
+(different parents), but the same content as p1 ("two"), leading to an empty delta.
+
+(9.5K lines of "base"; 400 lines of "two"; 100 lines of "three")
+
+  $ hg merge -q --tool :local 'desc(one)'
+  $ hg commit -qm merge
+
+Create a file with different content again
+That would fold well through the merge parent.
+
+(9.5K lines of "base"; 300 lines of "two"; 200 lines of "four")
+
+  $ "$PYTHON" -c "open('f', 'wb').write(b''.join(b'line %d %s\n' % (i, b'base' if i < 9500 else (b'two' if i < 9800 else b'four')) for i in range(10000)))"
+  $ hg commit -qm four
+
+  $ hg log -G -T '{rev} {desc}\n'
+  @  5 four
+  |
+  o    4 merge
+  |\
+  | o  3 three
+  | |
+  | o  2 two
+  | |
+  o |  1 one
+  |/
+  o  0 base
+  
+  $ hg diff --from 'desc("one")' --to 'desc("merge")' --stat
+   f |  3000 ++++++++++++++++++++++++++++++++++----------------------------------
+   1 files changed, 1500 insertions(+), 1500 deletions(-)
+  $ hg diff --from 'desc("two")' --to 'desc("merge")' --stat
+   f |  200 +++++++++++++++++++++++++++++++++++-----------------------------------
+   1 files changed, 100 insertions(+), 100 deletions(-)
+  $ hg diff --from 'desc("three")' --to 'desc("merge")' --stat
+
+  $ hg diff --from 'desc("merge")' --to 'desc("four")' --stat
+   f |  400 +++++++++++++++++++++++++++++++++++-----------------------------------
+   1 files changed, 200 insertions(+), 200 deletions(-)
+  $ hg diff --from 'desc("three")' --to 'desc("four")' --stat
+   f |  400 +++++++++++++++++++++++++++++++++++-----------------------------------
+   1 files changed, 200 insertions(+), 200 deletions(-)
+  $ hg diff --from 'desc("two")' --to 'desc("four")' --stat
+   f |  400 +++++++++++++++++++++++++++++++++++-----------------------------------
+   1 files changed, 200 insertions(+), 200 deletions(-)
+
+
+Look a the resulting delta chain
+
+BROKEN: debugdeltachain get handed a chain with empty delta stripped so it display bad data)
+
+  $ hg debugdeltachain --size-info f -T 'rev: {rev} p1: {ifeq(p1, "-1", " ", p1)} p2: {ifeq(p2, "-1", " ", p2)} base:{ifeq(prevrev, "-1", " ", prevrev)}  chain-length: {chainlen} type: {pad(deltatype, 8)} size: {uncompsize}\n'
+  rev: 0 p1:   p2:   base:   chain-length: 1 type: base     size: 148890
+  rev: 1 p1: 0 p2:   base:0  chain-length: 2 type: p1       size: 147890
+  rev: 2 p1: 0 p2:   base:0  chain-length: 2 type: p1       size: 148390
+  rev: 3 p1: 2 p2:   base:2  chain-length: 3 type: p1       size: 148590
+  rev: 4 p1: 3 p2: 1 base:2  chain-length: 3 type: p1       size: 148590 (known-bad-output !)
+  rev: 4 p1: 3 p2: 1 base:3  chain-length: 3 type: skip1    size: 0 (missing-correct-output !)
+  rev: 5 p1: 4 p2:   base:2  chain-length: 3 type: other    size: 148590
+
+NOTE: raw index print doesn't have the problem
+
+  $ hg debug-revlog-index f --debug -T 'rev: {rev} p1: {ifeq(p1_rev, "-1", " ", p1_rev)} p2: {ifeq(p2_rev, "-1", " ", p2_rev)} base:{ifeq(delta_base, "-1", " ", delta_base)}  size: {chunk_size}\n'
+  rev: 0 p1:   p2:   base:0  size: 148891
+  rev: 1 p1: 0 p2:   base:0  size: 12902
+  rev: 2 p1: 0 p2:   base:0  size: 7012
+  rev: 3 p1: 2 p2:   base:2  size: 1612
+  rev: 4 p1: 3 p2: 1 base:3  size: 0
+  rev: 5 p1: 4 p2:   base:2  size: 3012
+
+
+Let's inspect how the search unfold for the merge child.
+
+  $ hg debug-delta-find f 4 --source p1
+  DBG-DELTAS-SEARCH: SEARCH rev=4 (cached=3)
+  DBG-DELTAS-SEARCH: ROUND #1 - 1 candidates - cached-delta
+  DBG-DELTAS-SEARCH:   CANDIDATE: rev=3
+  DBG-DELTAS-SEARCH:     type=p1
+  DBG-DELTAS-SEARCH:     size=1612
+  DBG-DELTAS-SEARCH:     base=2
+  DBG-DELTAS-SEARCH:     uncompressed-delta-size=0
+  DBG-DELTAS-SEARCH:     delta-search-time=* (glob)
+  DBG-DELTAS-SEARCH:     DELTA: length=0 (GOOD)
+  DBG-DELTAS: FILELOG:f:   rev=4: delta-base=3 is-cached=1 - search-rounds=1 try-count=1 - delta-type=delta  snap-depth=-1 - p1-chain-length=2 p2-chain-length=1 - duration=*.?????? (glob)
+  $ hg debug-delta-find f 5 --source p1
+  DBG-DELTAS-SEARCH: SEARCH rev=5 (cached=4)
+  DBG-DELTAS-SEARCH: ROUND #1 - 1 candidates - cached-delta
+  DBG-DELTAS-SEARCH:   CANDIDATE: rev=4
+  DBG-DELTAS-SEARCH:     type=p1
+  DBG-DELTAS-SEARCH:     size=0
+  DBG-DELTAS-SEARCH:     base=3
+  DBG-DELTAS-SEARCH:     uncompressed-delta-size=3012
+  DBG-DELTAS-SEARCH:     optimized-delta-base=2
+  DBG-DELTAS-SEARCH:       delta-size=3012
+  DBG-DELTAS-SEARCH:     delta-search-time=* (glob)
+  DBG-DELTAS-SEARCH:     DELTA: length=3012 (GOOD)
+  DBG-DELTAS: FILELOG:f:   rev=5: delta-base=2 is-cached=0 - search-rounds=1 try-count=1 - delta-type=delta  snap-depth=-1 - p1-chain-length=3 p2-chain-length=-1 - duration=*.?????? (glob)
+
+recompute all delta
+-------------------
+
+  $ hg debugupgraderepo -o re-delta-all --quiet --run --no-backup
+  upgrade will perform the following actions:
+  
+  requirements
+     preserved: delta-info-revlog, * (glob)
+  
+  optimisations: re-delta-all
+  
+  processed revlogs:
+    - all-filelogs
+    - changelog
+    - manifest
+  
+
+
+Look a the post-update delta tree
+
+BROKEN: debugdeltachain get handed a chain with empty delta stripped so it display bad data)
+
+  $ hg debugdeltachain --size-info f -T 'rev: {rev} p1: {ifeq(p1, "-1", " ", p1)} p2: {ifeq(p2, "-1", " ", p2)} base:{ifeq(prevrev, "-1", " ", prevrev)}  chain-length: {chainlen} type: {pad(deltatype, 8)} size: {uncompsize}\n'
+  rev: 0 p1:   p2:   base:   chain-length: 1 type: base     size: 148890
+  rev: 1 p1: 0 p2:   base:0  chain-length: 2 type: p1       size: 147890
+  rev: 2 p1: 0 p2:   base:0  chain-length: 2 type: p1       size: 148390
+  rev: 3 p1: 2 p2:   base:2  chain-length: 3 type: p1       size: 148590
+  rev: 4 p1: 3 p2: 1 base:2  chain-length: 3 type: p1       size: 148590 (known-bad-output !)
+  rev: 4 p1: 3 p2: 1 base:3  chain-length: 3 type: skip1    size: 0 (missing-correct-output !)
+  rev: 5 p1: 4 p2:   base:2  chain-length: 3 type: other    size: 148590
+
+NOTE: raw index print doesn't have the problem
+
+  $ hg debug-revlog-index f --debug -T 'rev: {rev} p1: {ifeq(p1_rev, "-1", " ", p1_rev)} p2: {ifeq(p2_rev, "-1", " ", p2_rev)} base:{ifeq(delta_base, "-1", " ", delta_base)}  size: {chunk_size}\n'
+  rev: 0 p1:   p2:   base:0  size: 148891
+  rev: 1 p1: 0 p2:   base:0  size: 12902
+  rev: 2 p1: 0 p2:   base:0  size: 7012
+  rev: 3 p1: 2 p2:   base:2  size: 1612
+  rev: 4 p1: 3 p2: 1 base:3  size: 0
+  rev: 5 p1: 4 p2:   base:2  size: 3012
+
+
+From ubundle
+------------
+
+We should skip over the empty delta too.
+
+  $ hg log -T '{node}' --rev 'desc("three")' > ../three-node.txt
+  $ hg log -T '{node}' --rev 'desc("one")' > ../one-node.txt
+  $ hg bundle --type v1 --exact --rev 'desc("merge")::' ../fold-empty.hg
+  2 changesets found
+
+  $ cd ..
+  $ hg clone --config format.revlog-compression=none  --config debug.revlog.debug-delta=no \
+  >     fold-empty other-empty --rev `cat one-node.txt` --rev `cat three-node.txt` \
+  >     --quiet
+
+
+  $ cd other-empty
+  $ cat << EOF >> .hg/hgrc
+  > [format]
+  > revlog-compression=none
+  > [debug]
+  > revlog.debug-delta=no
+  > EOF
+  $ hg unbundle ../fold-empty.hg --quiet
+
+Look a the post-unbundle delta tree
+
+BROKEN: debugdeltachain get handed a chain with empty delta stripped so it display bad data)
+
+  $ hg debugdeltachain --size-info f -T 'rev: {rev} p1: {ifeq(p1, "-1", " ", p1)} p2: {ifeq(p2, "-1", " ", p2)} base:{ifeq(prevrev, "-1", " ", prevrev)}  chain-length: {chainlen} type: {pad(deltatype, 8)} size: {uncompsize}\n'
+  rev: 0 p1:   p2:   base:   chain-length: 1 type: base     size: 148890
+  rev: 1 p1: 0 p2:   base:0  chain-length: 2 type: p1       size: 147890
+  rev: 2 p1: 0 p2:   base:0  chain-length: 2 type: p1       size: 148390
+  rev: 3 p1: 2 p2:   base:2  chain-length: 3 type: p1       size: 148590
+  rev: 4 p1: 3 p2: 1 base:2  chain-length: 3 type: p1       size: 148590 (known-bad-output !)
+  rev: 4 p1: 3 p2: 1 base:3  chain-length: 3 type: skip1    size: 0 (missing-correct-output !)
+  rev: 5 p1: 4 p2:   base:2  chain-length: 3 type: other    size: 148590
+
+NOTE: raw index print doesn't have the problem
+
+  $ hg debug-revlog-index f --debug -T 'rev: {rev} p1: {ifeq(p1_rev, "-1", " ", p1_rev)} p2: {ifeq(p2_rev, "-1", " ", p2_rev)} base:{ifeq(delta_base, "-1", " ", delta_base)}  size: {chunk_size}\n'
+  rev: 0 p1:   p2:   base:0  size: 148891
+  rev: 1 p1: 0 p2:   base:0  size: 12902
+  rev: 2 p1: 0 p2:   base:0  size: 7012
+  rev: 3 p1: 2 p2:   base:2  size: 1612
+  rev: 4 p1: 3 p2: 1 base:3  size: 0
+  rev: 5 p1: 4 p2:   base:2  size: 3012
+
+  $ cd ..
+
+
+#endif

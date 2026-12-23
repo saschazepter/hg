@@ -1399,7 +1399,7 @@ class localrepository(_localrepo_base_classes):
                 caps.add(wireprototypes.SHAPECAP)
         return caps
 
-    # Don't cache auditor/nofsauditor, or you'll end up with reference cycle:
+    # Don't cache auditor, or you'll end up with reference cycle:
     # self -> auditor -> self._checknested -> self
 
     @property
@@ -1408,13 +1408,9 @@ class localrepository(_localrepo_base_classes):
         # detect files in subrepos.
         return pathutil.pathauditor(self.root, callback=self._checknested)
 
-    @property
+    @unfilteredpropertycache
     def nofsauditor(self):
-        # This is only used by context.basectx.match in order to detect
-        # files in subrepos.
-        return pathutil.pathauditor(
-            self.root, callback=self._checknested, realfs=False, cached=True
-        )
+        return pathutil.pathauditor(self.root, realfs=False, cached=True)
 
     def _checknested(self, path):
         """Determine if path is a legal nested repository."""

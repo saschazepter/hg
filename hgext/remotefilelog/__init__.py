@@ -171,6 +171,7 @@ from mercurial.merge_utils import (
 from mercurial.repo import (
     factory as repo_factory,
 )
+from mercurial.utils import stringutil
 from . import (
     constants,
     debugcommands,
@@ -904,7 +905,8 @@ def gcclient(ui, cachepath):
         try:
             path = util.expandpath(os.path.normpath(path))
         except TypeError as e:
-            ui.warn(_(b"warning: malformed path: %r:%s\n") % (path, e))
+            msg = _(b"warning: malformed path: %r:%s\n")
+            ui.warn(msg % (path, stringutil.forcebytestr(e)))
             traceback.print_exc()
             continue
         try:

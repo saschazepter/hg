@@ -28,12 +28,6 @@ impl PySharedIndex {
     pub fn inner(&self) -> &Index {
         self.inner
     }
-
-    /// Return an unsafe "faked" `'static` reference to the inner index, for
-    /// the purposes of Python <-> Rust memory sharing.
-    pub unsafe fn static_inner(&self) -> &'static Index {
-        self.inner
-    }
 }
 
 impl RevlogIndex for PySharedIndex {

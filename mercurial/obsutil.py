@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import re
 
+from .interfaces.types import (
+    NodeIdT,
+)
 from .i18n import _
 from .node import (
     hex,
@@ -519,7 +522,7 @@ def getobsoleted(repo, tr=None, changes=None):
     return obsoleted
 
 
-class _succs(list):
+class _succs(list[NodeIdT]):
     """small class to represent a successors with some metadata about it"""
 
     def __init__(self, *args, **kwargs):
@@ -533,8 +536,40 @@ class _succs(list):
 
     @util.propertycache
     def _set(self):
-        # immutable
-        return set(self)
+        return frozenset(self)
+
+    def with_suffix(
+        self,
+        other: _succs,
+        cache: dict[frozenset[NodeIdT], _succs],
+    ) -> _succs | None:
+        """create new successor set combining this one with a suffix
+
+        No nodeid in the successors set get duplicateds, pre-existing entry
+        wins.
+
+        The cache argument allow to deduplicate similar successors set on the
+        fly. If a similar successors set already existed, its marker are
+        updated and this function return `None`
+        """
+        prior_nodes = self._set
+        suffix_nodes = other._set
+        final_nodes = prior_nodes | suffix_nodes
+        if (hit := cache.get(final_nodes)) is not None:
+            hit.markers.update(self.markers)
+            hit.markers.update(other.markers)
+            return None
+
+        new = self.copy()
+        new.markers.update(other.markers)
+
+        for part in other:
+            # do not duplicated entry in successors set
+            # first entry wins.
+            if part not in prior_nodes:
+                new.append(part)
+        cache[final_nodes] = new
+        return new
 
     def canmerge(self, other):
         return self._set.issubset(other._set)
@@ -728,28 +763,32 @@ def successorssets(repo, initialnode, closest=False, cache=None):
                 # divergent successors sets. If multiple successors have
                 # divergent successors sets, a Cartesian product is used.
                 #
-                # At the end we post-process successors sets to remove
+                # To avoid catastrophic combinatory explosion of that cartesian
+                # product, successors set containing the same nodes are merge
+                # on the fly using a cache. (we could probably be even more
+                # agressive with that cache).
+                #
+                # At the end we post-process successors sets to remove remaining
                 # duplicated entry and successors set that are strict subset of
                 # another one.
-                succssets = []
+                succssets: list[_succs] = []
                 for mark in sortedmarkers(succmarkers[current]):
                     # successors sets contributed by this marker
                     base = _succs()
                     base.markers.add(mark)
-                    markss = [base]
+                    markss: list[_succs] = [base]
                     for suc in mark[1]:
                         # cardinal product with previous successors
-                        productresult = []
+                        productresult: list[_succs] = []
+
+                        # entries of `productresult`, keyed by their nodes
+                        succs_cache = {}
+
                         for prefix in markss:
                             for suffix in cache[suc]:
-                                newss = prefix.copy()
-                                newss.markers.update(suffix.markers)
-                                for part in suffix:
-                                    # do not duplicated entry in successors set
-                                    # first entry wins.
-                                    if part not in newss:
-                                        newss.append(part)
-                                productresult.append(newss)
+                                newss = prefix.with_suffix(suffix, succs_cache)
+                                if newss is not None:
+                                    productresult.append(newss)
                         if productresult:
                             markss = productresult
                     succssets.extend(markss)

@@ -476,7 +476,8 @@ def setstickygroupdir(path, gid, warn=None):
         os.chmod(path, 0o2775)
     except OSError as ex:
         if warn:
-            warn(_(b'unable to chown/chmod on %s: %s\n') % (path, ex))
+            msg = _(b'unable to chown/chmod on %s: %s\n')
+            warn(msg % (path, stringutil.forcebytestr(ex)))
 
 
 def mkstickygroupdir(ui, path):

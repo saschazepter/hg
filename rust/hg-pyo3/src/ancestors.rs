@@ -18,7 +18,7 @@ use pyo3_sharedref::SharedByPyObject;
 
 use crate::exceptions::GraphError;
 use crate::revision::PyRevision;
-use crate::revision::rev_pyiter_collect_with_py_index;
+use crate::revision::rev_pyiter_collect_with_shared_index;
 use crate::revlog::PySharedIndex;
 use crate::utils::new_submodule;
 use crate::utils::py_rust_index_to_graph;
@@ -39,9 +39,9 @@ impl AncestorsIterator {
         inclusive: bool,
     ) -> PyResult<Self> {
         let py = index_proxy.py();
-        let initvec: Vec<_> =
-            rev_pyiter_collect_with_py_index(initrevs, index_proxy)?;
         let shared_idx = py_rust_index_to_graph(index_proxy)?;
+        let initvec: Vec<_> =
+            rev_pyiter_collect_with_shared_index(initrevs, &shared_idx)?;
         let res_ait = unsafe {
             shared_idx.map(py, |idx| {
                 HgAncestorsIterator::new(
@@ -92,9 +92,9 @@ impl LazyAncestors {
         inclusive: bool,
     ) -> PyResult<Self> {
         let cloned_proxy = index_proxy.clone().unbind();
-        let initvec: Vec<_> =
-            rev_pyiter_collect_with_py_index(initrevs, index_proxy)?;
         let shared_idx = py_rust_index_to_graph(index_proxy)?;
+        let initvec: Vec<_> =
+            rev_pyiter_collect_with_shared_index(initrevs, &shared_idx)?;
         // Safety: we don't leak the "faked" reference out of
         // `SharedByPyObject`
         let res_lazy = unsafe {
@@ -152,7 +152,8 @@ impl LazyAncestors {
 #[pyclass]
 struct MissingAncestors {
     inner: SharedByPyObject<CoreMissing<PySharedIndex>>,
-    proxy_index: Py<PyAny>,
+    /// The index of `inner`, to check the revisions passed to it
+    idx: SharedByPyObject<PySharedIndex>,
 }
 
 #[pymethods]
@@ -162,10 +163,10 @@ impl MissingAncestors {
         index_proxy: &Bound<'_, PyAny>,
         bases: &Bound<'_, PyAny>,
     ) -> PyResult<Self> {
-        let cloned_proxy = index_proxy.clone().unbind();
-        let bases_vec: Vec<_> =
-            rev_pyiter_collect_with_py_index(bases, index_proxy)?;
+        let idx = py_rust_index_to_graph(index_proxy)?;
         let shared_idx = py_rust_index_to_graph(index_proxy)?;
+        let bases_vec: Vec<_> =
+            rev_pyiter_collect_with_shared_index(bases, &shared_idx)?;
 
         // Safety: we don't leak the "faked" reference out of
         // `SharedByPyObject`
@@ -173,7 +174,7 @@ impl MissingAncestors {
             shared_idx
                 .map(index_proxy.py(), |idx| CoreMissing::new(idx, bases_vec))
         };
-        Ok(Self { inner, proxy_index: cloned_proxy })
+        Ok(Self { inner, idx })
     }
 
     fn hasbases(slf: PyRef<'_, Self>) -> PyResult<bool> {
@@ -188,9 +189,8 @@ impl MissingAncestors {
         bases: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
         let py = slf.py();
-        let index_proxy = slf.proxy_index.bind(py);
         let bases_vec: Vec<_> =
-            rev_pyiter_collect_with_py_index(bases, index_proxy)?;
+            rev_pyiter_collect_with_shared_index(bases, &slf.idx)?;
 
         // Safety: we don't leak the "faked" reference out of
         // `SharedByPyObject`
@@ -236,9 +236,8 @@ impl MissingAncestors {
         // simpler because we can implement it without a Py wrappper, just
         // on &Bound<'py, PySet>
         let py = slf.py();
-        let index_proxy = slf.proxy_index.bind(py);
         let mut revs_set: FastHashSet<_> =
-            rev_pyiter_collect_with_py_index(revs, index_proxy)?;
+            rev_pyiter_collect_with_shared_index(revs, &slf.idx)?;
 
         // Safety: we don't leak the "faked" reference out of
         // `SharedByPyObject`
@@ -259,9 +258,8 @@ impl MissingAncestors {
         bases: &Bound<'_, PyAny>,
     ) -> PyResult<Vec<PyRevision>> {
         let py = slf.py();
-        let index_proxy = slf.proxy_index.bind(py);
         let revs_vec: Vec<_> =
-            rev_pyiter_collect_with_py_index(bases, index_proxy)?;
+            rev_pyiter_collect_with_shared_index(bases, &slf.idx)?;
 
         // Safety: we don't leak the "faked" reference out of
         // `SharedByPyObject`

@@ -815,7 +815,8 @@ class transaction(util.transactional, itxn.ITransaction):
                             raise
                         # Abort may be raise by read only opener
                         msg = b"couldn't remove %s: %s\n"
-                        self._report(msg % (vfs.join(b), inst))
+                        reason = stringutil.forcebytestr(inst)
+                        self._report(msg % (vfs.join(b), reason))
 
         self._maybe_debug_abort(ABORT_PRE_SETUP_UNDO)
         with util.rust_tracing_span("transaction.close.setup-undo"):
@@ -846,7 +847,8 @@ class transaction(util.transactional, itxn.ITransaction):
                             raise
                         # Abort may be raise by read only opener
                         msg = b"couldn't remove %s: %s\n"
-                        self._report(msg % (vfs.join(b), inst))
+                        reason = stringutil.forcebytestr(inst)
+                        self._report(msg % (vfs.join(b), reason))
             self._backupentries = []
 
         self._journal = None

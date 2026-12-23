@@ -21,7 +21,7 @@ fn get_vec_of_non_empty_chunks(
             if chunk.len_bytes() == 0 {
                 Ok(None)
             } else {
-                Ok(Some(PyBufferDeref::new(chunk)))
+                Ok(Some(PyBufferDeref::new(chunk)?))
             }
         },
     )
@@ -43,7 +43,8 @@ fn get_iter_of_rev_chunk_pairs<'a>(
                 chunk_py
                     .extract()
                     .expect("failed to convert chunk to PyBuffer"),
-            ),
+            )
+            .expect("chunk has an invalid memory representation"),
         )
     }))
 }
@@ -72,8 +73,7 @@ fn optimize_base_python(
     next_deltas: &Bound<'_, PyIterator>,
     max_size: usize,
 ) -> PyResult<Option<i32>> {
-    let mut deltas = get_iter_of_rev_chunk_pairs(next_deltas)?
-        .filter(|t| !t.1.deref().is_empty());
+    let mut deltas = get_iter_of_rev_chunk_pairs(next_deltas)?;
     Ok(optimize_base(delta, &mut deltas, max_size).map(|r| r.0))
 }
 

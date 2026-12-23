@@ -1277,7 +1277,10 @@ class serverreactor:
 
                 except Exception as e:
                     for frame in createerrorframe(
-                        stream, requestid, b'%s' % e, errtype=b'server'
+                        stream,
+                        requestid,
+                        b'%s' % stringutil.forcebytestr(e),
+                        errtype=b'server',
                     ):
                         yield frame
 

@@ -50,7 +50,7 @@ configured central server.  No LFS files are transferred on
 :hg:`pull` or :hg:`clone`.  Instead, the files are downloaded on
 demand as they need to be read, if a cached copy cannot be found
 locally.  Both committing and downloading an LFS file will link the
-file to a usercache, to speed up future access.  See the `usercache`
+file to a usercache, to speed up future access.  See the ``usercache``
 config setting described below.
 
 The extension reads its configuration from a versioned ``.hglfs``
@@ -62,7 +62,7 @@ The ``[track]`` section specifies which files are stored as LFS (or
 not). Each line is keyed by a file pattern, with a predicate value.
 The first file pattern match is used, so put more specific patterns
 first.  The available predicates are ``all()``, ``none()``, and
-``size()``. See "hg help filesets.size" for the latter.
+``size()``. See :hg:`help filesets.size` for the latter.
 
 Example versioned ``.hglfs`` file::
 

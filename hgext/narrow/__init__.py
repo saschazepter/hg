@@ -77,20 +77,20 @@ Given the following store, representing all files ever known to the repository::
               ├── confidential-file1
               └── confidential-file2
 
-One could define the following shards::
+One could define the following shards:
 
   * ``foo``, that includes ``foo``
   * ``foo.confidential``, that includes ``foo/bar/confidential``
 
-This would mean that shard ``foo`` contains::
+This would mean that shard ``foo`` contains:
 
-    * ``foo/bar/baz/file1``
-    * ``foo/bar/baz/file2``
+  * ``foo/bar/baz/file1``
+  * ``foo/bar/baz/file2``
 
-And shard ``foo.confidential`` contains::
+And shard ``foo.confidential`` contains:
 
-    * ``foo/bar/confidential/confidential-file1``
-    * ``foo/bar/confidential/confidential-file2``
+  * ``foo/bar/confidential/confidential-file1``
+  * ``foo/bar/confidential/confidential-file2``
 
 In this example, ``file1`` and ``file2`` are not contained in any explicitly
 defined shard. As a result, they are contained by the implicit ``base`` shard.
@@ -121,15 +121,15 @@ the store. In our example, we can imagine that
 ``foo/bar/confidential`` and removed from the working copy.
 
 In addition to the implicit ``base`` shard, there is also the implicit
-``.hg-files`` shard, which contains special paths used by Mercurial::
+``.hg-files`` shard, which contains special paths used by Mercurial:
 
-    * ``.hgignore``
-    * ``.hgtags``
-    * ``.hgsub``
-    * ``.hgsubstate``
-    * ``.hglfs``
-    * ``.hgeol``
-    * ``.hgsigs``
+  * ``.hgignore``
+  * ``.hgtags``
+  * ``.hgsub``
+  * ``.hgsubstate``
+  * ``.hglfs``
+  * ``.hgeol``
+  * ``.hgsigs``
 
 This shard will be automatically included in every shape to make sure
 Mercurial has the data it needs to operate on each revision.
@@ -167,7 +167,7 @@ Unless this flexibility becomes really important for someone in the future,
 the current direction is to deprecate the narrowspec usage and remove its
 support entirely in later versions in favor of store shapes.
 
-Here the advantages of store shapes::
+Here are the advantages of store shapes:
 
   * We can define clonebundles for usual patterns
   * We can nest and generally compose includes and excludes
@@ -209,7 +209,7 @@ which checks that the update is safe (see
 ``Updating the store sharding configuration`` below). Editing the file by hand
 is unsupported and will likely result in unexpected client breakage.
 
-The format is the following::
+The format is the following:
 
   * ``version`` (required): its value must be ``1``
   * ``[[shards]]`` (required): a list of <shardconfig>
@@ -234,7 +234,7 @@ The format is the following::
         can only be used within this config in the ``includes`` of other
         profiles.
 
-Constraints::
+Constraints:
 
   * Profiles and shards share the same namespace: a name must be unique within
     the config
@@ -315,7 +315,7 @@ The command refuses updates that violate any of the invariants described below.
 A profile should keep the same fingerprint for as long as there are clones using
 it. Clients pin themselves to the fingerprint of the profile they cloned, so
 redefining one means every one of them has to re-sync at the same time.
-Instead of changing the profile directly, do the following::
+Instead of changing the profile directly, do the following:
 
   1. Add the new view under a new profile name.
   2. Move clients over to the new profile.
@@ -327,7 +327,7 @@ profile to re-sync at once.
 
 (2) Resharding OR reshaping
 
-An update must be only one of the following, never both at once::
+An update must be only one of the following, never both at once:
 
   * a *reshaping*: adding or removing a public profile (making a profile public
     or non-public counts as adding or removing it).
@@ -343,7 +343,7 @@ takes files away from whichever shard held them before, so a single edit can
 change several shards.
 
 As a result, most real changes take two updates. For example, to add a new shard
-and publish a profile for it::
+and publish a profile for it:
 
   1. Add the shard and add its name to the ``includes`` of every profile that
      already covered those paths. Those profiles then still cover the same files

@@ -3374,7 +3374,7 @@ class revlog:
 
                 # We no longer use parent ordering as a trick, so order them
                 # back to something less surprising.
-                if p1 == nullrev and p2 != nullrev:
+                if p1_rev == nullrev and p2_rev != nullrev:
                     p1, p2 = p2, p1
 
             # We will let the encoding decide what is a snapshot

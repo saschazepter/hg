@@ -488,8 +488,7 @@ impl Drop for BorrowPyShared<'_> {
 ///
 /// See [`Self::try_borrow_mut()`] for an example of the kind of trouble that
 /// can arise.
-pub struct SharedByPyObject<T: ?Sized> {
-    owner: Py<PyAny>,
+pub struct SharedByPyObject<T> {
     state: &'static PySharedState,
     /// Generation counter of data `T` captured when SharedByPyObject is
     /// created.
@@ -497,6 +496,9 @@ pub struct SharedByPyObject<T: ?Sized> {
     /// Underlying data of artificial lifetime, which is valid only when
     /// state.generation == self.generation.
     data: T,
+    /// Declared after `data` so that `data` is dropped while the owner, and
+    /// whatever `data` borrows from it, is still alive.
+    owner: Py<PyAny>,
 }
 
 // DO NOT implement Deref or DerefMut for SharedByPyObject<T>! Dereferencing
@@ -510,7 +512,7 @@ static_assertions_next::assert_impl!(
     for(T) SharedByPyObject<T>: !DerefMut
 );
 
-impl<T: ?Sized> SharedByPyObject<T> {
+impl<T> SharedByPyObject<T> {
     // No panicking version of borrow() and borrow_mut() are implemented
     // because the underlying value is supposed to be mutated in Python
     // world, and the Rust library designer can't prevent it.
@@ -720,6 +722,8 @@ impl<T> SharedByPyObject<T> {
         // In order to make this function safe, maybe we'll need a way to
         // temporarily restrict the lifetime of self.data and translate the
         // returned object back to Something<'static>.
+        // The borrow keeps `f` from mutating the data through Python code.
+        let _borrow = BorrowPyShared::new(py, self.state);
         let new_data = f(self.data);
         SharedByPyObject {
             owner: self.owner,

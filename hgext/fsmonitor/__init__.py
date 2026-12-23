@@ -865,7 +865,10 @@ class state_update:
         except Exception as e:
             # Swallow any errors; fire and forget
             self.repo.ui.log(
-                b'watchman', b'Exception %s while running %s\n', e, cmd
+                b'watchman',
+                b'Exception %s while running %s\n',
+                stringutil.forcebytestr(e),
+                cmd,
             )
             return False
 
@@ -1011,7 +1014,9 @@ def reposetup(ui, repo):
                 except Exception as e:
                     # Swallow any errors; fire and forget
                     self.ui.log(
-                        b'watchman', b'Exception in state update %s\n', e
+                        b'watchman',
+                        b'Exception in state update %s\n',
+                        stringutil.forcebytestr(e),
                     )
                 return l
 

@@ -49,6 +49,11 @@ Mercurial XXX.
   the line endings configured for each update, instead of the ones of the
   first update.
 
+* delta-info: an upgrade to the delta-info format with debugupgraderepo now
+  orders the parents of file revisions as a new repository does. A later
+  downgrade used to lose the copy source of a file renamed on one side of a
+  merge.
+
 == Backwards Compatibility Changes ==
 
 * setup: setuptools-rust now builds the Rust extension module, so `--rust` and

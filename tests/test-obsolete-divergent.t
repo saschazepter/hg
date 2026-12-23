@@ -766,6 +766,52 @@ unrelated part.
   5:6730f214b07b A_4
   $ cd ..
 
+Identical combinations of a split's divergent successors
+--------------------------------------------------------
+
+A_0 is split into two unknown changesets: the first one diverged into A_1 and
+A_2, the second one was split into A_1 and A_2. Both combinations give the
+same successors set [A_1, A_2]. This repeatition of the same node will requires
+deduplication which is a special case we need to cover.
+
+The resulting successors sets should be reported once, and keeps the markers of
+both combinations (by user babar, celeste, zephir and arthur).
+
+(note: the exact value reported is not what is tested here, but the
+deduplication process itself)
+
+  $ newcase split-identical-combinations
+
+First split toward two unknown changesets
+
+  $ hg debugobsolete -u babar `getid A_0` bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc
+  1 new obsolescence markers
+  obsoleted 1 changesets
+
+Then the first unknown changeset diverge
+
+  $ hg debugobsolete -u celeste bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb `getid A_1`
+  1 new obsolescence markers
+  $ hg debugobsolete -u zephir bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb `getid A_2`
+  1 new obsolescence markers
+  2 new content-divergent changesets
+
+
+And the second unknown changeset is properly split
+
+  $ hg debugobsolete -u arthur cccccccccccccccccccccccccccccccccccccccc `getid A_1` `getid A_2`
+  1 new obsolescence markers
+
+List the result
+
+  $ hg debugsuccessorssets --hidden 'desc("A_0")'
+  007dc284c1f8
+      82623d38b9ba 392fd25390da
+
+  $ hg log --hidden -r 'desc("A_0")'
+  1:007dc284c1f8 A_0 [split as 2:82623d38b9ba, 3:392fd25390da by arthur, babar, celeste, zephir]
+  $ cd ..
+
 
 
 Use cmdutil.cleanupnodes API to create divergence

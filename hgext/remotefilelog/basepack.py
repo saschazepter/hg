@@ -14,7 +14,10 @@ from mercurial import (
     util,
     vfs as vfsmod,
 )
-from mercurial.utils import hashutil
+from mercurial.utils import (
+    hashutil,
+    stringutil,
+)
 from . import shallowutil
 
 osutil = policy.importmod('osutil')
@@ -123,7 +126,8 @@ class basepackstore:
                 # Someone could have removed the file since we retrieved the
                 # list of paths.
                 if getattr(ex, 'errno', None) != errno.ENOENT:
-                    ui.warn(_(b'unable to load pack %s: %s\n') % (filepath, ex))
+                    msg = _(b'unable to load pack %s: %s\n')
+                    ui.warn(msg % (filepath, stringutil.forcebytestr(ex)))
                 continue
             packs.append(pack)
 

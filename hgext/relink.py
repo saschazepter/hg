@@ -48,7 +48,7 @@ def relink(ui, repo, origin=None, **opts):
     hardlinks for any files touched by the new changesets, even if
     both repositories end up pulling the same changes.
 
-    Similarly, passing --rev to "hg clone" will fail to use any
+    Similarly, passing --rev to :hg:`clone` will fail to use any
     hardlinks, falling back to a complete copy of the source
     repository.
 

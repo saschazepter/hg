@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import struct
 
+from ..i18n import _
+from .. import error
 from ..utils import docket as docket_mod
 from . import v2
 
@@ -51,6 +53,9 @@ class DirstateDocket:
         if marker != V2_FORMAT_MARKER:
             raise ValueError("expected dirstate-v2 marker")
         uuid = data[HEADER.size : HEADER.size + uuid_size]
+        if uuid and not uuid.isalnum():
+            # The uuid names the data file, which must stay inside `.hg`
+            raise error.Abort(_(b"invalid uuid in the dirstate docket"))
         p1 = p1[: nodeconstants.nodelen]
         p2 = p2[: nodeconstants.nodelen]
         return cls((p1, p2), data_size, meta, uuid)

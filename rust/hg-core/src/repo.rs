@@ -506,7 +506,8 @@ impl Repo {
             || DocketError::new("dirstate", DocketErrorKind::ReadRace).into();
         let metadata = docket.tree_metadata();
 
-        let mut map = if crate::vfs::is_on_nfs_mount(docket.data_filename()) {
+        let data_path = self.hg_vfs().join(docket.data_filename());
+        let mut map = if crate::vfs::is_on_nfs_mount(data_path) {
             // Don't mmap on NFS to prevent `SIGBUS` error on deletion
             let contents = self.hg_vfs().read(docket.data_filename());
             let contents = match contents {

@@ -11,6 +11,7 @@ from mercurial import (
     registrar,
     revsetlang,
 )
+from mercurial.utils import stringutil
 
 from hgext import rebase
 
@@ -48,7 +49,7 @@ def debugbruterebase(ui, repo, source, dest):
                 except error.Abort as ex:
                     summary = b'ABORT: %s' % ex.message
                 except Exception as ex:
-                    summary = b'CRASH: %s' % ex
+                    summary = b'CRASH: %s' % stringutil.forcebytestr(ex)
                 else:
                     # short summary about new nodes
                     cl = repo.changelog

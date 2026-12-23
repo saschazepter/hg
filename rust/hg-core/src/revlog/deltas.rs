@@ -98,6 +98,11 @@ pub fn optimize_base(
 
     for (base, data) in next_deltas {
         let delta_data = data.deref();
+        // When the delta to fold with is empty, we don't need to fold anything.
+        //
+        // folding with that empty delta will not increase the size of the delta
+        // we are currently optimizing and using its base will always be
+        // better.
         if !delta_data.is_empty() {
             low_delta.clear();
             folded_delta.clear();

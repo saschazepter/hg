@@ -8,7 +8,6 @@ use hg::errors::HgError;
 use hg::errors::HgIoError;
 use hg::errors::IoErrorContext;
 use hg::revlog::RevlogError;
-use hg::revlog::index::Index as CoreIndex;
 use hg::revlog::inner_revlog::RevisionBuffer;
 use hg::utils::docket::DocketError;
 use hg::utils::docket::DocketErrorKind;
@@ -26,6 +25,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use pyo3::types::PyDict;
 use pyo3::types::PyList;
+use pyo3::types::PyMemoryView;
 use pyo3_sharedref::SharedByPyObject;
 use stable_deref_trait::StableDeref;
 
@@ -121,22 +121,6 @@ pub(crate) fn py_shared_or_map_err<T, E: std::fmt::Debug>(
     })
 }
 
-/// Full extraction of the proxy index object as received in PyO3 to a
-/// [`CoreIndex`] reference.
-///
-/// # Safety
-///
-/// The invariants to maintain are those of the underlying
-/// [`SharedByPyObject::try_borrow`]: the caller must not leak the inner
-/// reference.
-pub(crate) unsafe fn proxy_index_extract<'py>(
-    index_proxy: &Bound<'py, PyAny>,
-) -> PyResult<&'py CoreIndex> {
-    let py_shared = py_rust_index_to_graph(index_proxy)?;
-    let py_shared = &*unsafe { py_shared.try_borrow(index_proxy.py())? };
-    Ok(unsafe { py_shared.static_inner() })
-}
-
 /// Type shortcut for the kind of bytes slice trait objects that are used in
 /// particular for mmap data
 type BoxedBytesSlice =
@@ -184,6 +168,31 @@ pub unsafe fn take_buffer_with_slice(
     };
 
     Ok((buf, Box::new(bytes)))
+}
+
+/// Checks that the memory exported by `data` cannot be modified by Python
+/// code, so that it can stay borrowed while Python code runs.
+///
+/// The read-only flag of a buffer is not enough: a read-only `memoryview` of
+/// a `bytearray` stays writable through the `bytearray`. We accept `bytes`
+/// and `mmap.mmap` objects, possibly behind `memoryview` objects. An mmap can
+/// still change if its file does, which we accept as for any mmap.
+pub fn check_immutable_buffer(data: &Bound<'_, PyAny>) -> PyResult<()> {
+    let py = data.py();
+    let mut exporter = data.clone();
+    while let Ok(view) = exporter.cast::<PyMemoryView>() {
+        exporter = view.getattr(intern!(py, "obj"))?;
+    }
+    let mmap_type = py.import("mmap")?.getattr("mmap")?;
+    // Exact types: subclasses could export another object's buffer
+    if exporter.is_exact_instance_of::<PyBytes>()
+        || (exporter.get_type().is(&mmap_type)
+            && PyBuffer::<u8>::get(&exporter)?.readonly())
+    {
+        Ok(())
+    } else {
+        Err(PyValueError::new_err("buffer must come from `bytes` or an mmap"))
+    }
 }
 
 /// Takes an initialization function `init` which writes bytes to a
@@ -262,8 +271,10 @@ unsafe fn get_buffer(buf: &PyBuffer<u8>) -> PyResult<*const [u8]> {
 }
 
 impl PyBufferDeref {
-    pub fn new(buf: PyBuffer<u8>) -> Self {
-        Self { data: unsafe { get_buffer(&buf).unwrap() }, keep_alive: buf }
+    pub fn new(buf: PyBuffer<u8>) -> PyResult<Self> {
+        // Safety: the new value keeps `buf` alive as long as the slice.
+        // Whether Python code can modify the buffer is up to the callers.
+        Ok(Self { data: unsafe { get_buffer(&buf)? }, keep_alive: buf })
     }
 }
 
@@ -289,6 +300,10 @@ fn static_assert_pybuffer_is_send() {
 // but here sending one to another thread is fine since we ensure it stays
 // valid.
 unsafe impl Send for PyBufferDeref {}
+
+// Safety: PyBuffer is Sync, and the raw pointer is only used to read the
+// buffer through `Deref`.
+unsafe impl Sync for PyBufferDeref {}
 
 /// Safe abstraction over a `PyBytes` together with the `&[u8]` slice
 /// that borrows it. Implements `Deref<Target = [u8]>`.

@@ -11,16 +11,16 @@ revision *without updating the changeset hash.* This allows existing history to
 remain valid while preventing future clones/pulls from receiving the erased
 data.
 
-Typical uses for censor are due to security or legal requirements, including::
+Typical uses for censor are due to security or legal requirements, including:
 
  * Passwords, private keys, cryptographic material
  * Licensed data/code/libraries for which the license has expired
  * Personally Identifiable Information or other private data
 
-Censored nodes can interrupt mercurial's typical operation whenever the excised
-data needs to be materialized. Some commands, like ``hg cat``/``hg revert``,
-simply fail when asked to produce censored data. Others, like ``hg verify`` and
-``hg update``, must be capable of tolerating censored data to continue to
+Censored nodes can interrupt Mercurial's typical operation whenever the excised
+data needs to be materialized. Some commands, like :hg:`cat`/:hg:`revert`,
+simply fail when asked to produce censored data. Others, like :hg:`verify` and
+:hg:`update`, must be capable of tolerating censored data to continue to
 function in a meaningful way. Such commands only tolerate censored file
 As having a censored version in a checkout is impractical. The current head
 revisions of the repository are checked. If the revision to be censored is in
@@ -69,10 +69,14 @@ testedwith = b'ships-with-hg-core'
         ),
         (b't', b'tombstone', b'', _(b'replacement tombstone data'), _(b'TEXT')),
     ],
-    _(b'-r REV [-t TEXT] [FILE]'),
+    _(b'-r REV [-t TEXT] FILE'),
     helpcategory=command.CATEGORY_MAINTENANCE,
 )
 def censor(ui, repo, path, rev=(), tombstone=b'', check_heads=True, **opts):
+    """erase file contents without updating the changeset hash
+
+    See :hg:`help -e censor` for details.
+    """
     with repo.wlock(), repo.lock():
         return _docensor(
             ui,

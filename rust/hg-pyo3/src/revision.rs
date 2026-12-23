@@ -5,10 +5,11 @@ use hg::revlog::RevlogIndex;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use pyo3::types::PySet;
+use pyo3_sharedref::SharedByPyObject;
 
 use crate::exceptions::GraphError;
 use crate::exceptions::rev_not_in_index;
-use crate::utils::proxy_index_extract;
+use crate::revlog::PySharedIndex;
 
 /// Revision as exposed to/from the Python layer.
 ///
@@ -74,16 +75,17 @@ where
     })
 }
 
-pub fn rev_pyiter_collect_with_py_index<C>(
+pub fn rev_pyiter_collect_with_shared_index<C>(
     revs: &Bound<'_, PyAny>,
-    proxy_index: &Bound<'_, PyAny>,
+    shared_idx: &SharedByPyObject<PySharedIndex>,
 ) -> PyResult<C>
 where
     C: FromIterator<Revision>,
 {
-    // Safety: we don't leak the "faked" reference out of `UnsafePyLeaked`
-    let borrowed_idx = unsafe { proxy_index_extract(proxy_index)? };
-    rev_pyiter_collect(revs, borrowed_idx)
+    // Safety: the borrowed index does not outlive the borrow, which keeps
+    // the index from being mutated while Python iterates `revs`.
+    let index = unsafe { shared_idx.try_borrow(revs.py())? };
+    rev_pyiter_collect(revs, &*index)
 }
 
 /// Same as [`rev_pyiter_collect`], giving control on returned errors

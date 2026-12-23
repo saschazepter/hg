@@ -2715,9 +2715,10 @@ def _updatecatformatter(fm, ctx, matcher, path, decode):
 
 def cat(ui, repo, ctx, matcher, basefm, fntemplate, prefix, **opts):
     err = 1
+    audit = repo.nofsauditor
 
     def write(path):
-        repo.svfs.audit(path)
+        audit(path)
         filename = None
         if fntemplate:
             filename = makefilename(
