@@ -705,9 +705,7 @@ impl ManifestDict {
         if len < MINIMUM_LINE_LENGTH {
             return Err(ManifestError::LineTooShort(len));
         }
-        let last = str.last().expect("already checked minimum length");
-        let flags =
-            ManifestFlags::from_byte(*last).unwrap_or(ManifestFlags::EMPTY);
+        let (_, flags) = ManifestFlags::split_from_line(str);
         let path_len = len - line_len(0, flags);
         if path_len > MAX_PATH_LENGTH {
             return Err(ManifestError::PathTooLong(path_len));

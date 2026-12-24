@@ -348,6 +348,18 @@ impl ManifestFlags {
         }
     }
 
+    /// Splits the flags off the end of `line`, a manifest line without its
+    /// newline. They are empty if the line ends with a node.
+    pub(super) fn split_from_line(line: &[u8]) -> (&[u8], Self) {
+        if let Some((&last, rest)) = line.split_last()
+            && let Some(flags) = Self::from_byte(last)
+        {
+            (rest, flags)
+        } else {
+            (line, Self::EMPTY)
+        }
+    }
+
     /// Returns the flag byte, or `None` if empty.
     pub fn as_byte(self) -> Option<u8> {
         self.0.map(|f| f.get())
@@ -1011,19 +1023,8 @@ impl<'a> ManifestEntry<'a> {
     /// Creates a [`ManifestEntry`] from a path and the rest of the line,
     /// excluding the newline.
     fn from_path_and_rest(path: &'a [u8], rest: &'a [u8]) -> Self {
-        let (hex_node_id, flags) = match rest.split_last() {
-            Some((&b'x', rest)) => (rest, Some(b'x')),
-            Some((&b'l', rest)) => (rest, Some(b'l')),
-            Some((&b't', rest)) => (rest, Some(b't')),
-            _ => (rest, None),
-        };
-        Self {
-            path: HgPath::new(path),
-            hex_node_id,
-            flags: ManifestFlags(
-                flags.map(|f| f.try_into().expect("invalid flag")),
-            ),
-        }
+        let (hex_node_id, flags) = ManifestFlags::split_from_line(rest);
+        Self { path: HgPath::new(path), hex_node_id, flags }
     }
 
     /// Creates a [`ManifestEntry`] from a line, excluding the newline.
