@@ -43,6 +43,8 @@ pub struct StatusRevRev<'a, M> {
     manifest2: Manifest,
     narrow_matcher: M,
     copies: Option<(ListCopies, CopyStrategy<'a>)>,
+    /// Whether to also return the files that did not change.
+    clean: bool,
 }
 
 pub fn status_rev_rev_no_copies<M: Matcher>(
@@ -50,12 +52,14 @@ pub fn status_rev_rev_no_copies<M: Matcher>(
     rev1: Revision,
     rev2: Revision,
     narrow_matcher: M,
+    clean: bool,
 ) -> Result<StatusRevRev<'_, M>, HgError> {
     Ok(StatusRevRev {
         manifest1: repo.manifest_for_rev(rev1.into())?,
         manifest2: repo.manifest_for_rev(rev2.into())?,
         narrow_matcher,
         copies: None,
+        clean,
     })
 }
 
@@ -65,6 +69,7 @@ pub fn status_change<M: Matcher>(
     rev: Revision,
     narrow_matcher: M,
     list_copies: Option<ListCopies>,
+    clean: bool,
 ) -> Result<StatusRevRev<'_, M>, HgError> {
     let parent = repo.changelog()?.revlog.get_entry(rev)?.p1();
     let parent = parent.unwrap_or(NULL_REVISION);
@@ -73,15 +78,18 @@ pub fn status_change<M: Matcher>(
         manifest2: repo.manifest_for_rev(rev.into())?,
         narrow_matcher,
         copies: list_copies.map(|list| (list, CopyStrategy::Change(repo))),
+        clean,
     })
 }
 
 impl<M: Matcher> StatusRevRev<'_, M> {
+    /// Iterates over the files that the narrow matcher matches, with their
+    /// status.
     pub fn iter(
         &self,
     ) -> impl Iterator<Item = Result<(StatusPath<'_>, DiffStatus), RevlogError>>
     {
-        let diff = self.manifest1.diff(&self.manifest2, true);
+        let diff = self.manifest1.diff(&self.manifest2, self.clean);
         filter_map_results(diff, |item| {
             let (path, status, new_entry) = match item {
                 ManifestDiffItem::Removed(entry) => {

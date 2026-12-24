@@ -603,9 +603,21 @@ pub fn run(invocation: &crate::CliInvocation) -> Result<(), CommandError> {
                     "status --rev --rev with copy information is not implemented yet",
                 ));
             }
-            hg::operations::status_rev_rev_no_copies(repo, rev1, rev2, matcher)?
+            hg::operations::status_rev_rev_no_copies(
+                repo,
+                rev1,
+                rev2,
+                matcher,
+                display_states.clean,
+            )?
         } else if let Some(rev) = change {
-            hg::operations::status_change(repo, rev, matcher, list_copies)?
+            hg::operations::status_change(
+                repo,
+                rev,
+                matcher,
+                list_copies,
+                display_states.clean,
+            )?
         } else {
             unreachable!();
         };
