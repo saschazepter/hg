@@ -4,6 +4,7 @@
 //! From Python, this will be seen as `mercurial.pyo3_rustext.manifest`
 
 use std::sync::Mutex;
+use std::sync::MutexGuard;
 use std::sync::RwLockReadGuard;
 use std::sync::RwLockWriteGuard;
 
@@ -483,22 +484,19 @@ impl PyManifestDict {
                 text
             }
         };
-        *self
-            .text
-            .lock()
-            .expect("nothing panics while holding the text lock") =
-            Some(text.clone_ref(py));
+        *self.lock_text() = Some(text.clone_ref(py));
         Ok(text)
     }
 
     /// Returns the cached text, if the manifest has not changed since it was
     /// cached.
     fn cached_text(&self, py: Python<'_>) -> Option<Py<PyBytes>> {
-        let cache = self
-            .text
-            .lock()
-            .expect("nothing panics while holding the text lock");
-        cache.as_ref().map(|text| text.clone_ref(py))
+        self.lock_text().as_ref().map(|text| text.clone_ref(py))
+    }
+
+    /// Locks [`Self::text`].
+    fn lock_text(&self) -> MutexGuard<'_, Option<Py<PyBytes>>> {
+        self.text.lock().expect("nothing panics while holding the text lock")
     }
 
     /// Helper to get read-write access to [`Self::inner`].
@@ -518,10 +516,7 @@ impl PyManifestDict {
         // cached text stale.
         let dirty = shareable_ref.try_read().map_err(map_try_lock_error)?;
         if dirty.is_dirty() {
-            *self_ref
-                .text
-                .lock()
-                .expect("nothing panics while holding the text lock") = None;
+            *self_ref.lock_text() = None;
         }
         result
     }
