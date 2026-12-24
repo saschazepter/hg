@@ -81,6 +81,26 @@ impl LocalBackend {
         })
     }
 
+    /// Returns the information on the file of a manifest entry, and remembers
+    /// its size.
+    fn file_info<'manifest>(
+        &self,
+        entry: DecodedManifestEntry<'manifest>,
+    ) -> Result<FileInfo<'manifest, LocalToken>, hg::revlog::RevlogError> {
+        let DecodedManifestEntry { path, node, flags } = entry;
+        let token = LocalToken(node);
+        if let Some(size) = self.file_nodeid_to_size.get(&node) {
+            // We already know this size
+            return Ok(FileInfo { path, size: *size, flags, token });
+        }
+        let filelog = self.repo.filelog(path)?;
+        // TODO keep a persistent NodeTree of filenode_id -> size until we have
+        // it in revlogv2?
+        let size = u_u64(filelog.contents_size_for_node(node)?);
+        self.file_nodeid_to_size.insert(node, size);
+        Ok(FileInfo { path, size, flags, token })
+    }
+
     /// Returns an iterator over this manifest given this sparse matcher
     fn changeset_files_iterator<'manifest>(
         &self,
@@ -96,25 +116,7 @@ impl LocalBackend {
                 self.narrow_matcher.matches(path)
                     && sparse_matcher.matches(path)
             })
-            .map(|res| {
-                let DecodedManifestEntry { path, node: file_node, flags } =
-                    res?;
-                if let Some(size) = self.file_nodeid_to_size.get(&file_node) {
-                    // We already know this size
-                    return Ok(FileInfo {
-                        path,
-                        size: *size,
-                        flags,
-                        token: LocalToken(file_node),
-                    });
-                }
-                let filelog = self.repo.filelog(path)?;
-                // TODO keep a persistent NodeTree of filenode_id -> size until
-                // we have it in revlogv2?
-                let size = u_u64(filelog.contents_size_for_node(file_node)?);
-                self.file_nodeid_to_size.insert(file_node, size);
-                Ok(FileInfo { path, size, flags, token: LocalToken(file_node) })
-            })
+            .map(|entry| self.file_info(entry?))
             .collect::<Result<Vec<_>, hg::revlog::RevlogError>>()?;
         drop(size_span);
 
@@ -143,61 +145,27 @@ impl LocalBackend {
         let vec = diff
             .par_iter()
             .map(|item| {
-                let changed = matches!(item, ManifestDiffItem::Changed(..));
-                match item {
+                Ok(match *item {
                     ManifestDiffItem::Clean(_) => {
                         unreachable!("we did not ask for clean files")
                     }
-                    ManifestDiffItem::Added(new)
-                    | ManifestDiffItem::Changed(_, new) => {
-                        let path = new.path;
-                        if !sparse_matcher.matches(path) {
-                            return Ok(FileChangeInfo::Removed(path));
-                        }
-                        if !self.narrow_matcher.matches(path) {
-                            return Ok(FileChangeInfo::Removed(path));
-                        }
-                        let file_node = new.node;
-                        let flags = new.flags;
-                        if let Some(size) =
-                            self.file_nodeid_to_size.get(&file_node)
-                        {
-                            // We already know this size
-                            let file_info = FileInfo {
-                                path,
-                                size: *size,
-                                flags,
-                                token: LocalToken(file_node),
-                            };
-                            if changed {
-                                return Ok(FileChangeInfo::Changed(file_info));
-                            } else {
-                                return Ok(FileChangeInfo::New(file_info));
-                            }
-                        }
-                        let filelog = self.repo.filelog(path)?;
-                        // TODO keep a persistent NodeTree of filenode_id ->
-                        // size until we have it in
-                        // revlogv2?
-                        let size =
-                            u_u64(filelog.contents_size_for_node(file_node)?);
-                        self.file_nodeid_to_size.insert(file_node, size);
-                        let file_info = FileInfo {
-                            path,
-                            size,
-                            flags,
-                            token: LocalToken(file_node),
-                        };
-                        if changed {
-                            Ok(FileChangeInfo::Changed(file_info))
-                        } else {
-                            Ok(FileChangeInfo::New(file_info))
-                        }
-                    }
                     ManifestDiffItem::Removed(old) => {
-                        Ok(FileChangeInfo::Removed(old.path))
+                        FileChangeInfo::Removed(old.path)
                     }
-                }
+                    ManifestDiffItem::Added(new)
+                    | ManifestDiffItem::Changed(_, new)
+                        if !sparse_matcher.matches(new.path)
+                            || !self.narrow_matcher.matches(new.path) =>
+                    {
+                        FileChangeInfo::Removed(new.path)
+                    }
+                    ManifestDiffItem::Added(new) => {
+                        FileChangeInfo::New(self.file_info(new)?)
+                    }
+                    ManifestDiffItem::Changed(_, new) => {
+                        FileChangeInfo::Changed(self.file_info(new)?)
+                    }
+                })
             })
             .collect::<Result<Vec<_>, hg::revlog::RevlogError>>()?;
         drop(size_span);
