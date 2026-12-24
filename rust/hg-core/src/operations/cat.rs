@@ -5,19 +5,11 @@
 // This software may be used and distributed according to the terms of the
 // GNU General Public License version 2 or any later version.
 
-use std::cmp::Ordering;
-
-use itertools::PutBack;
-use itertools::put_back;
-
 use crate::errors::HgError;
 use crate::errors::UnsupportedFeatureKind;
 use crate::narrow;
 use crate::repo::Repo;
 use crate::revlog::Node;
-use crate::revlog::RevlogError;
-use crate::revlog::manifest::Manifest;
-use crate::revlog::manifest::ManifestEntry;
 use crate::utils::RawData;
 use crate::utils::hg_path::HgPath;
 use crate::warnings::HgWarningSender;
@@ -32,51 +24,6 @@ pub struct CatOutput<'a> {
     pub missing: Vec<&'a HgPath>,
     /// The node ID that the given revset was resolved to
     pub node: Node,
-}
-
-// Find an item in an iterator over a sorted collection.
-fn find_item<'a>(
-    i: &mut PutBack<
-        impl Iterator<Item = Result<ManifestEntry<'a>, RevlogError>>,
-    >,
-    needle: &HgPath,
-) -> Result<Option<Node>, RevlogError> {
-    loop {
-        match i.next() {
-            None => return Ok(None),
-            Some(result) => {
-                let entry = result?;
-                match needle.as_bytes().cmp(entry.path.as_bytes()) {
-                    Ordering::Less => {
-                        i.put_back(Ok(entry));
-                        return Ok(None);
-                    }
-                    Ordering::Greater => continue,
-                    Ordering::Equal => return Ok(Some(entry.node_id()?)),
-                }
-            }
-        }
-    }
-}
-
-// Tuple of (missing, found) paths in the manifest
-type ManifestQueryResponse<'a> = (Vec<(&'a HgPath, Node)>, Vec<&'a HgPath>);
-
-fn find_files_in_manifest<'query>(
-    manifest: &Manifest,
-    query: impl Iterator<Item = &'query HgPath>,
-) -> Result<ManifestQueryResponse<'query>, RevlogError> {
-    let mut manifest = put_back(manifest.iter());
-    let mut res = vec![];
-    let mut missing = vec![];
-
-    for file in query {
-        match find_item(&mut manifest, file)? {
-            None => missing.push(file),
-            Some(item) => res.push((file, item)),
-        }
-    }
-    Ok((res, missing))
 }
 
 /// Output the given revision of files
@@ -97,26 +44,25 @@ pub fn cat<'a>(
     let manifest = repo.manifest_for_rev(rev.into())?;
     let mut results: Vec<(&'a HgPath, RawData)> = vec![];
     let node = *repo.changelog()?.node_from_rev(rev);
-    let mut found_any = false;
 
     files.sort_unstable();
     files.dedup();
 
     let narrow_matcher = narrow::matcher(repo, warnings)?;
 
-    let (found, missing) = find_files_in_manifest(
-        &manifest,
-        files.into_iter().filter(|f| narrow_matcher.matches(f)),
-    )?;
-
-    for (file_path, file_node) in found {
-        found_any = true;
+    let mut missing = vec![];
+    for file_path in files.into_iter().filter(|f| narrow_matcher.matches(f)) {
+        let Some(entry) = manifest.find_by_path(file_path)? else {
+            missing.push(file_path);
+            continue;
+        };
         let file_log = repo.filelog(file_path)?;
         results.push((
             file_path,
-            file_log.data_for_node(file_node)?.into_file_data()?,
+            file_log.data_for_node(entry.node_id()?)?.into_file_data()?,
         ));
     }
 
+    let found_any = !results.is_empty();
     Ok(CatOutput { found_any, results, missing, node })
 }
