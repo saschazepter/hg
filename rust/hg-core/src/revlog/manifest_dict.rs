@@ -232,18 +232,8 @@ impl ManifestDict {
         nodelen: usize,
         data: impl Deref<Target = [u8]> + Send + Sync + 'static,
     ) -> Result<Self, ManifestError> {
-        let data = DynBytes::new(Box::new(data));
         let lines = Self::parse_lines(nodelen, &data)?;
-        let num_entries = lines.len();
-        let num_bytes = data.len();
-        Ok(Self {
-            data: Arc::new(data),
-            lines: Arc::new(lines),
-            edits: BTreeMap::new(),
-            num_entries,
-            num_bytes,
-            dirs: OnceLock::new(),
-        })
+        Ok(Self::from_text(data, TextLines(lines)))
     }
 
     /// Returns the number of entries in the manifest.
@@ -317,7 +307,7 @@ impl ManifestDict {
             }
         }
         let lines = writer.finish();
-        Ok(Self::from_written_text(data.finish(), lines))
+        Ok(Self::from_text(data.finish(), lines))
     }
 
     /// Returns a copy containing only the entries for `paths`, which must be
@@ -332,7 +322,7 @@ impl ManifestDict {
             }
         }
         let lines = writer.finish();
-        Self::from_written_text(data.finish(), lines)
+        Self::from_text(data.finish(), lines)
     }
 
     /// Returns a copy containing only entries that `matcher` matches.
@@ -428,9 +418,12 @@ impl ManifestDict {
         Ok(usable.then(|| files.into_iter().collect()))
     }
 
-    /// Creates a manifest with no pending edits from text and its line
-    /// table, as [`TextWriter`] wrote them.
-    fn from_written_text(data: Vec<u8>, lines: TextLines) -> Self {
+    /// Creates a manifest with no pending edits from its text and the line
+    /// table of that text.
+    fn from_text(
+        data: impl Deref<Target = [u8]> + Send + Sync + 'static,
+        lines: TextLines,
+    ) -> Self {
         let TextLines(lines) = lines;
         let num_entries = lines.len();
         let num_bytes = data.len();
