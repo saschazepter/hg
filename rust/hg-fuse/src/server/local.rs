@@ -11,6 +11,7 @@ use hg::narrow;
 use hg::repo::Repo;
 use hg::revlog::manifest::DecodedManifestEntry;
 use hg::revlog::manifest::Manifest;
+use hg::revlog::manifest_diff::ManifestDiffItem;
 use hg::sparse;
 use hg::utils::RawData;
 use hg::utils::hg_path::HgPath;
@@ -131,18 +132,24 @@ impl LocalBackend {
         manifest_to: &'manifests Manifest,
         sparse_matcher: &impl Matcher,
     ) -> Result<ChangesetFilesDiffIterator<'manifests>, HgError> {
-        let diff = manifest_from.diff(manifest_to)?;
+        let diff = manifest_from
+            .diff(manifest_to, false)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(HgError::from)?;
         let cached_file_sizes = self.file_nodeid_to_size.len();
 
         // Collect all file sizes in parallel and generate the diff iterator
         let size_span = tracing::debug_span!("computing sizes").entered();
         let vec = diff
             .par_iter()
-            .map(|(before, after)| {
-                match (before, after) {
-                    (None, None) => unreachable!("diff should be meaningful"),
-                    // Creation or modification
-                    (old_opt, Some(new)) => {
+            .map(|item| {
+                let changed = matches!(item, ManifestDiffItem::Changed(..));
+                match item {
+                    ManifestDiffItem::Clean(_) => {
+                        unreachable!("we did not ask for clean files")
+                    }
+                    ManifestDiffItem::Added(new)
+                    | ManifestDiffItem::Changed(_, new) => {
                         let path = new.path;
                         if !sparse_matcher.matches(path) {
                             return Ok(FileChangeInfo::Removed(path));
@@ -150,7 +157,7 @@ impl LocalBackend {
                         if !self.narrow_matcher.matches(path) {
                             return Ok(FileChangeInfo::Removed(path));
                         }
-                        let file_node = new.node_id()?;
+                        let file_node = new.node;
                         let flags = new.flags;
                         if let Some(size) =
                             self.file_nodeid_to_size.get(&file_node)
@@ -162,7 +169,7 @@ impl LocalBackend {
                                 flags,
                                 token: LocalToken(file_node),
                             };
-                            if old_opt.is_some() {
+                            if changed {
                                 return Ok(FileChangeInfo::Changed(file_info));
                             } else {
                                 return Ok(FileChangeInfo::New(file_info));
@@ -181,14 +188,15 @@ impl LocalBackend {
                             flags,
                             token: LocalToken(file_node),
                         };
-                        if old_opt.is_some() {
+                        if changed {
                             Ok(FileChangeInfo::Changed(file_info))
                         } else {
                             Ok(FileChangeInfo::New(file_info))
                         }
                     }
-                    // Removal
-                    (Some(old), None) => Ok(FileChangeInfo::Removed(old.path)),
+                    ManifestDiffItem::Removed(old) => {
+                        Ok(FileChangeInfo::Removed(old.path))
+                    }
                 }
             })
             .collect::<Result<Vec<_>, hg::revlog::RevlogError>>()?;

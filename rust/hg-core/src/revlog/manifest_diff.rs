@@ -12,7 +12,8 @@ use crate::utils::hg_path::HgPath;
 /// The methods are on the iterator so that the entries can be small references
 /// into data that only the iterator knows.
 pub(super) trait SortedEntries<'a>: Iterator<Item: Copy> {
-    /// Returns the path of `entry`, which comes from this iterator.
+    /// Returns the path of `entry`, which comes from this iterator. The path is
+    /// also empty if the entry is malformed, in which case decoding it fails.
     fn path(&self, entry: Self::Item) -> &'a HgPath;
 
     /// Decodes `entry`, which comes from this iterator.
@@ -162,7 +163,8 @@ pub enum ManifestDiffItem<'a> {
 /// is true, includes the paths that are the same in both.
 ///
 /// It compares the entries without decoding them, so that it only decodes
-/// the ones it yields.
+/// the ones that differ. It ignores a malformed entry that is the same in both
+/// if `clean` is false.
 ///
 /// The iterator is boxed so that its code is compiled in this crate, where it
 /// can inline the methods of `I`. With `impl Iterator`, comparing two manifests
@@ -191,7 +193,13 @@ pub(super) fn diff_entries<'a, I: SortedEntries<'a> + 'a>(
                     .map(ManifestDiffItem::Added),
                 ManifestPair::Same(_) if !clean => continue,
                 ManifestPair::Same(entry) => {
-                    Ok(ManifestDiffItem::Clean(pairs.left.entries.path(entry)))
+                    let path = pairs.left.entries.path(entry);
+                    if path.is_empty() {
+                        let entry = pairs.left.entries.decode(entry);
+                        entry.map(|entry| ManifestDiffItem::Clean(entry.path))
+                    } else {
+                        Ok(ManifestDiffItem::Clean(path))
+                    }
                 }
                 ManifestPair::Both(left, right) => {
                     match (

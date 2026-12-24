@@ -25,9 +25,11 @@ use crate::revlog::RevlogError;
 use crate::revlog::RevlogIndex;
 use crate::revlog::diff::DeltaCursor;
 use crate::revlog::inner_revlog::BulkChunkReader;
+use crate::revlog::manifest_diff::ManifestDiffItem;
 use crate::revlog::manifest_diff::ManifestPair;
 use crate::revlog::manifest_diff::ManifestPairs;
 use crate::revlog::manifest_diff::SortedEntries;
+use crate::revlog::manifest_diff::diff_entries;
 use crate::revlog::options::RevlogOpenOptions;
 use crate::revlog::patch;
 use crate::utils::filter_map_results;
@@ -165,7 +167,6 @@ impl<'a> Iterator for ManifestLines<'a> {
 
 impl<'a> SortedEntries<'a> for ManifestLines<'a> {
     fn path(&self, line: &'a [u8]) -> &'a HgPath {
-        // Decoding a line without a null byte fails.
         let end = memchr::memchr(b'\0', line).unwrap_or(0);
         HgPath::new(&line[..end])
     }
@@ -334,44 +335,17 @@ impl Manifest {
         }
     }
 
-    /// Returns the diff from this manifest to `other`.
-    #[tracing::instrument(level = "trace", skip_all)]
+    /// Returns an iterator over the differences from `self` to `other`.
+    /// If `clean` is true, includes the files that are the same in both.
     pub fn diff<'a>(
         &'a self,
-        other: &'a Manifest,
-    ) -> Result<ManifestDiff<'a>, RevlogError> {
-        let mut res = Vec::new();
-        for lines in SyncLineIterator::new(&self.bytes, &other.bytes) {
-            match lines {
-                (Some(l), None) => res.push((Some(l.into_entry()?), None)),
-                (None, Some(l)) => res.push((None, Some(l.into_entry()?))),
-                (Some(l1), Some(l2)) => {
-                    if l1.data() != l2.data() {
-                        res.push((
-                            Some(l1.into_entry()?),
-                            Some(l2.into_entry()?),
-                        ))
-                    }
-                }
-                (None, None) => unreachable!(
-                    "iteration continue despite no remaining lines."
-                ),
-            };
-        }
-
-        Ok(res)
+        other: &'a Self,
+        clean: bool,
+    ) -> impl Iterator<Item = Result<ManifestDiffItem<'a>, RevlogError>> {
+        let left = ManifestLines(&self.bytes);
+        diff_entries(left, ManifestLines(&other.bytes), clean)
     }
 }
-
-/// Diff of two manifests, represented as a list of tuples.
-///
-/// * `(Some(_), Some(_))`: paths match, filenode and/or flags differ
-/// * `(None, Some(_))`: file was added
-/// * `(Some(_), None)`: file was removed
-///
-/// It will never contain `(None, None)`.
-pub type ManifestDiff<'a> =
-    Vec<(Option<ManifestEntry<'a>>, Option<ManifestEntry<'a>>)>;
 
 /// Represents the flags of a given [`ManifestEntry`].
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -440,135 +414,6 @@ impl ManifestFlags {
             Self::EXEC => b"x",
             Self::TREE => b"t",
             _ => unreachable!("invalid manifest flag"),
-        }
-    }
-}
-
-/// A reference to a line in a manifest.
-#[derive(Copy, Clone)]
-struct ManifestLine<'a> {
-    /// The line, including the newline character.
-    line: &'a [u8],
-    /// An optional length of the filename in case it was already computed
-    ///
-    /// A value < 0 means the value is not initialized.
-    filename_len: i32,
-}
-
-impl<'a> ManifestLine<'a> {
-    /// Grabs the next line from a byte slice and returns the line if any,
-    /// with the remainder of the byte slice.
-    fn grab_next(data: &'a [u8]) -> (Option<ManifestLine<'a>>, &'a [u8]) {
-        if !data.is_empty() {
-            match memchr::memchr(b'\n', data) {
-                None => (None, data),
-                Some(pos) => (
-                    Some(Self { line: &data[0..pos + 1], filename_len: -1 }),
-                    &data[pos + 1..],
-                ),
-            }
-        } else {
-            (None, data)
-        }
-    }
-
-    /// Returns the filename part of the line.
-    ///
-    /// When accessing this, the `filename_len` is cached to speed up future
-    /// access to the "data" part.
-    fn filename(&mut self) -> &'a [u8] {
-        if self.filename_len < 0 {
-            self.filename_len = match memchr::memchr(b'\0', self.line) {
-                None => 0, // no file name should not happen treat it as empty
-                Some(pos) => pos.try_into().expect("manifest larger than 2GB?"),
-            };
-        }
-        debug_assert!(self.filename_len > 0);
-        &self.line[0..self.filename_len as usize]
-    }
-
-    /// Returns the non-filename part of the manifest line.
-    fn data(self) -> &'a [u8] {
-        debug_assert!(self.filename_len > 0);
-        &self.line[self.filename_len as usize..self.line.len() - 1]
-    }
-
-    /// Parses this line into a [`ManifestEntry`].
-    fn into_entry(self) -> Result<ManifestEntry<'a>, RevlogError> {
-        let do_error = || {
-            Err(RevlogError::CorruptedManifest {
-                backtrace: HgBacktrace::capture(),
-            })
-        };
-        if self.line.is_empty() {
-            // Empty manifest line
-            do_error()
-        } else if self.line[self.line.len() - 1] != b'\n' {
-            // manifest line not terminated by \n
-            do_error()
-        } else if self.filename_len == 0 {
-            if self.line[0] == b'\0' {
-                // manifest entry with empty filename
-                do_error()
-            } else {
-                // manifest entry without \\0 delimiter
-                do_error()
-            }
-        } else if self.filename_len < 0 {
-            ManifestEntry::from_line(self.line)
-        } else {
-            let path = &self.line[0..self.filename_len as usize];
-            let (_, rest) = self
-                .data()
-                .split_first()
-                .expect("previously seen \\0 has vanished");
-            Ok(ManifestEntry::from_path_and_rest(path, rest))
-        }
-    }
-}
-
-/// An iterator over two manifests that yields lines with matching filenames
-/// together. Assumes that both manifests are sorted.
-struct SyncLineIterator<'a> {
-    m1_data: &'a [u8],
-    m1_line: Option<ManifestLine<'a>>,
-    m2_data: &'a [u8],
-    m2_line: Option<ManifestLine<'a>>,
-}
-
-impl<'a> SyncLineIterator<'a> {
-    fn new(m1: &'a [u8], m2: &'a [u8]) -> Self {
-        let (m1_line, m1_data) = ManifestLine::grab_next(m1);
-        let (m2_line, m2_data) = ManifestLine::grab_next(m2);
-        Self { m1_data, m1_line, m2_data, m2_line }
-    }
-}
-
-impl<'a> Iterator for SyncLineIterator<'a> {
-    type Item = (Option<ManifestLine<'a>>, Option<ManifestLine<'a>>);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        let result = match (&mut self.m1_line, &mut self.m2_line) {
-            (None, None) => (None, None),
-            (Some(line), None) => (Some(*line), None),
-            (None, Some(line)) => (None, Some(*line)),
-            (Some(l1), Some(l2)) => match l1.filename().cmp(l2.filename()) {
-                std::cmp::Ordering::Less => (Some(*l1), None),
-                std::cmp::Ordering::Equal => (Some(*l1), Some(*l2)),
-                std::cmp::Ordering::Greater => (None, Some(*l2)),
-            },
-        };
-        if result.0.is_some() {
-            (self.m1_line, self.m1_data) =
-                ManifestLine::grab_next(self.m1_data);
-        }
-        if result.1.is_some() {
-            (self.m2_line, self.m2_data) =
-                ManifestLine::grab_next(self.m2_data);
-        }
-        match result {
-            (None, None) => None,
-            r => Some(r),
         }
     }
 }
@@ -1040,7 +885,7 @@ where
     delta
 }
 
-/// A [`ManifestLine`] parsed into path, node, and flags.
+/// A line of a manifest parsed into path, node, and flags.
 #[derive(PartialEq)]
 pub struct ManifestEntry<'manifest> {
     pub path: &'manifest HgPath,
@@ -1120,6 +965,42 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert!(entries[0].is_ok());
         assert!(entries[1].is_err());
+    }
+
+    /// Returns whether the diff of two texts succeeds, and how many differences
+    /// it has before any error.
+    fn diff(old: &str, new: &str, clean: bool) -> (bool, usize) {
+        let manifest = |text: &str| {
+            Manifest::from_bytes(
+                Revision(0),
+                Box::new(text.as_bytes().to_vec()),
+            )
+        };
+        let (old, new) = (manifest(old), manifest(new));
+        let items: Vec<_> = old.diff(&new, clean).collect();
+        let count = items.iter().take_while(|item| item.is_ok()).count();
+        (count == items.len(), count)
+    }
+
+    #[test]
+    fn test_diff_malformed() {
+        let line =
+            |path, digit: &str| format!("{path}\0{}\n", digit.repeat(40));
+        let (a, b) = (line("a", "1"), line("b", "2"));
+
+        // The last newline is missing
+        assert_eq!(diff(&a, &format!("{a}{}", b.trim_end()), false), (true, 1));
+        // The node is not hexadecimal
+        assert_eq!(diff(&a, &line("a", "z"), false), (false, 0));
+        // Callers check the paths, so an empty one is like any other
+        let empty = format!("{}{a}", line("", "1"));
+        assert_eq!(diff(&a, &empty, false), (true, 1));
+        assert_eq!(diff(&empty, &empty, true), (true, 2));
+        // A line without a null byte is only an error if we have to return it
+        let bad = format!("{a}bad\n");
+        assert_eq!(diff(&a, &bad, false), (false, 0));
+        assert_eq!(diff(&bad, &bad, false), (true, 0));
+        assert_eq!(diff(&bad, &bad, true), (false, 1));
     }
 
     /// Check that applying the diff from m1 to m2 is the same as m2

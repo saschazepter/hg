@@ -50,6 +50,7 @@ use crate::revlog::filelog::is_file_modified;
 use crate::revlog::manifest::DecodedManifestEntry;
 use crate::revlog::manifest::Manifest;
 use crate::revlog::manifest::ManifestFlags;
+use crate::revlog::manifest_diff::ManifestDiffItem;
 use crate::revlog::options::RevlogOpenOptions;
 use crate::revlog::options::default_revlog_options;
 use crate::revlog::path_encode::PathEncoding;
@@ -1076,15 +1077,11 @@ fn manifest_actions<'manifests, 'm1: 'manifests, 'm2: 'manifests>(
     target_manifest: &'m2 Manifest,
     narrow_matcher: &impl Matcher,
 ) -> Result<MergeActions<'manifests>, HgError> {
-    let diff = wc_manifest.diff(target_manifest)?;
-
     let mut actions = MergeActions::new();
 
-    for (wc_entry, p2_entry) in diff.into_iter() {
-        match (wc_entry, p2_entry) {
-            (Some(wc_entry), Some(p2_entry)) => {
-                let wc_entry = wc_entry.decode()?;
-                let p2_entry = p2_entry.decode()?;
+    for item in wc_manifest.diff(target_manifest, false) {
+        match item? {
+            ManifestDiffItem::Changed(wc_entry, p2_entry) => {
                 let filename = wc_entry.path;
                 let nodes_equal = wc_entry.node == p2_entry.node;
                 let flags_differ = wc_entry.flags != p2_entry.flags;
@@ -1098,14 +1095,15 @@ fn manifest_actions<'manifests, 'm1: 'manifests, 'm2: 'manifests>(
                     });
                 }
             }
-            (Some(wc_entry), None) => {
-                let filename = wc_entry.path;
-                actions.remove.push(filename);
+            ManifestDiffItem::Removed(wc_entry) => {
+                actions.remove.push(wc_entry.path);
             }
-            (None, Some(p2_entry)) => {
-                actions.create.push(p2_entry.decode()?);
+            ManifestDiffItem::Added(p2_entry) => {
+                actions.create.push(p2_entry);
             }
-            (None, None) => unreachable!("diff missing from both sides"),
+            ManifestDiffItem::Clean(_) => {
+                unreachable!("we did not ask for clean files")
+            }
         }
     }
     if !narrow_matcher.matches_everything() {
