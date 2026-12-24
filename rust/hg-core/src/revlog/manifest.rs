@@ -136,10 +136,25 @@ impl Manifestlog {
 pub(crate) fn parse_manifest_entries(
     bytes: &[u8],
 ) -> impl Iterator<Item = Result<ManifestEntry<'_>, RevlogError>> {
-    bytes
-        .split(|b| b == &b'\n')
-        .filter(|line| !line.is_empty())
-        .map(ManifestEntry::from_raw)
+    ManifestLines(bytes).map(ManifestEntry::from_line)
+}
+
+/// An iterator over the lines of a manifest text, including their newline.
+struct ManifestLines<'a>(&'a [u8]);
+
+impl<'a> Iterator for ManifestLines<'a> {
+    type Item = &'a [u8];
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.0.is_empty() {
+            return None;
+        }
+        // Only a damaged manifest does not end with a newline.
+        let end = memchr::memchr(b'\n', self.0).map_or(self.0.len(), |i| i + 1);
+        let (line, rest) = self.0.split_at(end);
+        self.0 = rest;
+        Some(line)
+    }
 }
 
 /// [`Manifestlog`] entry which knows how to interpret the data bytes.
@@ -187,9 +202,8 @@ impl Manifest {
     ) -> impl ParallelIterator<Item = Result<ManifestEntry<'_>, RevlogError>>
     {
         self.bytes
-            .par_split(|b| b == &b'\n')
-            .filter(|line| !line.is_empty())
-            .map(ManifestEntry::from_raw)
+            .par_split_inclusive(|b| b == &b'\n')
+            .map(ManifestEntry::from_line)
     }
 
     /// Looks up a path in the manifest. Returns `None` if not found.
@@ -453,7 +467,7 @@ impl<'a> ManifestLine<'a> {
                 do_error()
             }
         } else if self.filename_len < 0 {
-            ManifestEntry::from_raw(&self.line[..self.line.len() - 1])
+            ManifestEntry::from_line(self.line)
         } else {
             let path = &self.line[0..self.filename_len as usize];
             let (_, rest) = self
@@ -1027,9 +1041,10 @@ impl<'a> ManifestEntry<'a> {
         Self { path: HgPath::new(path), hex_node_id, flags }
     }
 
-    /// Creates a [`ManifestEntry`] from a line, excluding the newline.
-    fn from_raw(bytes: &'a [u8]) -> Result<Self, RevlogError> {
-        let (path, rest) = Self::split_path(bytes)?;
+    /// Creates a [`ManifestEntry`] from a line, with or without its newline.
+    fn from_line(line: &'a [u8]) -> Result<Self, RevlogError> {
+        let line = line.strip_suffix(b"\n").unwrap_or(line);
+        let (path, rest) = Self::split_path(line)?;
         Ok(Self::from_path_and_rest(path, rest))
     }
 
@@ -1053,6 +1068,17 @@ mod tests {
     use crate::revlog::inner_revlog::CoreRevisionBuffer;
     use crate::revlog::inner_revlog::RevisionBuffer;
     use crate::revlog::patch;
+
+    /// Empty lines are refused.
+    #[test]
+    fn test_empty_line() {
+        let line = b"a\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n";
+        let text = [line.as_slice(), b"\n"].concat();
+        let entries: Vec<_> = parse_manifest_entries(&text).collect();
+        assert_eq!(entries.len(), 2);
+        assert!(entries[0].is_ok());
+        assert!(entries[1].is_err());
+    }
 
     /// Check that applying the diff from m1 to m2 is the same as m2
     fn identity_check(m1: &[u8], m2: &[u8], delta: &[u8]) {
