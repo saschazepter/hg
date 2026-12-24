@@ -1,7 +1,5 @@
 use std::borrow::Cow;
 
-use itertools::EitherOrBoth;
-
 use crate::NULL_REVISION;
 use crate::Revision;
 use crate::dirstate::status::StatusPath;
@@ -9,12 +7,12 @@ use crate::errors::HgError;
 use crate::matchers::Matcher;
 use crate::repo::Repo;
 use crate::revlog::RevlogError;
+use crate::revlog::manifest::DecodedManifestEntry;
 use crate::revlog::manifest::Manifest;
-use crate::revlog::manifest::ManifestEntry;
+use crate::revlog::manifest_diff::ManifestDiffItem;
 use crate::utils::filter_map_results;
 use crate::utils::hg_path::HgPath;
 use crate::utils::hg_path::HgPathBuf;
-use crate::utils::merge_join_results_by;
 
 #[derive(Debug, Copy, Clone)]
 pub enum DiffStatus {
@@ -83,25 +81,20 @@ impl<M: Matcher> StatusRevRev<'_, M> {
         &self,
     ) -> impl Iterator<Item = Result<(StatusPath<'_>, DiffStatus), RevlogError>>
     {
-        let iter1 = self.manifest1.iter();
-        let iter2 = self.manifest2.iter();
-
-        let merged =
-            merge_join_results_by(iter1, iter2, |i1, i2| i1.path.cmp(i2.path));
-
-        filter_map_results(merged, |entry| {
-            let (path, status) = match &entry {
-                EitherOrBoth::Left(entry) => (entry.path, DiffStatus::Removed),
-                EitherOrBoth::Right(entry) => (entry.path, DiffStatus::Added),
-                EitherOrBoth::Both(entry1, entry2) => {
-                    let path = entry1.path;
-                    if entry1.node_id().unwrap() == entry2.node_id().unwrap()
-                        && entry1.flags == entry2.flags
-                    {
-                        (path, DiffStatus::Matching)
-                    } else {
-                        (path, DiffStatus::Modified)
-                    }
+        let diff = self.manifest1.diff(&self.manifest2, true);
+        filter_map_results(diff, |item| {
+            let (path, status, new_entry) = match item {
+                ManifestDiffItem::Removed(entry) => {
+                    (entry.path, DiffStatus::Removed, None)
+                }
+                ManifestDiffItem::Added(entry) => {
+                    (entry.path, DiffStatus::Added, Some(entry))
+                }
+                ManifestDiffItem::Changed(_, entry) => {
+                    (entry.path, DiffStatus::Modified, Some(entry))
+                }
+                ManifestDiffItem::Clean(path) => {
+                    (path, DiffStatus::Matching, None)
                 }
             };
             if !self.narrow_matcher.matches(path) {
@@ -110,7 +103,7 @@ impl<M: Matcher> StatusRevRev<'_, M> {
             let path = StatusPath {
                 path: Cow::Borrowed(path),
                 copy_source: self
-                    .find_copy_source(path, status, entry.right().as_ref())?
+                    .find_copy_source(path, status, new_entry)?
                     .map(Cow::Owned),
             };
             Ok(Some((path, status)))
@@ -122,9 +115,11 @@ impl<M: Matcher> StatusRevRev<'_, M> {
         &self,
         path: &HgPath,
         status: DiffStatus,
-        entry: Option<&ManifestEntry>,
+        new_entry: Option<DecodedManifestEntry>,
     ) -> Result<Option<HgPathBuf>, RevlogError> {
-        let Some(entry) = entry else { return Ok(None) };
+        let Some(new_entry) = new_entry else {
+            return Ok(None);
+        };
         let Some((list, strategy)) = &self.copies else {
             return Ok(None);
         };
@@ -138,9 +133,7 @@ impl<M: Matcher> StatusRevRev<'_, M> {
         }
         match strategy {
             CopyStrategy::Change(repo) => {
-                let data = repo
-                    .filelog(path)?
-                    .data_for_node(entry.node_id().unwrap())?;
+                let data = repo.filelog(path)?.data_for_node(new_entry.node)?;
                 if let Some(copy) = data.metadata()?.parse()?.copy
                     && self.manifest1.find_by_path(copy)?.is_some()
                 {

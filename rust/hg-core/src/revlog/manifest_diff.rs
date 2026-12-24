@@ -169,9 +169,6 @@ pub enum ManifestDiffItem<'a> {
 /// The iterator is boxed so that its code is compiled in this crate, where it
 /// can inline the methods of `I`. With `impl Iterator`, comparing two manifests
 /// from another crate takes twice as long.
-// TODO: This is at least the fourth implementation of manifest diffing we have.
-// At some point we should unify it with the diffing done for hg update, and
-// the diffing done for computing deltas.
 pub(super) fn diff_entries<'a, I: SortedEntries<'a> + 'a>(
     left: I,
     right: I,
