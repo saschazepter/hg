@@ -1,8 +1,8 @@
 //! Data structures for accessing and manipulating manifests.
 
-// TODO: Consolidate with similar manifest parsing code in manifest.rs.
-// For now it's separate because it started out as a port of
-// mercurial/cext/manifest.c, and is currently only used from Python.
+// This is separate from `Manifest`, which reads the text in place, because it
+// parses all the lines first. Lookups are then faster and it can track edits,
+// which Python needs, but it takes longer to create.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
