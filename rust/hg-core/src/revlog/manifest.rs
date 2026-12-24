@@ -25,12 +25,16 @@ use crate::revlog::RevlogError;
 use crate::revlog::RevlogIndex;
 use crate::revlog::diff::DeltaCursor;
 use crate::revlog::inner_revlog::BulkChunkReader;
+use crate::revlog::manifest_diff::ManifestPair;
+use crate::revlog::manifest_diff::ManifestPairs;
+use crate::revlog::manifest_diff::SortedEntries;
 use crate::revlog::options::RevlogOpenOptions;
 use crate::revlog::patch;
 use crate::utils::filter_map_results;
 use crate::utils::hg_path::HgPath;
 use crate::utils::par_filter_map_results;
 use crate::utils::strings::SliceExt;
+use crate::utils::u_u32;
 use crate::vfs::VfsImpl;
 
 /// A specialized `Revlog` to work with `manifest` data format.
@@ -156,6 +160,30 @@ impl<'a> Iterator for ManifestLines<'a> {
         let (line, rest) = self.0.split_at(end);
         self.0 = rest;
         Some(line)
+    }
+}
+
+impl<'a> SortedEntries<'a> for ManifestLines<'a> {
+    fn path(&self, line: &'a [u8]) -> &'a HgPath {
+        // Decoding a line without a null byte fails.
+        let end = memchr::memchr(b'\0', line).unwrap_or(0);
+        HgPath::new(&line[..end])
+    }
+
+    fn decode(
+        &self,
+        line: &'a [u8],
+    ) -> Result<DecodedManifestEntry<'a>, RevlogError> {
+        ManifestEntry::from_line(line)?.decode()
+    }
+
+    fn is_same_line(
+        &self,
+        line: &'a [u8],
+        _other: &Self,
+        other_line: &'a [u8],
+    ) -> bool {
+        line == other_line
     }
 }
 
@@ -444,11 +472,6 @@ impl<'a> ManifestLine<'a> {
         }
     }
 
-    /// Returns the size of the line in bytes, including the newline.
-    fn size(&self) -> u32 {
-        self.line.len().try_into().expect("manifest line larger than 4GB?")
-    }
-
     /// Returns the filename part of the line.
     ///
     /// When accessing this, the `filename_len` is cached to speed up future
@@ -608,7 +631,8 @@ fn changed_sections<'a>(
             // we always create an iterator from there as we should not run
             // prefix matching again until the difference have been
             // processed
-            current_iter = Some(SyncLineIterator::new(m1, m2));
+            current_iter =
+                Some(ManifestPairs::new(ManifestLines(m1), ManifestLines(m2)));
             same_streak = 0;
             if size > 0 {
                 return Some(Section::Same(size as u32));
@@ -621,32 +645,25 @@ fn changed_sections<'a>(
                 .next()
                 .expect("attempted iteration on empty manifest")
             {
-                (Some(l), None) => {
-                    let size = l.size();
-                    m1 = &m1[size as usize..];
-                    Section::Changed(size, 0)
+                ManifestPair::Left(l) => {
+                    m1 = &m1[l.len()..];
+                    Section::Changed(u_u32(l.len()), 0)
                 }
-                (None, Some(l)) => {
-                    let size = l.size();
-                    m2 = &m2[size as usize..];
-                    Section::Changed(0, size)
+                ManifestPair::Right(l) => {
+                    m2 = &m2[l.len()..];
+                    Section::Changed(0, u_u32(l.len()))
                 }
-                (Some(l1), Some(l2)) => {
-                    let l1_size = l1.size();
-                    let l2_size = l2.size();
-                    m1 = &m1[l1_size as usize..];
-                    m2 = &m2[l2_size as usize..];
-                    if l1.data() == l2.data() {
-                        same_streak += l1_size as usize;
-                        debug_assert!(l1_size == l2_size);
-                        Section::Same(l1_size)
-                    } else {
-                        Section::Changed(l1_size, l2_size)
-                    }
+                ManifestPair::Same(l) => {
+                    m1 = &m1[l.len()..];
+                    m2 = &m2[l.len()..];
+                    same_streak += l.len();
+                    Section::Same(u_u32(l.len()))
                 }
-                (None, None) => unreachable!(
-                    "iteration continue despite no remaining lines."
-                ),
+                ManifestPair::Both(l1, l2) => {
+                    m1 = &m1[l1.len()..];
+                    m2 = &m2[l2.len()..];
+                    Section::Changed(u_u32(l1.len()), u_u32(l2.len()))
+                }
             },
         )
     })
@@ -1147,6 +1164,17 @@ mod tests {
         // changing a line
         test_roundtrip(&m2[..], &m1[..]);
         assert_ne!(manifest_delta(&m1[..], &m2[..]).len(), 0);
+    }
+
+    #[test]
+    fn test_manifest_diff_missing_last_newline() {
+        let m1 = b"a\x001cba44d2ee7e7f148329f51923e71a319168e2e5\n";
+        let m2 =
+            [m1.as_slice(), b"b\0e14fa8304bb04039a7e7e7ffa170715fa2136e47"];
+        test_roundtrip(m1, &m2.concat());
+        test_roundtrip(&m2.concat(), m1);
+        test_roundtrip(&m1[..m1.len() - 1], &m2.concat());
+        test_roundtrip(&m2.concat(), &m1[..m1.len() - 1]);
     }
 
     #[test]
