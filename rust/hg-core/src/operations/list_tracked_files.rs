@@ -5,8 +5,6 @@
 // This software may be used and distributed according to the terms of the
 // GNU General Public License version 2 or any later version.
 
-use rayon::iter::ParallelIterator;
-
 use crate::UncheckedRevision;
 use crate::errors::HgError;
 use crate::errors::UnsupportedFeatureKind;
@@ -16,9 +14,7 @@ use crate::repo::Repo;
 use crate::revlog::RevlogError;
 use crate::revlog::manifest::DecodedManifestEntry;
 use crate::revlog::manifest::Manifest;
-use crate::utils::filter_map_results;
 use crate::utils::hg_path::HgPath;
-use crate::utils::par_filter_map_results;
 
 /// List files under Mercurial control at a given revset.
 pub fn list_revset_tracked_files<M: Matcher>(
@@ -63,96 +59,18 @@ pub fn list_rev_tracked_files<M: Matcher>(
     Ok(FilesForRev { manifest, narrow_matcher })
 }
 
+/// The files under Mercurial control at some revision.
 pub struct FilesForRev<M> {
     manifest: Manifest,
     narrow_matcher: M,
 }
 
-pub struct FilesForRevBorrowed<'manifest, 'matcher> {
-    manifest: &'manifest Manifest,
-    narrow_matcher: &'matcher dyn Matcher,
-}
-
-pub struct FilesForDirstateBorrowed<'manifest, 'narrow, 'sparse> {
-    manifest: &'manifest Manifest,
-    narrow_matcher: &'narrow dyn Matcher,
-    sparse_matcher: &'sparse dyn Matcher,
-}
-
 impl<M: Matcher> FilesForRev<M> {
+    /// Iterates over the files that the narrow matcher matches.
     pub fn iter(
         &self,
     ) -> impl Iterator<Item = Result<DecodedManifestEntry<'_>, RevlogError>>
     {
-        filter_map_results(self.manifest.iter(), |entry| {
-            Ok(if self.narrow_matcher.matches(entry.path) {
-                Some(entry.decode()?)
-            } else {
-                None
-            })
-        })
-    }
-}
-
-type IterResult<'manifest> =
-    Result<DecodedManifestEntry<'manifest>, RevlogError>;
-
-impl<'manifest, 'matcher> FilesForRevBorrowed<'manifest, 'matcher> {
-    pub fn new(
-        manifest: &'manifest Manifest,
-        narrow_matcher: &'matcher impl Matcher,
-    ) -> Self {
-        Self { manifest, narrow_matcher }
-    }
-    pub fn iter(&self) -> impl Iterator<Item = IterResult<'manifest>> {
-        filter_map_results(self.manifest.iter(), |entry| {
-            Ok(if self.narrow_matcher.matches(entry.path) {
-                Some(entry.decode()?)
-            } else {
-                None
-            })
-        })
-    }
-}
-
-impl<'manifest, 'narrow, 'sparse>
-    FilesForDirstateBorrowed<'manifest, 'narrow, 'sparse>
-{
-    pub fn new(
-        manifest: &'manifest Manifest,
-        narrow_matcher: &'narrow impl Matcher,
-        sparse_matcher: &'sparse impl Matcher,
-    ) -> Self {
-        Self { manifest, narrow_matcher, sparse_matcher }
-    }
-
-    pub fn par_iter(
-        &self,
-    ) -> impl ParallelIterator<Item = IterResult<'manifest>> {
-        par_filter_map_results(self.manifest.par_iter(), |entry| {
-            Ok(
-                if self.narrow_matcher.matches(entry.path)
-                    && self.sparse_matcher.matches(entry.path)
-                {
-                    Some(entry.decode()?)
-                } else {
-                    None
-                },
-            )
-        })
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = IterResult<'manifest>> {
-        filter_map_results(self.manifest.iter(), |entry| {
-            Ok(
-                if self.narrow_matcher.matches(entry.path)
-                    && self.sparse_matcher.matches(entry.path)
-                {
-                    Some(entry.decode()?)
-                } else {
-                    None
-                },
-            )
-        })
+        self.manifest.iter_matching(|path| self.narrow_matcher.matches(path))
     }
 }

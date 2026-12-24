@@ -8,7 +8,6 @@ use hg::Node;
 use hg::errors::HgError;
 use hg::matchers::Matcher;
 use hg::narrow;
-use hg::operations::FilesForDirstateBorrowed;
 use hg::repo::Repo;
 use hg::revlog::manifest::DecodedManifestEntry;
 use hg::revlog::manifest::Manifest;
@@ -87,17 +86,15 @@ impl LocalBackend {
         manifest: &'manifest Manifest,
         sparse_matcher: &impl Matcher,
     ) -> Result<ChangesetFilesIterator<'manifest>, HgError> {
-        let files_for_rev = FilesForDirstateBorrowed::new(
-            manifest,
-            &self.narrow_matcher,
-            sparse_matcher,
-        );
         let cached_file_sizes = self.file_nodeid_to_size.len();
 
         // Collect all file sizes in parallel
         let size_span = tracing::debug_span!("computing sizes").entered();
-        let vec = files_for_rev
-            .par_iter()
+        let vec = manifest
+            .par_iter_matching(|path| {
+                self.narrow_matcher.matches(path)
+                    && sparse_matcher.matches(path)
+            })
             .map(|res| {
                 let DecodedManifestEntry { path, node: file_node, flags } =
                     res?;

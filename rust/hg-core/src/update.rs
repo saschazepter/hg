@@ -39,7 +39,6 @@ use crate::errors::HgResultExt;
 use crate::errors::IoResultExt;
 use crate::matchers::Matcher;
 use crate::narrow;
-use crate::operations::FilesForRevBorrowed;
 use crate::operations::list_rev_tracked_files;
 use crate::progress::Progress;
 use crate::repo::Repo;
@@ -892,9 +891,10 @@ fn filter_sparse_actions<'a>(
     if profile_changed {
         let mut to_remove = vec![];
         let mut to_get = vec![];
-        let files = FilesForRevBorrowed::new(target_manifest, narrow_matcher);
         // If an active profile changed during the update, refresh the checkout
-        for entry in files.iter() {
+        for entry in
+            target_manifest.iter_matching(|path| narrow_matcher.matches(path))
+        {
             let entry = entry?;
             let old = old_sparse_matcher.matches(entry.path);
             let new = sparse_matcher.matches(entry.path);

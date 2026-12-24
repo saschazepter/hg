@@ -27,7 +27,9 @@ use crate::revlog::diff::DeltaCursor;
 use crate::revlog::inner_revlog::BulkChunkReader;
 use crate::revlog::options::RevlogOpenOptions;
 use crate::revlog::patch;
+use crate::utils::filter_map_results;
 use crate::utils::hg_path::HgPath;
+use crate::utils::par_filter_map_results;
 use crate::utils::strings::SliceExt;
 use crate::vfs::VfsImpl;
 
@@ -157,6 +159,9 @@ impl<'a> Iterator for ManifestLines<'a> {
     }
 }
 
+/// An entry, or the error that we got when decoding it.
+type DecodedResult<'a> = Result<DecodedManifestEntry<'a>, RevlogError>;
+
 /// [`Manifestlog`] entry which knows how to interpret the data bytes.
 pub struct Manifest {
     /// Either the manifestlog revision that this [`Manifest`] is from, or
@@ -204,6 +209,26 @@ impl Manifest {
         self.bytes
             .par_split_inclusive(|b| b == &b'\n')
             .map(ManifestEntry::from_line)
+    }
+
+    /// Iterates over the entries whose path satisfies `matches`, decoded.
+    pub(crate) fn iter_matching(
+        &self,
+        matches: impl Fn(&HgPath) -> bool,
+    ) -> impl Iterator<Item = DecodedResult<'_>> {
+        filter_map_results(self.iter(), move |entry| {
+            matches(entry.path).then(|| entry.decode()).transpose()
+        })
+    }
+
+    /// Parallel version of [`Self::iter_matching`].
+    pub fn par_iter_matching(
+        &self,
+        matches: impl Fn(&HgPath) -> bool + Send + Sync,
+    ) -> impl ParallelIterator<Item = DecodedResult<'_>> {
+        par_filter_map_results(self.par_iter(), move |entry| {
+            matches(entry.path).then(|| entry.decode()).transpose()
+        })
     }
 
     /// Looks up a path in the manifest. Returns `None` if not found.
