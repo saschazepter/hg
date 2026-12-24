@@ -298,6 +298,9 @@ Cat copied file should not display copy metadata
   original content
   $ $NO_FALLBACK rhg cat -r 1 copy_of_original
   original content
+Cat a file given twice only displays it once
+  $ $NO_FALLBACK rhg cat original original
+  original content
 
 Annotate files
   $ $NO_FALLBACK rhg annotate original

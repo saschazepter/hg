@@ -100,6 +100,7 @@ pub fn cat<'a>(
     let mut found_any = false;
 
     files.sort_unstable();
+    files.dedup();
 
     let narrow_matcher = narrow::matcher(repo, warnings)?;
 
