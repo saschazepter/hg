@@ -248,9 +248,9 @@ impl ManifestDict {
 
     /// Returns true if the manifest has been modified in memory.
     ///
-    /// This does not necessarily mean that [`Self::compact`] will be different
-    /// from the original manifest, since overwriting a path with the same
-    /// `(node, flags)` as it had before still makes it dirty.
+    /// This does not necessarily mean that [`Self::write_text`] writes
+    /// something else than the original text, since overwriting a path with
+    /// the same `(node, flags)` as it had before still makes it dirty.
     pub fn is_dirty(&self) -> bool {
         !self.edits.is_empty()
     }
@@ -733,19 +733,6 @@ impl ManifestDict {
         Err(start)
     }
 
-    /// If necessary, rewrites the manifest with changes applied.
-    /// Returns the full text.
-    pub fn compact(&mut self) -> &[u8] {
-        if !self.is_dirty() {
-            return &self.data;
-        }
-        let mut new_data = CoreRevisionBuffer::new();
-        new_data.resize(self.num_bytes);
-        let new_lines = self.write_text(&mut new_data);
-        self.adopt_text(new_data.finish(), new_lines);
-        &self.data
-    }
-
     /// Replaces the manifest text with `data` and `lines`, which must be what
     /// [`Self::write_text`] wrote and returned.
     pub fn adopt_text(
@@ -1154,6 +1141,21 @@ mod tests {
 
     fn node_n(n: u64) -> Node {
         node(format!("{n:040x}").as_bytes())
+    }
+
+    impl ManifestDict {
+        /// If necessary, rewrites the manifest with changes applied.
+        /// Returns the full text.
+        fn compact(&mut self) -> &[u8] {
+            if !self.is_dirty() {
+                return &self.data;
+            }
+            let mut new_data = CoreRevisionBuffer::new();
+            new_data.resize(self.num_bytes);
+            let new_lines = self.write_text(&mut new_data);
+            self.adopt_text(new_data.finish(), new_lines);
+            &self.data
+        }
     }
 
     /// The path of entry `i` in a manifest from [`Model::new`].
