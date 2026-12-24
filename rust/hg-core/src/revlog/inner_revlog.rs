@@ -591,6 +591,29 @@ impl InnerRevlog {
         Ok(())
     }
 
+    /// Returns the delta from `old` to `new`, two full texts of this revlog.
+    fn delta_between_texts(&self, old: &[u8], new: &[u8]) -> Vec<u8> {
+        if self.revlog_type == RevlogType::Manifestlog {
+            manifest::manifest_delta(old, new)
+        } else {
+            diff::text_delta(old, new)
+        }
+    }
+
+    /// Returns the text that we get by applying `delta` to the one of `rev`.
+    fn data_with_extra_delta(
+        &self,
+        rev: Revision,
+        delta: &[u8],
+    ) -> Result<RawData, RevlogError> {
+        let base_text = self.get_entry(rev)?.data_unchecked()?;
+        let delta = patch::Delta::new(delta)?;
+        let target_size = u_i32(base_text.len()) + delta.len_diff();
+        assert!(target_size > 0);
+        let target_size = target_size as u32;
+        Ok(delta.as_applied(&base_text, 0, target_size).into())
+    }
+
     /// return a binary delta between two revisions + another delta
     ///
     /// The other delta is applied on rev_2.
@@ -605,12 +628,7 @@ impl InnerRevlog {
 
         if rev_2 == NULL_REVISION || old_empty {
             // restore the full text from the patch
-            let base_text = self.get_entry(rev_2)?.data_unchecked()?;
-            let d = patch::Delta::new(delta)?;
-            let target_size = u_i32(base_text.len()) + d.len_diff();
-            assert!(target_size > 0);
-            let target_size = target_size as u32;
-            let new_data = d.as_applied(&base_text, 0, target_size);
+            let new_data = self.data_with_extra_delta(rev_2, delta)?;
 
             Ok(if old_empty {
                 // if the old version is empty, we can create a trivial "replace
@@ -625,11 +643,7 @@ impl InnerRevlog {
                 // diffing here.
                 assert!(rev_2 == NULL_REVISION);
                 let old_data = old_entry.data_unchecked()?;
-                if self.revlog_type == RevlogType::Manifestlog {
-                    manifest::manifest_delta(&old_data, &new_data)
-                } else {
-                    diff::text_delta(&old_data, &new_data)
-                }
+                self.delta_between_texts(&old_data, &new_data)
             })
         } else {
             assert!(
@@ -739,21 +753,12 @@ impl InnerRevlog {
         } else if common_count == 0 {
             let old_data = entry_1.data_unchecked()?;
             let new_data = if let Some(delta) = extra_delta {
-                let base_text = entry_2.data_unchecked()?;
-                let d = patch::Delta::new(delta)?;
-                let target_size = u_i32(base_text.len()) + d.len_diff();
-                assert!(target_size > 0);
-                let target_size = target_size as u32;
-                d.as_applied(&base_text, 0, target_size).into()
+                self.data_with_extra_delta(rev_2, delta)?
             } else {
                 entry_2.data_unchecked()?
             };
             // Actually compute the delta we are looking for
-            if self.revlog_type == RevlogType::Manifestlog {
-                manifest::manifest_delta(&old_data, &new_data)
-            } else {
-                diff::text_delta(&old_data, &new_data)
-            }
+            self.delta_between_texts(&old_data, &new_data)
         } else if self.revlog_type == RevlogType::Manifestlog {
             let mut state = diff::RevDeltaState::new(
                 self,
