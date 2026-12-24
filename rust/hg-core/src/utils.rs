@@ -275,13 +275,13 @@ where
 /// through as-is. In order to let it use the `?` operator the callback is
 /// expected to return a `Result` of `Option`, instead of an `Option` of
 /// `Result`.
-pub fn filter_map_results<'a, I, F, A, B, E>(
+pub fn filter_map_results<I, F, A, B, E>(
     iter: I,
     f: F,
-) -> impl Iterator<Item = Result<B, E>> + 'a
+) -> impl Iterator<Item = Result<B, E>>
 where
-    I: Iterator<Item = Result<A, E>> + 'a,
-    F: Fn(A) -> Result<Option<B>, E> + 'a,
+    I: Iterator<Item = Result<A, E>>,
+    F: Fn(A) -> Result<Option<B>, E>,
 {
     iter.filter_map(move |result| match result {
         Ok(node) => f(node).transpose(),
@@ -290,13 +290,13 @@ where
 }
 
 /// Parallel version of [`filter_map_results`]
-pub fn par_filter_map_results<'a, I, F, A, B, E>(
+pub fn par_filter_map_results<I, F, A, B, E>(
     iter: I,
     f: F,
-) -> impl ParallelIterator<Item = Result<B, E>> + 'a
+) -> impl ParallelIterator<Item = Result<B, E>>
 where
-    I: ParallelIterator<Item = Result<A, E>> + 'a,
-    F: Fn(A) -> Result<Option<B>, E> + 'a,
+    I: ParallelIterator<Item = Result<A, E>>,
+    F: Fn(A) -> Result<Option<B>, E>,
     B: Send,
     E: Send,
     F: Sync + Send,
