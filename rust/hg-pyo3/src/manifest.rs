@@ -423,33 +423,27 @@ impl PyManifestDict {
 
 impl PyManifestDict {
     /// Helper to get read-only access to [`Self::inner`].
-    fn with_inner_read<'py, T, F>(slf: &Bound<'py, Self>, f: F) -> PyResult<T>
+    fn with_inner_read<T, F>(slf: &Bound<'_, Self>, f: F) -> PyResult<T>
     where
-        F: FnOnce(
-            &PyRef<'py, Self>,
-            RwLockReadGuard<ManifestDict>,
-        ) -> PyResult<T>,
+        F: FnOnce(&Self, RwLockReadGuard<ManifestDict>) -> PyResult<T>,
     {
-        let self_ref = slf.borrow();
+        let self_ref = slf.get();
         // Safety: We are the owner.
         let shareable_ref = unsafe { self_ref.inner.borrow_with_owner(slf) };
         let guard = shareable_ref.try_read().map_err(map_try_lock_error)?;
-        f(&self_ref, guard)
+        f(self_ref, guard)
     }
 
     /// Helper to get read-write access to [`Self::inner`].
-    fn with_inner_write<'py, T, F>(slf: &Bound<'py, Self>, f: F) -> PyResult<T>
+    fn with_inner_write<T, F>(slf: &Bound<'_, Self>, f: F) -> PyResult<T>
     where
-        F: FnOnce(
-            &PyRef<'py, Self>,
-            RwLockWriteGuard<ManifestDict>,
-        ) -> PyResult<T>,
+        F: FnOnce(&Self, RwLockWriteGuard<ManifestDict>) -> PyResult<T>,
     {
-        let self_ref = slf.borrow();
+        let self_ref = slf.get();
         // Safety: We are the owner.
         let shareable_ref = unsafe { self_ref.inner.borrow_with_owner(slf) };
         let guard = shareable_ref.try_write().map_err(map_try_lock_error)?;
-        f(&self_ref, guard)
+        f(self_ref, guard)
     }
 
     /// Helper to get read-only access to the [`Self::inner`] of two
