@@ -16,12 +16,12 @@ use hg::revlog::manifest::ManifestFlags;
 use hg::revlog::manifest::manifest_delta;
 use hg::revlog::manifest_dict::MAX_PATH_LENGTH;
 use hg::revlog::manifest_dict::ManifestDict;
-use hg::revlog::manifest_dict::ManifestDictDiffItem;
 use hg::revlog::manifest_dict::ManifestDictIter;
 use hg::revlog::manifest_dict::ManifestDictPathIter;
 use hg::revlog::manifest_dict::ManifestError;
 use hg::revlog::manifest_dict::ManifestMatcher;
 use hg::revlog::manifest_dict::Walk;
+use hg::revlog::manifest_diff::ManifestDiffItem;
 use hg::utils::hg_path::HgPath;
 use hg::utils::hg_path::HgPathBuf;
 use pyo3::Bound;
@@ -561,7 +561,7 @@ impl PyManifestDict {
         m2: &ManifestDict,
         clean: bool,
     ) -> PyResult<Py<PyDict>> {
-        use ManifestDictDiffItem::*;
+        use ManifestDiffItem::*;
         let dict = PyDict::new(py);
         let absent =
             (py.None(), PyBytes::new(py, ManifestFlags::EMPTY.as_bytes()))

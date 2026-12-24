@@ -24,6 +24,9 @@ use crate::revlog::inner_revlog::RevisionBuffer;
 use crate::revlog::manifest::DecodedManifestEntry;
 use crate::revlog::manifest::ManifestEntry;
 use crate::revlog::manifest::ManifestFlags;
+use crate::revlog::manifest_diff::ManifestDiffItem;
+use crate::revlog::manifest_diff::SortedEntries;
+use crate::revlog::manifest_diff::diff_entries;
 use crate::revlog::node::HEX_NODE_LENGTH;
 use crate::revlog::node::NODE_BYTES_LENGTH;
 use crate::utils::hg_path::HgPath;
@@ -443,16 +446,8 @@ impl ManifestDict {
         &'a self,
         other: &'a Self,
         clean: bool,
-    ) -> ManifestDictDiffIter<'a> {
-        ManifestDictDiffIter {
-            left: self.raw_iter(),
-            right: other.raw_iter(),
-            next_left: None,
-            next_right: None,
-            advance_left: true,
-            advance_right: true,
-            clean,
-        }
+    ) -> impl Iterator<Item = Result<ManifestDiffItem<'a>, RevlogError>> {
+        diff_entries(self.raw_iter(), other.raw_iter(), clean)
     }
 
     /// Returns true if the manifest contains the given path.
@@ -906,17 +901,6 @@ impl<'a> RawEntry<'a> {
             Self::Edited(path, state) => Ok(state.entry(path)),
         }
     }
-
-    /// Returns true if this entry and `other` are both lines of their
-    /// manifest's text, and are identical.
-    fn same_line(&self, data: &[u8], other: &Self, other_data: &[u8]) -> bool {
-        match (self, other) {
-            (Self::Line(line), Self::Line(other_line)) => {
-                line.read_bytes(data) == other_line.read_bytes(other_data)
-            }
-            _ => false,
-        }
-    }
 }
 
 /// An iterator over manifest entries, without decoding.
@@ -967,6 +951,33 @@ impl<'a> Iterator for RawIter<'a> {
     }
 }
 
+impl<'a> SortedEntries<'a> for RawIter<'a> {
+    fn path(&self, entry: RawEntry<'a>) -> &'a HgPath {
+        entry.path(self.data)
+    }
+
+    fn decode(
+        &self,
+        entry: RawEntry<'a>,
+    ) -> Result<DecodedManifestEntry<'a>, RevlogError> {
+        entry.decode(self.data)
+    }
+
+    fn is_same_line(
+        &self,
+        entry: RawEntry<'a>,
+        other: &Self,
+        other_entry: RawEntry<'a>,
+    ) -> bool {
+        match (entry, other_entry) {
+            (RawEntry::Line(line), RawEntry::Line(other_line)) => {
+                line.read_bytes(self.data) == other_line.read_bytes(other.data)
+            }
+            _ => false,
+        }
+    }
+}
+
 /// An iterator over the paths in a manifest.
 pub struct ManifestDictPathIter<'a> {
     raw: RawIter<'a>,
@@ -995,134 +1006,15 @@ impl<'a> Iterator for ManifestDictIter<'a> {
     }
 }
 
-/// A difference between two manifests at one path.
-#[derive(Debug, Copy, Clone, PartialEq)]
-pub enum ManifestDictDiffItem<'a> {
-    /// The path is only in the left manifest.
-    Removed(DecodedManifestEntry<'a>),
-    /// The path is only in the right manifest.
-    Added(DecodedManifestEntry<'a>),
-    /// The path is in both manifests, with a different node or flags.
-    Changed(DecodedManifestEntry<'a>, DecodedManifestEntry<'a>),
-    /// The path is the same in both manifests. Only yielded if `clean` was
-    /// passed to [`ManifestDict::diff`].
-    Clean(&'a HgPath),
-}
-
-/// An iterator over the differences between two manifests.
-///
-/// It compares the entries without decoding them, so that it only decodes
-/// the ones it yields.
-pub struct ManifestDictDiffIter<'a> {
-    left: RawIter<'a>,
-    right: RawIter<'a>,
-    next_left: Option<RawEntry<'a>>,
-    next_right: Option<RawEntry<'a>>,
-    advance_left: bool,
-    advance_right: bool,
-    clean: bool,
-}
-
-impl<'a> ManifestDictDiffIter<'a> {
-    /// Returns the text that the entries of [`Self::left`] point into.
-    fn left_data(&self) -> &'a [u8] {
-        self.left.data
-    }
-
-    /// Returns the text that the entries of [`Self::right`] point into.
-    fn right_data(&self) -> &'a [u8] {
-        self.right.data
-    }
-
-    /// Compares two entries that have the same path. Returns `None` if they
-    /// are the same and [`Self::clean`] is false.
-    fn compare(
-        &self,
-        left: RawEntry<'a>,
-        right: RawEntry<'a>,
-    ) -> Result<Option<ManifestDictDiffItem<'a>>, RevlogError> {
-        let left = left.decode(self.left_data())?;
-        let right = right.decode(self.right_data())?;
-        if left != right {
-            return Ok(Some(ManifestDictDiffItem::Changed(left, right)));
-        }
-        Ok(self.clean.then_some(ManifestDictDiffItem::Clean(left.path)))
-    }
-}
-
-// TODO: This is at least the fourth implementation of manifest diffing we have.
-// At some point we should unify it with the diffing done for hg update, and
-// the diffing done for computing deltas.
-impl<'a> Iterator for ManifestDictDiffIter<'a> {
-    type Item = Result<ManifestDictDiffItem<'a>, RevlogError>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        use ManifestDictDiffItem::Added;
-        use ManifestDictDiffItem::Removed;
-        loop {
-            if self.advance_left {
-                self.next_left = self.left.next();
-                self.advance_left = false;
-            }
-            if self.advance_right {
-                self.next_right = self.right.next();
-                self.advance_right = false;
-            }
-            let (left_data, right_data) = (self.left_data(), self.right_data());
-            let mut take_left = |left: RawEntry<'a>| {
-                self.advance_left = true;
-                left.decode(left_data).map(Removed)
-            };
-            let mut take_right = |right: RawEntry<'a>| {
-                self.advance_right = true;
-                right.decode(right_data).map(Added)
-            };
-            let item = match (self.next_left, self.next_right) {
-                (None, None) => return None,
-                (Some(left), None) => take_left(left),
-                (None, Some(right)) => take_right(right),
-                // Most entries are the same in both manifests, so look for
-                // that first, with a single comparison.
-                (Some(left), Some(right))
-                    if left.same_line(left_data, &right, right_data) =>
-                {
-                    self.advance_left = true;
-                    self.advance_right = true;
-                    if !self.clean {
-                        continue;
-                    }
-                    Ok(ManifestDictDiffItem::Clean(left.path(left_data)))
-                }
-                (Some(left), Some(right)) => {
-                    match left.path(left_data).cmp(right.path(right_data)) {
-                        Ordering::Less => take_left(left),
-                        Ordering::Greater => take_right(right),
-                        Ordering::Equal => {
-                            self.advance_left = true;
-                            self.advance_right = true;
-                            match self.compare(left, right) {
-                                Ok(None) => continue,
-                                Ok(Some(item)) => Ok(item),
-                                Err(e) => Err(e),
-                            }
-                        }
-                    }
-                }
-            };
-            return Some(item);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use rand::SeedableRng;
     use rand::prelude::*;
 
-    use super::ManifestDictDiffItem::*;
     use super::*;
     use crate::Node;
     use crate::revlog::manifest::ManifestFlags;
+    use crate::revlog::manifest_diff::ManifestDiffItem::*;
 
     const FLAGS: [ManifestFlags; 4] = [
         ManifestFlags::EMPTY,
@@ -1184,7 +1076,7 @@ mod tests {
         m1: &'a ManifestDict,
         m2: &'a ManifestDict,
         clean: bool,
-    ) -> Vec<ManifestDictDiffItem<'a>> {
+    ) -> Vec<ManifestDiffItem<'a>> {
         m1.diff(m2, clean).collect::<Result<_, _>>().unwrap()
     }
 
@@ -1316,8 +1208,7 @@ mod tests {
             &'a self,
             other: &'a Self,
             clean: bool,
-        ) -> Vec<ManifestDictDiffItem<'a>> {
-            use ManifestDictDiffItem::*;
+        ) -> Vec<ManifestDiffItem<'a>> {
             let mut paths: Vec<&Vec<u8>> =
                 self.0.keys().chain(other.0.keys()).collect();
             paths.sort();

@@ -30,6 +30,7 @@ pub mod index;
 pub mod inner_revlog;
 pub mod manifest;
 pub mod manifest_dict;
+pub mod manifest_diff;
 pub mod options;
 pub mod patch;
 
