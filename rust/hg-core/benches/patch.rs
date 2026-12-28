@@ -162,4 +162,231 @@ mod delta_folding {
 
         bench_plain(bencher, generators);
     }
+
+    /// Many partially overlapping deltas, and one final delta that removes
+    /// everything touched by the previous ones.
+    ///
+    /// Goal: testing that folding leverages the fact that the highest delta
+    /// removes everything else
+    ///
+    /// Every overlapping delta is a sequence of 4-byte edits spaced by 12 bytes
+    /// and repeated until position 1000. The start position is offsetted from
+    /// 0, to get partially overlapping deltas.
+    ///
+    /// The only parameter is the number of deltas in the chain.
+    #[divan::bench(
+        args = vec![10, 100, 1000, 10000]
+    )]
+    fn bench_monotonic_then_full_deletion(
+        bencher: divan::Bencher,
+        params: usize,
+    ) {
+        let delta_count = params;
+
+        let generators: Vec<DeltaGenerator> = (0..delta_count)
+            .map(|idx| {
+                if idx != delta_count - 1 {
+                    DeltaGenerator::Monotonic {
+                        length: 4,
+                        spacing: 12,
+                        max_edits: 0,
+                        start: (2 * idx) % 16,
+                        end: 1000,
+                        size_change: 0,
+                    }
+                } else {
+                    // full deletion at the end
+                    DeltaGenerator::SingleEdit {
+                        start: 0,
+                        end: 1000,
+                        final_length: 1,
+                    }
+                }
+            })
+            .collect();
+
+        bench_plain(bencher, generators);
+    }
+
+    /// The exact same delta repeated many times. Each one has several edits,
+    /// defined by the provided parameters.
+    ///
+    /// Goal: testing how folding behaves when folding on the exact same range
+    /// of information many times
+    ///
+    /// The updated range is made of many packed edits, without spacing ; this
+    /// is similar to having a heavily fragmented delta. Edits are all perfectly
+    /// overlapping, so none will be split in the process. The final edit count
+    /// should be the same as contained in one delta.
+    #[divan::bench(
+        args = itertools::iproduct!(
+            // delta count
+            [10, 1000],
+            // edit count
+            [10, 100]
+        ).collect::<Vec<(usize, usize)>>()
+    )]
+    fn bench_monotonic_identical(
+        bencher: divan::Bencher,
+        params: (usize, usize),
+    ) {
+        let (delta_count, edit_count) = params;
+
+        let edit_length = 4;
+        let generators: Vec<DeltaGenerator> = (0..delta_count)
+            .map(|_| DeltaGenerator::Monotonic {
+                length: edit_length,
+                spacing: 0,
+                max_edits: 0,
+                start: 0,
+                end: edit_count * edit_length,
+                size_change: 0,
+            })
+            .collect();
+
+        bench_plain(bencher, generators);
+    }
+
+    /// Disjoint deltas, each one in its own window after the previous ones.
+    ///
+    /// Each delta is a series of 4-byte updates, spaced by 2 bytes. The number
+    /// of edits in a delta is a parameter of the benchmark. Each delta is
+    /// spaced by 1000 bytes.
+    ///
+    /// Goal: testing the "append only" case in folding, where everything gets
+    /// systematically added at the end of the folded delta, without overlaps
+    /// or splits.
+    #[divan::bench(
+        args = itertools::iproduct!(
+            // delta count
+            [10, 1000],
+            // edit count
+            [1, 100]
+        ).collect::<Vec<(usize, usize)>>()
+    )]
+    fn bench_monotonic_spread_out(
+        bencher: divan::Bencher,
+        params: (usize, usize),
+    ) {
+        let (delta_count, edit_count) = params;
+
+        let edit_length = 4;
+        let edit_spacing = 2;
+
+        let generators: Vec<DeltaGenerator> = (0..delta_count)
+            .map(|idx| {
+                let range_len = edit_count * (edit_length + edit_spacing);
+                let range_spacing = 1000;
+
+                DeltaGenerator::Monotonic {
+                    length: edit_length,
+                    spacing: edit_spacing,
+                    max_edits: 0,
+                    start: idx * (range_len + range_spacing),
+                    end: idx * (range_len + range_spacing) + range_len,
+                    size_change: 0,
+                }
+            })
+            .collect();
+
+        bench_plain(bencher, generators);
+    }
+
+    /// Deltas whose edits interleave over the whole range, without touching.
+    ///
+    /// Each delta has its edits spaced in a way that the resulting fold should
+    /// contain: d0.0 d1.0 d2.0 d3.0 ;
+    /// with dX.Y being delta number X, edit number Y (in this delta).
+    ///
+    /// This means that all deltas "overlap" with each other, but without
+    /// actually touching.
+    ///
+    /// Goal: testing the ability of the folder to efficiently insert sequences
+    /// of edits in the middle of already folded ones.
+    ///
+    /// For edit-tree, this means testing both the resuming of search in one
+    /// delta, but also insertions over the whole tree, instead of at the start
+    /// or end.
+    #[divan::bench(
+        args = itertools::iproduct!(
+            // delta count
+            [10, 100],
+            // edit count
+            [5, 250]
+        ).collect::<Vec<(usize, usize)>>()
+        )]
+    fn bench_monotonic_overlapping_spread(
+        bencher: divan::Bencher,
+        params: (usize, usize),
+    ) {
+        let (delta_count, edit_count) = params;
+
+        let edit_length = 4;
+        let edit_spacing = 2;
+
+        let delta_edit_spacing = (edit_length + edit_spacing) * delta_count;
+
+        let generators: Vec<DeltaGenerator> = (0..delta_count)
+            .map(|idx| {
+                let start = idx * (edit_length + edit_spacing);
+
+                DeltaGenerator::Monotonic {
+                    length: edit_length,
+                    spacing: delta_edit_spacing,
+                    max_edits: 0,
+                    start,
+                    end: start + delta_edit_spacing * edit_count,
+                    size_change: 0,
+                }
+            })
+            .collect();
+
+        bench_plain(bencher, generators);
+    }
+
+    /// Same interleave scenario as [`bench_monotonic_overlapping_spread`], but
+    /// with a twist: once folded, all edits touch their neighbor (there's no
+    /// spacing). This means that every time an edit is folded, it should be
+    /// merged with existing edits in the current fold.
+    ///
+    /// Goal: testing folding when always merging edits. In the case of
+    /// edit-tree, this means that no new leaf should be created after the
+    /// first delta.
+    #[divan::bench(
+        args = itertools::iproduct!(
+            // delta count
+            [10, 100],
+            // edit count
+            [10, 100]
+            ).collect::<Vec<(usize, usize)>>()
+
+        )]
+    fn bench_monotonic_overlapping_contiguous(
+        bencher: divan::Bencher,
+        params: (usize, usize),
+    ) {
+        let (delta_count, edit_count) = params;
+
+        let edit_length = 4;
+        let edit_spacing = 0;
+
+        let delta_edit_spacing = (edit_length + edit_spacing) * delta_count;
+
+        let generators: Vec<DeltaGenerator> = (0..delta_count)
+            .map(|idx| {
+                let start = idx * (edit_length + edit_spacing);
+
+                DeltaGenerator::Monotonic {
+                    length: edit_length,
+                    spacing: delta_edit_spacing,
+                    max_edits: 0,
+                    start,
+                    end: start + delta_edit_spacing * edit_count,
+                    size_change: 0,
+                }
+            })
+            .collect();
+
+        bench_plain(bencher, generators);
+    }
 }
