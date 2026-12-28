@@ -624,7 +624,7 @@ mod delta_folding {
     #[divan::bench(
         args = itertools::iproduct!(
             // delta count
-            [10, 100, 1000],
+            [10, 100, 1000, 10_000],
             // seed
             [4, 7]
         ).collect::<Vec<(usize, u64)>>()
@@ -667,7 +667,7 @@ mod delta_folding {
     #[divan::bench(
         args = itertools::iproduct!(
             // delta count
-            [10, 100, 1000],
+            [10, 100, 1000, 10_000],
             // seed
             [4, 7]
         ).collect::<Vec<(usize, u64)>>()
