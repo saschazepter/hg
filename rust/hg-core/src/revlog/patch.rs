@@ -3678,17 +3678,22 @@ mod tests {
         /// - start/end of the replaced range of existing edit should be
         ///   offsetted.
         ///
-        /// XXX for this kind of trivial delta without any edit merging it might
-        /// be a good idea to explicitly check the exported delta
-        ///
-        /// XXX testing more left insert shape might be useful.
-        ///
-        /// - insertion (the only one we have)
-        /// - deletion
-        /// - replacement (nothing to offset)
+        /// Delta chain:
+        ///     base     ..........
+        ///              0
+        ///     delta-0 +..........
+        ///                3  6
+        ///     delta-1 ...##.#....
         fn test_edit_tree_left_outer_insert() {
-            let chain =
-                TestChain::new(10, &[&[(0, 0, 1)], &[(3, 2, 2), (6, 1, 1)]]);
+            let chain = TestChain::new(
+                10,
+                &[
+                    // delta-0
+                    &[(0, 0, 1)],
+                    // delta-1
+                    &[(3, 2, 2), (6, 1, 1)],
+                ],
+            );
 
             check_chain(chain);
         }
