@@ -4074,21 +4074,113 @@ mod tests {
         #[test]
         /// Insert a lower edit that only two the right side of a pair
         ///
-        /// XXX should we test pure deletion too?
+        /// I   |___________|--------|________|
+        ///                 |        |
+        ///                 |        |
+        /// d0  |--|________|##|--|##|________|
+        ///     |  |           |  |
+        ///     |  |           |  |
+        /// d1  |##|___________|##|___________|
         fn test_edit_tree_simple_right_child_descent() {
-            let chain =
-                TestChain::new(10, &[&[(4, 3, 3)], &[(0, 1, 1), (5, 1, 1)]]);
+            let chain = TestChain::new(
+                10,
+                &[
+                    // delta-0
+                    &[(4, 3, 3)],
+                    // delta-1
+                    &[(0, 1, 1), (5, 1, 1)],
+                ],
+            );
 
             check_chain(chain);
         }
 
         #[test]
-        /// Insert a lower edit that only two the lift side of the pair
+        /// Insert several edits to the right, including one overlapping the
+        /// higher Edit
         ///
-        /// - the inserted low edit do not offset the higher range.
+        /// We expect:
+        ///   - three different blocks, with proper offsetting applied
+        ///   - the central block to have no effect (insertion then deletion)
+        ///
+        /// I   |__|__|--|
+        ///     |\  \\  \ \
+        ///     | \  \ \  \\
+        /// d0  |++|__|--|__|
+        ///           | /
+        ///           |/
+        /// d1  |_____|__|
+        fn test_edit_tree_multiple_right_child_descent() {
+            let chain = TestChain::new(
+                3,
+                &[
+                    // delta-0
+                    &[(0, 0, 1), (1, 0, 1), (2, 1, 0)],
+                    // delta-1
+                    &[(2, 1, 0)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Inserting Edits on both sides of the tree, with overlap and offsets
+        ///
+        /// We expect:
+        ///  - three blocks, with proper offsets applied
+        ///
+        /// I   |-----|_______________________|
+        ///     |     |
+        ///     |     |
+        /// d0  |--|##|________|--|___________|
+        ///     |  |           |  |
+        ///     |  |           |  |
+        /// d1  |##|___________|##|___________|
         fn test_edit_tree_simple_left_child_descent() {
-            let chain =
-                TestChain::new(10, &[&[(0, 2, 2)], &[(0, 1, 1), (5, 1, 1)]]);
+            let chain = TestChain::new(
+                10,
+                &[
+                    // delta-0
+                    &[(0, 2, 2)],
+                    // delta-1
+                    &[(0, 1, 1), (5, 1, 1)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Complex scenario testing for multiple to-left touching insertions,
+        /// using three deltas
+        ///
+        /// We expect:
+        ///   - offsets to be applied properly
+        ///   - two edit blocks as a result
+        ///
+        /// I   |__|-----|_____|
+        ///        |   /
+        ///        | /
+        /// d0  |__|_____|
+        ///        |\     \=====\
+        ///        | \     \     \
+        /// d1  |__|++|--|__|++|++|
+        ///           |  |     |\
+        ///           |  |     | \
+        /// d2  |_____|##|_____|++|__|
+        fn test_edit_tree_multiple_left_child_descent() {
+            let chain = TestChain::new(
+                5,
+                &[
+                    // delta-0
+                    &[(1, 2, 0)],
+                    // delta-1
+                    &[(1, 0, 1), (3, 0, 2)],
+                    // delta-2
+                    &[(2, 1, 1), (5, 0, 1)],
+                ],
+            );
 
             check_chain(chain);
         }
@@ -4099,13 +4191,51 @@ mod tests {
         /// - the inserted low edit do offset the higher range.
         ///
         /// XXX should we test both direction?
+        ///
+        /// I   |________|--|_________________|
+        ///              |  |
+        ///              |  |
+        /// d0  |-----|__|##|__|--------|_____|
+        ///     |    /        /       /
+        ///     |   /        /      /
+        /// d1  |--|________|##|--|_____|
+        ///     |  |           |  |
+        ///     |  |           |  |
+        /// d2  |##|___________|##|_____|
         fn test_edit_tree_single_touches_and_offsets() {
             let chain = TestChain::new(
                 10,
                 &[
+                    // delta-0
                     &[(3, 1, 1)],
+                    // delta-1
                     &[(0, 2, 1), (5, 3, 2)],
+                    // delta-2
                     &[(0, 1, 1), (5, 1, 1)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Tests that regrouping of offsetted Edits give the proper results
+        ///
+        /// I   |--|_____|--|
+        ///     | /     / /
+        ///     |/     //
+        /// d0  |--|__|
+        ///     | /  /|
+        ///     |/  / |
+        /// d1  |__|++|
+        fn test_edit_tree_offsets_groups() {
+            let chain = TestChain::new(
+                4,
+                &[
+                    // delta-0
+                    &[(0, 1, 0), (3, 1, 0)],
+                    // delta-1
+                    &[(0, 1, 0), (2, 0, 1)],
                 ],
             );
 
