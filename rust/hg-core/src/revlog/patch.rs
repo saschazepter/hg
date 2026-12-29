@@ -4243,6 +4243,58 @@ mod tests {
         }
 
         #[test]
+        /// Inserts an Edit exactly filling the gap between both higher Edits
+        ///
+        /// We expect a single block, with proper offsets
+        ///
+        /// Delta chain:
+        ///     base      .
+        ///               0
+        ///     delta-0  +.
+        ///              01
+        ///     delta-1 +.
+        fn test_edit_tree_simple_perfect_gap_fill() {
+            let chain = TestChain::new(
+                1,
+                &[
+                    // delta-0
+                    &[(0, 0, 1)],
+                    // delta-1
+                    &[(0, 0, 1), (1, 1, 0)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Tests a configuration inserting a gap-filling Edit, that fully
+        /// overlaps the higher Edits, but also grows in size (positive offset)
+        ///
+        /// We expect a single block, with proper offsets
+        ///
+        /// I   |-----|
+        ///     |       \
+        ///     |         \
+        /// d0  |-----|##|--|
+        ///     |    /  / /
+        ///     |   /  //
+        /// d1  |##|__|
+        fn test_edit_tree_growing_overlap_gap_fill() {
+            let chain = TestChain::new(
+                2,
+                &[
+                    // delta-0
+                    &[(0, 2, 4)],
+                    // delta-1
+                    &[(0, 2, 1), (3, 1, 0)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
         /// insert an edit that overlap with two higher edits
         ///
         /// So it get 5 part:
@@ -4252,11 +4304,23 @@ mod tests {
         ///  - a right shadowed part (dropped)
         ///  - a suffix (inserted)
         ///
-        /// high: .##..##.
-        /// low:  ##++++++
+        /// I   |-----|___________|
+        ///     |      \==============\
+        ///     |                      \
+        /// d0  |##|-----|#####|-----|##|___________|
+        ///        |     |     |     |
+        ///        |     |     |     |
+        /// d1  |__|#####|_____|#####|______________|
         fn test_edit_tree_touch_both_children() {
-            let chain =
-                TestChain::new(10, &[&[(0, 2, 8)], &[(1, 2, 2), (5, 2, 2)]]);
+            let chain = TestChain::new(
+                10,
+                &[
+                    // delta-0
+                    &[(0, 2, 8)],
+                    // delta-1
+                    &[(1, 2, 2), (5, 2, 2)],
+                ],
+            );
 
             check_chain(chain);
         }
@@ -4272,8 +4336,43 @@ mod tests {
         /// high: .##..##.
         /// low:  ...##...
         fn test_edit_tree_touch_both_children_no_overlap() {
-            let chain =
-                TestChain::new(10, &[&[(3, 2, 2)], &[(1, 2, 2), (5, 2, 2)]]);
+            let chain = TestChain::new(
+                10,
+                &[
+                    // delta-0
+                    &[(3, 2, 2)],
+                    // delta-1
+                    &[(1, 2, 2), (5, 2, 2)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Test insertion of an Edit filling a gap while not fully overlapping
+        /// one of its higher edits. There's also an extra separate edit, to
+        /// complexify the structure of the tree.
+        ///
+        /// We expect two blocks, with proper offsets
+        ///
+        /// I   |__|__|
+        ///        |\=====\
+        ///        |       \
+        /// d0  |--|--|++|--|__|
+        ///     |    /   / / //
+        ///     |   /   // / /
+        /// d1  |##|___|__|++|
+        fn test_edit_tree_gap_fill_semi_overlap() {
+            let chain = TestChain::new(
+                2,
+                &[
+                    // delta-0
+                    &[(1, 0, 3)],
+                    // delta-1
+                    &[(0, 2, 1), (3, 1, 0), (5, 0, 1)],
+                ],
+            );
 
             check_chain(chain);
         }
@@ -4289,12 +4388,165 @@ mod tests {
         ///   inserted by the lower one. So the resulting list of edit data
         ///   involve two consecutives pieces of the lower edit.
         ///
-        /// high: .#.#+.-.#--
-        /// low:  ##++ +++++
-        fn test_edit_tree_touch_all_children() {
+        /// I   |-----|_______________________|
+        ///     |      \=================\
+        ///     |                         \
+        /// d0  |##|--|##|--|##|--|##|-----|--|____________________|
+        ///        |  |  |   \  \ |  |      /
+        ///        |  |  |    \  \|  |    /
+        /// d1  |__|##|__|#####|__|__|##|____________________|
+        fn test_edit_tree_multi_gap_fill_1() {
             let chain = TestChain::new(
                 10,
-                &[&[(0, 2, 9)], &[(1, 1, 1), (3, 1, 2), (5, 1, 0), (7, 3, 1)]],
+                &[
+                    // delta-0
+                    &[(0, 2, 9)],
+                    // delta-1
+                    &[(1, 1, 1), (3, 1, 2), (5, 1, 0), (7, 3, 1)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Tests insertion of an Edit covering (and gap-filling) three higher
+        /// edits. Two of them are pure insertions. There's also an edit away
+        /// from the rest to complexify the tree.
+        ///
+        /// We expect two blocks, with proper offsets. The main block should
+        /// have six pieces, three from the higher edits, two "gap-fills", and
+        /// the trailing part of the lower edit.
+        ///
+        /// I   |--------|______________|
+        ///     |          \
+        ///     |            \
+        /// d0  |--|##|##|#####|_____|--------|
+        ///     |  |  |\  \\           \     /
+        ///     |  |  | \  \ \           \  /
+        /// d1  |##|__|++|__|++|___________|
+        fn test_edit_tree_multi_gap_fill_2() {
+            let chain = TestChain::new(
+                8,
+                &[
+                    // delta-0
+                    &[(0, 3, 5)],
+                    // delta-1
+                    &[(0, 1, 1), (2, 0, 1), (3, 0, 1), (7, 3, 0)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Tests a simple gap-fill scenario, with offsetting edits, after which
+        /// an insertion is performed to the right. Offsets should have been
+        /// applied properly for this to work.
+        ///
+        /// I   |--------|__|
+        ///     |      /  //
+        ///     |    /  / /
+        /// d0  |##|__|++|
+        ///     |\  \\ \=====\
+        ///     | \   \\   \  \
+        /// d1  |++|__|++|__|++|__|
+        fn test_edit_tree_gap_fill_then_insertion() {
+            let chain = TestChain::new(
+                4,
+                &[
+                    // delta-0
+                    &[(0, 3, 1), (4, 0, 1)],
+                    // delta-1
+                    &[(0, 0, 1), (1, 0, 1), (2, 0, 1)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Mostly the same as [`test_edit_tree_gap_fill_then_insertion`],
+        /// except the final insertion is done on the "gap-filled" block, and
+        /// there's a separate deletion occurring before the gap-fill.
+        ///
+        /// I   |-----|__|__|
+        ///     |   /  //  /|
+        ///     | /  / /  / |
+        /// d0  |__|++|--|++|
+        ///        |\  \ |
+        ///        | \  \|
+        /// d1  |__|++|__|__|
+        fn test_edit_tree_gap_fill_then_touching_insertion() {
+            let chain = TestChain::new(
+                4,
+                &[
+                    // delta-0
+                    &[(0, 2, 0), (3, 0, 1), (4, 0, 1)],
+                    // delta-1
+                    &[(1, 0, 1), (2, 1, 0)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Two gap-fills in a row, on the same block, with shadowed edits,
+        /// and a separate sequence of edits that should account for the offsets
+        /// of the gap-fills to its left.
+        ///
+        /// I   |___________|
+        ///     | \
+        ///     |   \
+        /// d0  |--|++|__|________|
+        ///     | /  /|  |\        \\
+        ///     |/  / |  | \        \ \
+        /// d1  |__|++|--|--|_____|__|++|
+        ///        |\  \   /     /|  |\
+        ///        | \  \ /     / |  | \
+        /// d2  |__|++|__|_____|++|__|++|__|
+        fn test_edit_tree_complex_gap_fill() {
+            let chain = TestChain::new(
+                4,
+                &[
+                    // delta-0
+                    &[(0, 0, 2)],
+                    // delta-1
+                    &[(0, 1, 0), (2, 0, 1), (3, 0, 1), (6, 0, 1)],
+                    // delta-2
+                    &[(1, 0, 1), (2, 2, 0), (6, 0, 1), (7, 0, 1)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// A gap fill occurring on the first delta of three (lowest), normally
+        /// covering several nodes of the tree.
+        ///
+        /// I   |-----|_____|--|
+        ///     |     |     |    \
+        ///     |     |     |      \
+        /// d0  |#####|_____|##|##|##|
+        ///                    |\  \\
+        ///                    | \  \ \
+        /// d1  |--|_____|--|__|++|__|++|__|
+        ///     |  |     | /  /|           |\
+        ///     |  |     |/  / |           | \
+        /// d2  |##|_____|__|++|___________|++|
+        fn test_edit_tree_complex_gap_fill_multiple_levels() {
+            let chain = TestChain::new(
+                5,
+                &[
+                    // delta-0
+                    &[(0, 2, 2), (4, 1, 3)],
+                    // delta-1
+                    &[(5, 0, 1), (6, 0, 1)],
+                    // delta-2
+                    &[(0, 1, 1), (3, 1, 0), (5, 0, 1), (9, 0, 1)],
+                ],
             );
 
             check_chain(chain);
