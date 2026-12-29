@@ -3983,18 +3983,90 @@ mod tests {
         }
 
         #[test]
-        /// Insert a lower edit between to higher one without touching them
+        /// Insert a lower edit between two higher one without touching them
         /// directly.
         ///
         /// - the high edits on the right of the insert should have its offset
         ///   adjusted.
         ///
-        /// XXX should we test various offset sign?
-        ///
-        /// XXX should we have more than 1 edit on the right?
+        /// I   |________|--|_________________|
+        ///              |  |
+        ///              |  |
+        /// d0  |--|_____|##|__|--|___________|
+        ///     |  |           |  |
+        ///     |  |           |  |
+        /// d1  |##|___________|##|___________|
         fn test_edit_tree_simple_central_insert() {
-            let chain =
-                TestChain::new(10, &[&[(3, 1, 1)], &[(0, 1, 1), (5, 1, 1)]]);
+            let chain = TestChain::new(
+                10,
+                &[
+                    // delta-0
+                    &[(3, 1, 1)],
+                    // delta-1
+                    &[(0, 1, 1), (5, 1, 1)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Tests a configuration in which, atop a single higher Edit
+        ///   - a left outer insertion is performed
+        ///   - then an insert between the previous edit and the left insertion
+        ///   - and finally an update-insert to the right of the others
+        ///
+        /// We expect:
+        ///   - four different blocks, all disjoint
+        ///   - offsets to be applied properly
+        ///
+        /// I   |--|__|_____|--|
+        ///     |  |  |\     \   \
+        ///     |  |  | \     \    \
+        /// d0  |##|__|++|__|__|#####|
+        ///                 |\
+        ///                 | \
+        /// d1  |___________|++|________|
+        fn test_edit_tree_central_insert_with_insertions() {
+            let chain = TestChain::new(
+                5,
+                &[
+                    // delta-0
+                    &[(0, 1, 1), (2, 0, 1), (4, 1, 2)],
+                    // delta-1
+                    &[(4, 0, 1)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert a deletion edit between two deletions, and an insertion
+        /// touching the right deletion.
+        ///
+        /// We expect:
+        ///   - three different blocks, all disjoint
+        ///   - offsets to be applied properly
+        ///
+        /// I   |________|--|______________|
+        ///              | /              /|
+        ///              |/              / |
+        /// d0  |-----|__|___________|--|++|
+        ///     |    /               / /
+        ///     |  /            /=====/
+        ///     |/             //
+        /// d1  |______________|__|
+        fn test_edit_tree_central_insert_with_deletions() {
+            let chain = TestChain::new(
+                9,
+                &[
+                    // delta-0
+                    &[(3, 1, 0), (9, 0, 1)],
+                    //delta-1
+                    &[(0, 2, 0), (7, 1, 0)],
+                ],
+            );
 
             check_chain(chain);
         }
