@@ -549,12 +549,14 @@ struct EditBlock<D> {
 
 /// Returns the provided base_pos with an additive offset
 #[cfg(feature = "edit-tree")]
+#[inline(always)]
 fn u32_add_offset(base_pos: u32, offset: i32) -> u32 {
     i32_u32(u32_i32(base_pos).checked_add(offset).unwrap())
 }
 
 /// Returns the provided base_pos with a subtractive offset
 #[cfg(feature = "edit-tree")]
+#[inline(always)]
 fn u32_sub_offset(base_pos: u32, offset: i32) -> u32 {
     i32_u32(u32_i32(base_pos).checked_sub(offset).unwrap())
 }
