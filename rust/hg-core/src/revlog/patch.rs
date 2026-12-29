@@ -3462,6 +3462,78 @@ mod tests {
     }
 
     /// [`EditTree`]-specific test cases
+    ///
+    /// As many exotic delta chains are used in these tests to check edge cases,
+    /// a formalism is used to visualize them, in the test's docstring.
+    ///
+    /// The following chain, an insertion (delta-0), then two in-place
+    /// updates (delta-1):
+    ///     TestChain::new(10, &[
+    ///         // delta-0
+    ///         &[(0, 0, 1)],
+    ///         // delta-1
+    ///         &[(3, 2, 2), (6, 1, 1)]
+    ///     ]);
+    ///
+    /// Has the following representation:
+    ///     base      ..........
+    ///               0 2  5
+    ///     delta-0  +..........
+    ///              0  3  6
+    ///     delta-1  ...##.#....
+    ///
+    /// You can notice all positions at every step, are aligned with their
+    /// matching position in all other delta application results.
+    ///
+    /// A visual cue for the "shape" of this chain, is the following, although
+    /// it is not used in the tests docstrings (2 symbols = 1 position):
+    ///
+    ///     I   |_____________________________|
+    ///         |\
+    ///         | \
+    ///     d0  |++|_____|-----|__|--|___________|
+    ///                  |     |  |  |
+    ///                  |     |  |  |
+    ///     d1  |________|#####|__|##|___________|
+    ///
+    ///
+    /// Now, a more complex chain would be the following:
+    ///
+    /// TestChain::new(
+    ///     5,
+    ///     &[
+    ///         // delta-0
+    ///         &[(0, 2, 2), (4, 1, 3)],
+    ///         // delta-1
+    ///         &[(5, 0, 1), (6, 0, 1)],
+    ///         // delta-2
+    ///         &[(0, 1, 1), (3, 1, 0), (5, 0, 1), (9, 0, 1)],
+    ///     ],
+    /// );
+    ///
+    ///     base     .....
+    ///              0 2 4
+    ///     delta-0  ##..#  + +
+    ///                  4  5 6
+    ///     delta-1  ..... +.+.
+    ///              0  3  5  8 9
+    ///     delta-2  #.. .+....+
+    ///
+    /// Note the gaps in various places, made to preserve alignment with
+    /// matching positions in various delta application results.
+    ///
+    /// The visual cue gets clunkier in this case, thus it wasn't preserved:
+    ///
+    ///     I   |-----|_____|--|
+    ///         |     |     |    \
+    ///         |     |     |      \
+    ///     d0  |#####|_____|##|++|++|
+    ///                        |\  \\
+    ///                        | \  \ \
+    ///     d1  |--|_____|--|__|++|__|++|__|
+    ///         |  |     | /  /|           |\
+    ///         |  |     |/  / |           | \
+    ///     d2  |##|_____|__|++|___________|++|
     #[cfg(feature = "edit-tree")]
     mod edit_tree {
         use super::*;
