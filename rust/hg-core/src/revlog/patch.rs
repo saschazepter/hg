@@ -3701,9 +3701,22 @@ mod tests {
         /// - the shadowed part should be dropped.
         /// - the end to be adjusted and offseted as needed.
         ///
-        /// XXX should we cover different offset situation here?
+        /// Delta chain:
+        ///     base    .......    ....
+        ///              1    6    7
+        ///     delta-0 .######++++....
+        ///                 4 6
+        ///     delta-1 .... ..........
         fn test_edit_tree_insert_on_leaf_full_overlap() {
-            let chain = TestChain::new(10, &[&[(1, 6, 10)], &[(4, 1, 0)]]);
+            let chain = TestChain::new(
+                10,
+                &[
+                    // delta-0
+                    &[(1, 6, 10)],
+                    // delta-1
+                    &[(4, 1, 0)],
+                ],
+            );
 
             check_chain(chain);
         }
@@ -3715,8 +3728,52 @@ mod tests {
         /// - the prefix and suffix to be properly added,
         /// - no shadowed part, since higher edit is a pure insertion,
         /// - the end to be adjusted and offseted as needed.
-        fn test_edit_tree_insert_in_insertion() {
-            let chain = TestChain::new(10, &[&[(0, 2, 4)], &[(3, 0, 2)]]);
+        ///
+        /// Delta chain:
+        ///     base        .
+        ///                 0
+        ///     delta-0  + +.
+        ///                1
+        ///     delta-1  .+..
+        fn test_edit_tree_pure_insert_in_insertion() {
+            let chain = TestChain::new(
+                1,
+                &[
+                    // delta-0
+                    &[(0, 0, 2)],
+                    // delta-1
+                    &[(1, 0, 1)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert an Edit that updates and add content atop a pure insertion
+        ///
+        /// We can expect:
+        ///  - the prefix and suffix to be properly added to the current block
+        ///  - no shadowed part, since higher edit is a pure insertion
+        ///  - the higher edit to be properly positioned based on the inserted
+        ///    Edit's offset
+        ///
+        /// Delta chain:
+        ///     base    ..    ...
+        ///             0     2
+        ///     delta-0 ##++  ...
+        ///                3
+        ///     delta-1 ....++...
+        fn test_edit_tree_replacing_insert_in_insertion() {
+            let chain = TestChain::new(
+                5,
+                &[
+                    // delta-0
+                    &[(0, 2, 4)],
+                    // delta-1
+                    &[(3, 0, 2)],
+                ],
+            );
 
             check_chain(chain);
         }
@@ -3730,12 +3787,79 @@ mod tests {
         /// - (there is no suffix)
         /// - the end to be offsetted as needed.
         ///
-        /// XXX should we cover different offset situation here?
-        ///
-        /// XXX should we cover the lower delta to just touch the higher one
-        /// without any overlap?
+        /// Delta chain:
+        ///     base    .......    ....
+        ///              1    6    7
+        ///     delta-0 .######++++....
+        ///             0  3
+        ///     delta-1    ............
         fn test_edit_tree_insert_on_leaf_left_overlap() {
-            let chain = TestChain::new(10, &[&[(1, 6, 10)], &[(0, 3, 0)]]);
+            let chain = TestChain::new(
+                10,
+                &[
+                    // delta-0
+                    &[(1, 6, 10)],
+                    // delta-1
+                    &[(0, 3, 0)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert an Edit just touching a higher edit from the left
+        ///
+        /// Both edits are insertions.
+        /// We expect:
+        ///   - the prefix to be properly added to the current block
+        ///   - there's no shadowed part or suffix
+        ///   - offsets to be applied properly
+        ///
+        /// Delta chain:
+        ///     base      .
+        ///               0
+        ///     delta-0  +.
+        ///               1
+        ///     delta-1 .+.
+        fn test_edit_tree_insert_on_leaf_left_touch_insert() {
+            let chain = TestChain::new(
+                1,
+                &[
+                    // delta-0
+                    &[(0, 0, 1)],
+                    // delta-1
+                    &[(1, 0, 1)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert an Edit just touching a higher edit from the left
+        ///
+        /// We expect:
+        ///   - the prefix to be properly added to the current block
+        ///   - there's no shadowed part or suffix
+        ///   - offsets to be applied properly
+        ///
+        /// Delta chain:
+        ///     base    ....
+        ///              1 3
+        ///     delta-0 .  .
+        ///                1
+        ///     delta-1 .  #
+        fn test_edit_tree_insert_on_leaf_left_touch() {
+            let chain = TestChain::new(
+                4,
+                &[
+                    // delta-0
+                    &[(1, 2, 0)],
+                    // delta-1
+                    &[(1, 1, 1)],
+                ],
+            );
 
             check_chain(chain);
         }
@@ -3749,12 +3873,111 @@ mod tests {
         /// - (there is no prefix)
         /// - the end to be offsetted as needed.
         ///
-        /// XXX should we cover different offset situation here?
-        ///
-        /// XXX should we cover the lower delta to just touch the higher one
-        /// without any overlap?
+        /// Delta chain:
+        ///     base    ..........
+        ///              1     7
+        ///     delta-0 .######...
+        ///                  5   9
+        ///     delta-1 .....    .
         fn test_edit_tree_insert_on_leaf_right_overlap() {
-            let chain = TestChain::new(10, &[&[(1, 6, 6)], &[(5, 4, 0)]]);
+            let chain = TestChain::new(
+                10,
+                &[
+                    // delta-0
+                    &[(1, 6, 6)],
+                    // delta-1
+                    &[(5, 4, 0)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert an Edit just touching a higher edit from the right
+        ///
+        /// The higher edit is a deletion, while the lower one is an insertion
+        /// We expect:
+        ///  - the suffix to be properly added to the current block
+        ///  - no shadowed part, no prefix
+        ///  - offsets to be applied properly
+        ///
+        /// Delta chain:
+        ///     base    .
+        ///              1
+        ///     delta-0 .+
+        ///             0
+        ///     delta-1  .
+        fn test_edit_tree_insert_on_leaf_right_touch_insert() {
+            let chain = TestChain::new(
+                1,
+                &[
+                    // delta-0
+                    &[(1, 0, 1)],
+                    // delta-1
+                    &[(0, 1, 0)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert an Edit just touching a higher edit from the right.
+        ///
+        /// Both edits are deletions.
+        /// We expect:
+        ///  - the suffix to be properly added to the current block
+        ///  - no shadowed part, no prefix
+        ///  - offsets to be applied properly
+        ///
+        /// Delta chain:
+        ///     base    .....
+        ///              1 3
+        ///     delta-0 .  ..
+        ///             0
+        ///     delta-1    ..
+        fn test_edit_tree_insert_on_leaf_right_touch_delete() {
+            let chain = TestChain::new(
+                5,
+                &[
+                    // delta-0
+                    &[(1, 2, 0)],
+                    // delta-1
+                    &[(0, 1, 0)],
+                ],
+            );
+
+            check_chain(chain);
+        }
+
+        #[test]
+        /// Insert an Edit that gets removed by the higher edit
+        ///
+        /// They both fully overlap: one deletion after one insertion of same
+        /// size
+        /// We expect:
+        ///   - the shadowed part to be dropped (no prefix, no suffix)
+        ///   - this should produce a delta with no effect
+        ///   - there's currently no guarantee on what's the shape of the tree
+        ///     in that case
+        ///
+        /// Delta chain:
+        ///     base    .
+        ///             0
+        ///     delta-0 +.
+        ///             0
+        ///     delta-1 .
+        fn test_edit_tree_insert_then_delete() {
+            let chain = TestChain::new(
+                1,
+                &[
+                    // delta-0
+                    &[(0, 0, 1)],
+                    // delta-1
+                    &[(0, 1, 0)],
+                ],
+            );
 
             check_chain(chain);
         }
